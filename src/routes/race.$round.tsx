@@ -18,6 +18,7 @@ import {
   NEWS_CAP,
   newsAdjustment,
   newsApplies,
+  newsForRace,
   STAGES,
   type Stage,
 } from "@/lib/model";
@@ -133,10 +134,13 @@ function RacePage() {
   const stageNews = news.filter(
     (n) => (isStage(n.stage) ? STAGES.indexOf(n.stage) : 1) <= stageIdx,
   );
+  const countedIds = new Set(newsForRace(news, race.id).map((n) => n.id));
+  const samplesRetired = stageNews.some((n) => !countedIds.has(n.id));
   const newsFor = (driverId: string, teamId: string): { notes: NewsNote[]; capped: boolean } => {
     const totals = new Map<string, number>();
     const notes: NewsNote[] = [];
     for (const n of stageNews) {
+      if (!countedIds.has(n.id)) continue;
       if (!isFactor(n.factor) || !newsApplies(n, driverId, teamId)) continue;
       const effect = newsAdjustment(n);
       if (effect === 0) continue;
@@ -264,11 +268,22 @@ function RacePage() {
             ) : (
               <ul className="mt-3 space-y-3">
                 {stageNews.map((n) => (
-                  <li key={n.id} className="border-l border-border pl-3">
+                  <li
+                    key={n.id}
+                    className={`border-l border-border pl-3${n.is_sample ? " opacity-60" : ""}`}
+                    data-sample={n.is_sample ? "true" : undefined}
+                  >
+                    {n.is_sample && (
+                      <p className="label-caps mb-1">
+                        {countedIds.has(n.id) ? "Sample" : "Sample · not counted"}
+                      </p>
+                    )}
                     <p className="text-sm leading-snug">{n.headline}</p>
                     <p className="mt-1 text-xs text-muted-foreground">
                       {targetName(n)} · {FACTOR_LABEL[n.factor] ?? n.factor}{" "}
-                      <span className="num text-foreground">
+                      <span
+                        className={`num ${countedIds.has(n.id) ? "text-foreground" : "line-through"}`}
+                      >
                         {newsAdjustment(n) >= 0 ? "+" : "−"}
                         {Math.abs(newsAdjustment(n)).toFixed(3)}
                       </span>{" "}
@@ -287,6 +302,9 @@ function RacePage() {
               Switch to “With news” to apply these to the odds. Each item moves a rating by its size
               × confidence; together they can move one factor by at most{" "}
               <span className="num">±{NEWS_CAP.toFixed(2)}</span> per driver.
+              {samplesRetired
+                ? " This race has real news, so the greyed-out sample items no longer count."
+                : ""}
             </p>
           </section>
         </aside>

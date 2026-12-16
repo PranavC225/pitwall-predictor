@@ -2,6 +2,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import {
   MODEL_VERSION,
   newsApplies,
+  newsForRace,
   sumNewsAdjustments,
   predictRace,
   scoreRace,
@@ -125,15 +126,14 @@ export async function runPredict(raceId?: string): Promise<PredictSummary> {
     for (const r of raceResults) if (r.grid_position) grid.set(r.driver_id, r.grid_position);
 
     const racePredictions: ScoreRaceInput["predictions"] = [];
+    const raceNews = newsForRace(news, race.id);
 
     STAGES.forEach((stage, stageIdx) => {
       const rainProb =
         stage === "pre_season" || !sunday ? circuit.rain_prob_base : sunday.rain_prob;
       const adjustments = new Map<string, Partial<Record<Factor, number>>>();
-      const stageNews = news.filter(
-        (n) =>
-          (!n.race_id || n.race_id === race.id) &&
-          (isStage(n.stage) ? STAGES.indexOf(n.stage) : 1) <= stageIdx,
+      const stageNews = raceNews.filter(
+        (n) => (isStage(n.stage) ? STAGES.indexOf(n.stage) : 1) <= stageIdx,
       );
       for (const d of inputs) {
         const items = stageNews.filter((n) => newsApplies(n, d.id, teamOfDriver.get(d.id)));

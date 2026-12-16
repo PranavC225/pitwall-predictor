@@ -184,6 +184,18 @@ export function newsApplies(
   return item.team_id !== null && item.team_id === teamId;
 }
 
+/**
+ * The news that counts for one race. Items for other races are dropped; once the race has
+ * any real item (its own or a season-wide one), every sample item is dropped too.
+ */
+export function newsForRace<T extends { race_id: string | null; is_sample: boolean }>(
+  items: T[],
+  raceId: string,
+): T[] {
+  const forRace = items.filter((n) => !n.race_id || n.race_id === raceId);
+  return forRace.some((n) => !n.is_sample) ? forRace.filter((n) => !n.is_sample) : forRace;
+}
+
 export interface ScoreOptions {
   rainProb: number;
   adjustments?: Partial<Record<Factor, number>> | undefined;

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   NEWS_CAP,
   newsAdjustment,
+  newsForRace,
   sumNewsAdjustments,
   brier,
   FACTORS,
@@ -230,5 +231,42 @@ describe("news adjustments", () => {
     const pace = (r: typeof base) => r.factors.find((f) => f.factor === "team_pace")!.value;
     expect(pace(up) - pace(base)).toBeCloseTo(NEWS_CAP, 10);
     expect(pace(down) - pace(base)).toBeCloseTo(-NEWS_CAP, 10);
+  });
+});
+
+describe("sample news gives way to real news", () => {
+  const row = (id: string, race_id: string | null, is_sample: boolean) => ({
+    id,
+    race_id,
+    is_sample,
+    direction: "up",
+    size: "large",
+    confidence: 1,
+    factor: "team_pace",
+  });
+  const ids = (rows: { id: string }[]) => rows.map((r) => r.id);
+
+  it("counts sample items while the race has no real news", () => {
+    const rows = [row("s1", "r1", true), row("season", null, true), row("real-r2", "r2", false)];
+    expect(ids(newsForRace(rows, "r1"))).toEqual(["s1", "season"]);
+  });
+
+  it("drops every sample item once the race has one real item", () => {
+    const rows = [
+      row("s1", "r1", true),
+      row("season", null, true),
+      row("real", "r1", false),
+      row("s-r2", "r2", true),
+    ];
+    expect(ids(newsForRace(rows, "r1"))).toEqual(["real"]);
+    // Another race with no real news of its own still uses its samples.
+    expect(ids(newsForRace(rows, "r2"))).toEqual(["season", "s-r2"]);
+  });
+
+  it("the excluded sample items stop moving the rating", () => {
+    const sample = { ...row("s1", "r1", true), size: "medium" };
+    const real = { ...row("real", "r1", false), size: "small" };
+    expect(sumNewsAdjustments(newsForRace([sample], "r1")).team_pace).toBeCloseTo(0.05, 10);
+    expect(sumNewsAdjustments(newsForRace([sample, real], "r1")).team_pace).toBeCloseTo(0.02, 10);
   });
 });

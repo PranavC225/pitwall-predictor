@@ -213,7 +213,11 @@ export function OddsRow({
           aria-label={`News that moved ${code}`}
         >
           {news.map((n) => (
-            <li key={n.id} className="text-xs leading-snug text-muted-foreground">
+            <li
+              key={n.id}
+              className={`text-xs leading-snug text-muted-foreground${n.sample ? " opacity-60" : ""}`}
+            >
+              {n.sample && <span className="label-caps">Sample · </span>}
               <span className="text-foreground">{n.headline}</span>
               {" · "}
               {n.factorLabel} <span className="num text-foreground">{signed(n.effect, 3)}</span>
