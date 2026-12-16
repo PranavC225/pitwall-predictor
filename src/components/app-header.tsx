@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { AdminDialog } from "@/components/admin-dialog";
 
 const linkClass =
   "label-caps rounded-[2px] px-2.5 py-1.5 transition-colors hover:text-foreground data-[status=active]:bg-accent data-[status=active]:text-foreground";
@@ -27,6 +28,7 @@ export function AppHeader() {
             Scoreboard
           </Link>
         </nav>
+        <AdminDialog />
       </div>
     </header>
   );
