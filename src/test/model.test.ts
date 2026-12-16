@@ -141,22 +141,35 @@ describe("mock simulator", () => {
 });
 
 describe("news adjustments", () => {
-  const item = (type: string, size: string, confidence: number, factor = "team_pace", impact = 0) => ({
-    type,
+  const item = (direction: string, size: string, confidence: number, factor = "team_pace") => ({
+    direction,
     size,
     confidence,
     factor,
-    impact,
   });
 
-  it("one item moves a rating by size value x sign x confidence", () => {
-    expect(newsAdjustment(item("upgrade", "small", 1))).toBeCloseTo(0.02, 10);
-    expect(newsAdjustment(item("upgrade", "medium", 1))).toBeCloseTo(0.05, 10);
-    expect(newsAdjustment(item("upgrade", "large", 1))).toBeCloseTo(0.08, 10);
-    expect(newsAdjustment(item("upgrade", "large", 0.5))).toBeCloseTo(0.04, 10);
-    expect(newsAdjustment(item("penalty", "medium", 1))).toBeCloseTo(-0.05, 10);
-    expect(newsAdjustment(item("reliability", "large", 0.25))).toBeCloseTo(-0.02, 10);
-    expect(newsAdjustment(item("upgrade", "large", 0))).toBe(0);
+  it("one item moves a rating by size value x direction x confidence", () => {
+    expect(newsAdjustment(item("up", "small", 1))).toBeCloseTo(0.02, 10);
+    expect(newsAdjustment(item("up", "medium", 1))).toBeCloseTo(0.05, 10);
+    expect(newsAdjustment(item("up", "large", 1))).toBeCloseTo(0.08, 10);
+    expect(newsAdjustment(item("up", "large", 0.5))).toBeCloseTo(0.04, 10);
+    expect(newsAdjustment(item("down", "medium", 1))).toBeCloseTo(-0.05, 10);
+    expect(newsAdjustment(item("down", "large", 0.25))).toBeCloseTo(-0.02, 10);
+    expect(newsAdjustment(item("up", "large", 0))).toBe(0);
+  });
+
+  it("direction none never moves a rating", () => {
+    expect(newsAdjustment(item("none", "large", 1))).toBe(0);
+    expect(sumNewsAdjustments([item("none", "large", 1), item("up", "small", 1)]).team_pace).toBeCloseTo(0.02, 10);
+  });
+
+  it("the stored direction decides the sign, whatever the type", () => {
+    const upgradeGoneWrong = { type: "upgrade", ...item("down", "medium", 1) };
+    const strongReplacement = { type: "driver_change", ...item("up", "medium", 1) };
+    const rookieStandIn = { type: "driver_change", ...item("down", "medium", 1) };
+    expect(newsAdjustment(upgradeGoneWrong)).toBeCloseTo(-0.05, 10);
+    expect(newsAdjustment(strongReplacement)).toBeCloseTo(0.05, 10);
+    expect(newsAdjustment(rookieStandIn)).toBeCloseTo(-0.05, 10);
   });
 
   it("the cap is 0.10", () => {
@@ -164,21 +177,21 @@ describe("news adjustments", () => {
   });
 
   it("the summed adjustment per factor never passes the cap, up or down", () => {
-    const ups = Array.from({ length: 5 }, () => item("upgrade", "large", 1));
+    const ups = Array.from({ length: 5 }, () => item("up", "large", 1));
     expect(sumNewsAdjustments(ups).team_pace).toBe(NEWS_CAP);
     const downs = [
-      ...Array.from({ length: 4 }, () => item("penalty", "large", 1, "driver_skill")),
-      ...Array.from({ length: 4 }, () => item("reliability", "large", 1, "driver_skill")),
+      ...Array.from({ length: 4 }, () => item("down", "large", 1, "driver_skill")),
+      ...Array.from({ length: 4 }, () => item("down", "large", 1, "driver_skill")),
     ];
     expect(sumNewsAdjustments(downs).driver_skill).toBe(-NEWS_CAP);
   });
 
   it("caps each factor on its own and leaves totals inside the cap alone", () => {
     const out = sumNewsAdjustments([
-      item("upgrade", "large", 1, "team_pace"),
-      item("upgrade", "large", 1, "team_pace"),
-      item("upgrade", "medium", 1, "track_fit"),
-      item("penalty", "small", 1, "track_fit"),
+      item("up", "large", 1, "team_pace"),
+      item("up", "large", 1, "team_pace"),
+      item("up", "medium", 1, "track_fit"),
+      item("down", "small", 1, "track_fit"),
     ]);
     expect(out.team_pace).toBe(NEWS_CAP);
     expect(out.track_fit).toBeCloseTo(0.03, 10);

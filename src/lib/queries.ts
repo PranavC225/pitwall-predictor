@@ -151,10 +151,10 @@ export interface NewsRow {
   headline: string;
   summary: string;
   factor: string;
-  impact: number;
   stage: string;
   is_sample: boolean;
   type: string;
+  direction: string | null;
   size: string;
   confidence: number;
   source_name: string | null;
@@ -220,7 +220,7 @@ export const raceQuery = (round: number) =>
           .eq("race_id", race.id),
         supabase
           .from("news_events")
-          .select("id,race_id,team_id,driver_id,headline,summary,factor,impact,stage,is_sample,type,size,confidence,source_name,source_url")
+          .select("id,race_id,team_id,driver_id,headline,summary,factor,stage,is_sample,type,direction,size,confidence,source_name,source_url")
           .or(`race_id.eq.${race.id},race_id.is.null`)
           .order("published_at", { ascending: false }),
         supabase

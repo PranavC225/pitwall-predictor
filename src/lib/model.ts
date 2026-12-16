@@ -127,33 +127,33 @@ export const NEWS_SIZE_VALUE: Record<NewsSize, number> = { small: 0.02, medium: 
 /** The most that all news together may move one driver's rating on one factor, up or down. */
 export const NEWS_CAP = 0.1;
 
+export const NEWS_DIRECTIONS = ["up", "down", "none"] as const;
+export type NewsDirection = (typeof NEWS_DIRECTIONS)[number];
+
 export interface NewsItem {
-  type: string;
+  /** up, down or none. Stored per item for every type; anything else counts as none. */
+  direction: string | null;
   size: string;
   confidence: number;
   factor: string;
-  /** Direction for the types with no fixed sign (driver_change, other): only its sign is used. */
-  impact?: number | null;
 }
 
 export function isFactor(v: unknown): v is Factor {
   return typeof v === "string" && (FACTORS as readonly string[]).includes(v);
 }
 
-/** +1 for upgrades, -1 for penalties and reliability problems; other types follow the item's own direction. */
-export function newsSign(item: Pick<NewsItem, "type" | "impact">): number {
-  if (item.type === "upgrade") return 1;
-  if (item.type === "penalty" || item.type === "reliability") return -1;
-  return Math.sign(item.impact ?? 0);
+/** +1 for up, -1 for down, 0 for none. */
+export function newsSign(direction: string | null): number {
+  return direction === "up" ? 1 : direction === "down" ? -1 : 0;
 }
 
-/** One news item's adjustment to a 0-1 rating: size value x sign x confidence. */
-export function newsAdjustment(item: Pick<NewsItem, "type" | "size" | "confidence" | "impact">): number {
+/** One news item's adjustment to a 0-1 rating: size value x direction x confidence. */
+export function newsAdjustment(item: Pick<NewsItem, "direction" | "size" | "confidence">): number {
   const size = (NEWS_SIZES as readonly string[]).includes(item.size)
     ? NEWS_SIZE_VALUE[item.size as NewsSize]
     : 0;
   const confidence = Number.isFinite(item.confidence) ? clamp01(item.confidence) : 0;
-  return size * newsSign(item) * confidence || 0;
+  return size * newsSign(item.direction) * confidence || 0;
 }
 
 export function capNews(total: number): number {

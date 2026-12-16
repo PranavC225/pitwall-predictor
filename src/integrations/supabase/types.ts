@@ -111,6 +111,7 @@ export type Database = {
       news_events: {
         Row: {
           confidence: number
+          direction: string | null
           driver_id: string | null
           factor: string
           headline: string
@@ -130,6 +131,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           confidence?: number
+          direction?: string | null
           driver_id?: string | null
           factor: string
           headline: string
@@ -148,6 +150,7 @@ export type Database = {
         }
         Update: {
           confidence?: number
+          direction?: string | null
           driver_id?: string | null
           factor?: string
           headline?: string
