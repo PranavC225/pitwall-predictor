@@ -45,7 +45,12 @@ export function FetchNewsButton({ raceId }: { raceId: string }) {
   });
   if (!token) return null;
   return (
-    <Button variant="outline" size="sm" onClick={() => mutation.mutate(token)} disabled={mutation.isPending}>
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={() => mutation.mutate(token)}
+      disabled={mutation.isPending}
+    >
       <Newspaper className="size-3.5" aria-hidden />
       {mutation.isPending ? "Fetching news…" : "Fetch news"}
     </Button>

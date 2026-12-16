@@ -1,6 +1,11 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { buildNewsRows, skipExistingNews, type NewsEventInsert } from "./news-core";
-import { classifyTeamNews, OutOfCreditsError, searchTeamNews, type NewsRace } from "./news-sources.server";
+import {
+  classifyTeamNews,
+  OutOfCreditsError,
+  searchTeamNews,
+  type NewsRace,
+} from "./news-sources.server";
 import { runPredict } from "./predict.server";
 
 export interface FetchNewsSummary {
@@ -23,17 +28,28 @@ const CONCURRENCY = 5;
 export async function fetchNewsForRace(raceId: string): Promise<FetchNewsResult> {
   const db = supabaseAdmin;
   const [raceR, teamsR, driversR] = await Promise.all([
-    db.from("races").select("id,name,race_date,circuit:circuits(name)").eq("id", raceId).maybeSingle(),
+    db
+      .from("races")
+      .select("id,name,race_date,circuit:circuits(name)")
+      .eq("id", raceId)
+      .maybeSingle(),
     db.from("teams").select("id,name").order("sort_order"),
     db.from("drivers").select("id,code,name,team_id"),
   ]);
   if (raceR.error || teamsR.error || driversR.error) {
-    console.error("[news] load failed", raceR.error?.message ?? teamsR.error?.message ?? driversR.error?.message);
+    console.error(
+      "[news] load failed",
+      raceR.error?.message ?? teamsR.error?.message ?? driversR.error?.message,
+    );
     return { ok: false, reason: "failed" };
   }
   if (!raceR.data) return { ok: false, reason: "not_found" };
   const circuit = Array.isArray(raceR.data.circuit) ? raceR.data.circuit[0] : raceR.data.circuit;
-  const race: NewsRace = { name: raceR.data.name, circuit: circuit?.name ?? "", race_date: raceR.data.race_date };
+  const race: NewsRace = {
+    name: raceR.data.name,
+    circuit: circuit?.name ?? "",
+    race_date: raceR.data.race_date,
+  };
   const teams = teamsR.data;
   const now = new Date().toISOString();
 
@@ -47,7 +63,10 @@ export async function fetchNewsForRace(raceId: string): Promise<FetchNewsResult>
       const team = teams[next++];
       if (!team) continue;
       const drivers = driversR.data.filter((d) => d.team_id === team.id);
-      const subject = { name: team.name, drivers: drivers.map((d) => ({ code: d.code, name: d.name })) };
+      const subject = {
+        name: team.name,
+        drivers: drivers.map((d) => ({ code: d.code, name: d.name })),
+      };
       try {
         const results = await searchTeamNews(subject, race);
         const items = await classifyTeamNews(subject, race, results);
@@ -57,7 +76,11 @@ export async function fetchNewsForRace(raceId: string): Promise<FetchNewsResult>
       } catch (error) {
         failed += 1;
         if (error instanceof OutOfCreditsError) outOfCredits = true;
-        else console.error(`[news] ${team.name} failed`, error instanceof Error ? error.message : error);
+        else
+          console.error(
+            `[news] ${team.name} failed`,
+            error instanceof Error ? error.message : error,
+          );
       }
     }
   };

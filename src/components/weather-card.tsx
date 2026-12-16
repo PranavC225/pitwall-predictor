@@ -4,17 +4,31 @@ import type { WeatherRow } from "@/lib/queries";
 const ORDER = ["friday", "saturday", "sunday"];
 const LABEL: Record<string, string> = { friday: "FRI", saturday: "SAT", sunday: "SUN" };
 
-export function WeatherCard({ weather, climatology }: { weather: WeatherRow[]; climatology: number }) {
+export function WeatherCard({
+  weather,
+  climatology,
+}: {
+  weather: WeatherRow[];
+  climatology: number;
+}) {
   const rows = [...weather].sort((a, b) => ORDER.indexOf(a.session) - ORDER.indexOf(b.session));
   const sample = rows.some((r) => r.is_sample);
   return (
     <section className="panel p-4" aria-labelledby="weather-heading">
       <div className="flex items-center justify-between gap-2">
-        <h2 id="weather-heading" className="label-caps">Weather</h2>
-        {sample && <span className="label-caps rounded-[2px] border border-border px-1.5 py-0.5">Placeholder</span>}
+        <h2 id="weather-heading" className="label-caps">
+          Weather
+        </h2>
+        {sample && (
+          <span className="label-caps rounded-[2px] border border-border px-1.5 py-0.5">
+            Placeholder
+          </span>
+        )}
       </div>
       {rows.length === 0 ? (
-        <p className="mt-3 text-sm text-muted-foreground">No forecast stored for this weekend yet.</p>
+        <p className="mt-3 text-sm text-muted-foreground">
+          No forecast stored for this weekend yet.
+        </p>
       ) : (
         <div className="mt-3 grid grid-cols-3 gap-2">
           {rows.map((r) => (
@@ -25,7 +39,10 @@ export function WeatherCard({ weather, climatology }: { weather: WeatherRow[]; c
                 <span className="num text-lg leading-none">{Math.round(r.rain_prob * 100)}%</span>
               </div>
               <div className="mt-1.5 h-1 rounded-[1px] bg-track" aria-hidden>
-                <div className="h-full rounded-[1px] bg-foreground/70" style={{ width: `${r.rain_prob * 100}%` }} />
+                <div
+                  className="h-full rounded-[1px] bg-foreground/70"
+                  style={{ width: `${r.rain_prob * 100}%` }}
+                />
               </div>
               <dl className="mt-2.5 space-y-1 text-[0.6875rem] text-muted-foreground">
                 <div className="flex items-center gap-1.5">

@@ -31,7 +31,9 @@ export async function simulateRace(input: SimulateInput): Promise<SimResult[]> {
   const rows = preds.data
     .map((p) => {
       const d = byId.get(p.driver_id);
-      return d ? { driver_id: p.driver_id, code: d.code, p_win: p.p_win, wet_skill: d.wet_skill } : null;
+      return d
+        ? { driver_id: p.driver_id, code: d.code, p_win: p.p_win, wet_skill: d.wet_skill }
+        : null;
     })
     .filter((r): r is NonNullable<typeof r> => r !== null)
     .sort((a, b) => a.code.localeCompare(b.code));

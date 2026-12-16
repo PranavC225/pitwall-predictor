@@ -318,7 +318,13 @@ export interface RaceScore {
 
 export interface ScoreRaceInput {
   results: { driver_id: string; grid_position: number | null; finish_position: number | null }[];
-  predictions: { stage: Stage; variant: Variant; driver_id: string; p_win: number; p_podium: number }[];
+  predictions: {
+    stage: Stage;
+    variant: Variant;
+    driver_id: string;
+    p_win: number;
+    p_podium: number;
+  }[];
   odds?: { driver_id: string; p_win: number; p_podium: number }[];
 }
 
@@ -332,9 +338,7 @@ export function scoreRace(input: ScoreRaceInput): RaceScore[] {
   if (!results.some((r) => r.finish_position === 1)) return [];
   const ids = results.map((r) => r.driver_id);
   const won = results.map((r) => (r.finish_position === 1 ? 1 : 0));
-  const podium = results.map((r) =>
-    r.finish_position !== null && r.finish_position <= 3 ? 1 : 0,
-  );
+  const podium = results.map((r) => (r.finish_position !== null && r.finish_position <= 3 ? 1 : 0));
   const out: RaceScore[] = [];
   const push = (stage: Stage, source: ScoreSource, pWin: number[], pPodium: number[]) =>
     out.push({

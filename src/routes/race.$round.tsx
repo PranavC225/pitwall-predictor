@@ -11,7 +11,16 @@ import { RunModelButton } from "@/components/run-model-button";
 import { Button } from "@/components/ui/button";
 import { WeatherCard } from "@/components/weather-card";
 import { dateRange, FACTOR_LABEL, pad2, pct, STAGE_LABEL, utcDateTime } from "@/lib/format";
-import { isFactor, isStage, isVariant, NEWS_CAP, newsAdjustment, newsApplies, STAGES, type Stage } from "@/lib/model";
+import {
+  isFactor,
+  isStage,
+  isVariant,
+  NEWS_CAP,
+  newsAdjustment,
+  newsApplies,
+  STAGES,
+  type Stage,
+} from "@/lib/model";
 import { calendarQuery, driversQuery, raceQuery } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
@@ -33,7 +42,8 @@ export const Route = createFileRoute("/race/$round")({
     return { name: detail.race.name, round };
   },
   head: ({ loaderData }) => {
-    if (!loaderData) return { meta: [{ title: "Race — Pitwall 2027" }, { name: "robots", content: "noindex" }] };
+    if (!loaderData)
+      return { meta: [{ title: "Race — Pitwall 2027" }, { name: "robots", content: "noindex" }] };
     const title = `${loaderData.name} 2027 odds — Pitwall 2027`;
     const description = `Win and podium probabilities for every driver at the 2027 ${loaderData.name}, by prediction stage, with the factors behind them and the weekend weather.`;
     return {
@@ -83,7 +93,9 @@ function RacePage() {
   const driverById = new Map(drivers.map((d) => [d.id, d]));
   const current = predictions.filter((p) => p.stage === stage && p.variant === variant);
   const previous = new Map(
-    predictions.filter((p) => p.stage === prevStage && p.variant === variant).map((p) => [p.driver_id, p]),
+    predictions
+      .filter((p) => p.stage === prevStage && p.variant === variant)
+      .map((p) => [p.driver_id, p]),
   );
 
   const currentIds = new Set(current.map((p) => p.id));
@@ -118,7 +130,9 @@ function RacePage() {
   const favourite = rows[0] ? driverById.get(rows[0].driver_id) : undefined;
   const hasPrev = cal.races.some((r) => r.round === round - 1);
   const hasNext = cal.races.some((r) => r.round === round + 1);
-  const stageNews = news.filter((n) => (isStage(n.stage) ? STAGES.indexOf(n.stage) : 1) <= stageIdx);
+  const stageNews = news.filter(
+    (n) => (isStage(n.stage) ? STAGES.indexOf(n.stage) : 1) <= stageIdx,
+  );
   const newsFor = (driverId: string, teamId: string): { notes: NewsNote[]; capped: boolean } => {
     const totals = new Map<string, number>();
     const notes: NewsNote[] = [];
@@ -153,12 +167,18 @@ function RacePage() {
             <span className="num text-sm text-muted-foreground">
               R{pad2(race.round)} / {cal.races.length}
             </span>
-            <span className="num text-sm text-muted-foreground">· {dateRange(race.start_date, race.race_date)} 2027</span>
+            <span className="num text-sm text-muted-foreground">
+              · {dateRange(race.start_date, race.race_date)} 2027
+            </span>
             {race.is_sprint && (
-              <span className="label-caps rounded-[2px] border border-foreground/40 px-1.5 py-px text-foreground">Sprint</span>
+              <span className="label-caps rounded-[2px] border border-foreground/40 px-1.5 py-px text-foreground">
+                Sprint
+              </span>
             )}
           </div>
-          <h1 className="mt-1 text-4xl font-semibold uppercase leading-none sm:text-5xl">{race.name}</h1>
+          <h1 className="mt-1 text-4xl font-semibold uppercase leading-none sm:text-5xl">
+            {race.name}
+          </h1>
           <p className="mt-1.5 text-sm text-muted-foreground">
             {race.circuit.name} · {race.circuit.location}, {race.circuit.country}
           </p>
@@ -171,7 +191,11 @@ function RacePage() {
           </Button>
           {hasPrev ? (
             <Button asChild variant="outline" size="icon" className="size-8">
-              <Link to="/race/$round" params={{ round: String(round - 1) }} aria-label="Previous round">
+              <Link
+                to="/race/$round"
+                params={{ round: String(round - 1) }}
+                aria-label="Previous round"
+              >
                 <ChevronLeft className="size-4" />
               </Link>
             </Button>
@@ -189,7 +213,9 @@ function RacePage() {
       <div className="mt-6 grid gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
         <aside className="grid content-start gap-4 sm:grid-cols-2 lg:grid-cols-1">
           <section className="panel p-4" aria-labelledby="circuit-heading">
-            <h2 id="circuit-heading" className="label-caps">Circuit</h2>
+            <h2 id="circuit-heading" className="label-caps">
+              Circuit
+            </h2>
             <CircuitOutline
               points={race.circuit.outline_points}
               accent={favourite?.team.color}
@@ -211,14 +237,18 @@ function RacePage() {
                 <dd className="num text-base">{race.circuit.turns}</dd>
               </div>
             </dl>
-            <p className="mt-3 text-xs text-muted-foreground">Stylised outline, drawn in the favourite's team colour.</p>
+            <p className="mt-3 text-xs text-muted-foreground">
+              Stylised outline, drawn in the favourite's team colour.
+            </p>
           </section>
 
           <WeatherCard weather={weather} climatology={race.circuit.rain_prob_base} />
 
           <section className="panel p-4 sm:col-span-2 lg:col-span-1" aria-labelledby="news-heading">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 id="news-heading" className="label-caps">News in the model</h2>
+              <h2 id="news-heading" className="label-caps">
+                News in the model
+              </h2>
               <FetchNewsButton raceId={race.id} />
             </div>
             <p className="mt-2 text-xs text-muted-foreground">
@@ -228,7 +258,9 @@ function RacePage() {
               </span>
             </p>
             {stageNews.length === 0 ? (
-              <p className="mt-3 text-sm text-muted-foreground">No news items apply at this stage.</p>
+              <p className="mt-3 text-sm text-muted-foreground">
+                No news items apply at this stage.
+              </p>
             ) : (
               <ul className="mt-3 space-y-3">
                 {stageNews.map((n) => (
@@ -241,7 +273,8 @@ function RacePage() {
                         {Math.abs(newsAdjustment(n)).toFixed(3)}
                       </span>{" "}
                       · {NEWS_TYPE_LABEL[n.type] ?? n.type}, {n.size}, confidence{" "}
-                      <span className="num">{n.confidence.toFixed(2)}</span> · from {STAGE_LABEL[n.stage] ?? n.stage}
+                      <span className="num">{n.confidence.toFixed(2)}</span> · from{" "}
+                      {STAGE_LABEL[n.stage] ?? n.stage}
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">
                       <NewsSource name={n.source_name} url={n.source_url} sample={n.is_sample} />
@@ -251,7 +284,9 @@ function RacePage() {
               </ul>
             )}
             <p className="mt-3 text-xs text-muted-foreground">
-              Switch to “With news” to apply these to the odds. Each item moves a rating by its size × confidence; together they can move one factor by at most <span className="num">±{NEWS_CAP.toFixed(2)}</span> per driver.
+              Switch to “With news” to apply these to the odds. Each item moves a rating by its size
+              × confidence; together they can move one factor by at most{" "}
+              <span className="num">±{NEWS_CAP.toFixed(2)}</span> per driver.
             </p>
           </section>
         </aside>
@@ -274,10 +309,24 @@ function RacePage() {
               ))}
             </nav>
             <nav className="flex gap-1" aria-label="Prediction variant">
-              <Link to="." from={Route.fullPath} search={(prev) => ({ ...prev, variant: "base" })} replace className={segClass(variant === "base")} aria-current={variant === "base" ? "page" : undefined}>
+              <Link
+                to="."
+                from={Route.fullPath}
+                search={(prev) => ({ ...prev, variant: "base" })}
+                replace
+                className={segClass(variant === "base")}
+                aria-current={variant === "base" ? "page" : undefined}
+              >
                 Base
               </Link>
-              <Link to="." from={Route.fullPath} search={(prev) => ({ ...prev, variant: "news" })} replace className={segClass(variant === "news")} aria-current={variant === "news" ? "page" : undefined}>
+              <Link
+                to="."
+                from={Route.fullPath}
+                search={(prev) => ({ ...prev, variant: "news" })}
+                replace
+                className={segClass(variant === "news")}
+                aria-current={variant === "news" ? "page" : undefined}
+              >
                 With news
               </Link>
             </nav>
@@ -288,20 +337,26 @@ function RacePage() {
               Win &amp; podium odds
             </h2>
             <p className="text-xs text-muted-foreground">
-              {prevStage ? `Arrows: change in points since ${STAGE_LABEL[prevStage]}.` : "First stage: no earlier odds to compare."}{" "}
-              Chips: top 3 factors vs the field average.{variant === "news" ? " News that moved a driver is listed under their row." : ""}
+              {prevStage
+                ? `Arrows: change in points since ${STAGE_LABEL[prevStage]}.`
+                : "First stage: no earlier odds to compare."}{" "}
+              Chips: top 3 factors vs the field average.
+              {variant === "news" ? " News that moved a driver is listed under their row." : ""}
             </p>
           </div>
           {stage === "post_quali" && !hasGrid && rows.length > 0 && (
             <p className="mt-2 rounded-[2px] border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-              No qualifying result stored yet. Post-quali currently uses race-week inputs with a tighter spread and updates once a grid is added.
+              No qualifying result stored yet. Post-quali currently uses race-week inputs with a
+              tighter spread and updates once a grid is added.
             </p>
           )}
 
           {rows.length === 0 ? (
             <div className="panel mt-3 flex flex-col items-center gap-3 px-4 py-16 text-center">
               <p className="text-lg font-medium">No predictions stored for this race yet</p>
-              <p className="max-w-sm text-sm text-muted-foreground">Run the model to score every driver for all three stages.</p>
+              <p className="max-w-sm text-sm text-muted-foreground">
+                Run the model to score every driver for all three stages.
+              </p>
               <RunModelButton label="Run model" />
             </div>
           ) : (
@@ -336,7 +391,8 @@ function RacePage() {
           {rows[0] && favourite && (
             <p className="mt-3 px-1 text-xs text-muted-foreground">
               Favourite: <span className="text-foreground">{favourite.name}</span> at{" "}
-              <span className="num text-foreground">{pct(rows[0].p_win)}</span> to win. Win bars are scaled to the favourite; podium bars run 0–100%.
+              <span className="num text-foreground">{pct(rows[0].p_win)}</span> to win. Win bars are
+              scaled to the favourite; podium bars run 0–100%.
             </p>
           )}
         </section>

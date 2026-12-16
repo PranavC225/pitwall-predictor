@@ -1,6 +1,14 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import {
+  CartesianGrid,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { z } from "zod";
 import { RouteError, RouteNotFound } from "@/components/route-states";
 import { pad2 } from "@/lib/format";
@@ -21,9 +29,17 @@ export const Route = createFileRoute("/scoreboard")({
   head: () => ({
     meta: [
       { title: "Scoreboard — Pitwall 2027" },
-      { name: "description", content: "Brier scores per race and prediction stage for the Pitwall model, its news-adjusted version, a grid-position baseline and the bookmakers, with a running season total." },
+      {
+        name: "description",
+        content:
+          "Brier scores per race and prediction stage for the Pitwall model, its news-adjusted version, a grid-position baseline and the bookmakers, with a running season total.",
+      },
       { property: "og:title", content: "Scoreboard — Pitwall 2027" },
-      { property: "og:description", content: "Brier scores per race and prediction stage for the Pitwall model, its news-adjusted version, a grid-position baseline and the bookmakers, with a running season total." },
+      {
+        property: "og:description",
+        content:
+          "Brier scores per race and prediction stage for the Pitwall model, its news-adjusted version, a grid-position baseline and the bookmakers, with a running season total.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -67,7 +83,8 @@ function ScoreboardPage() {
         if (s.race_id !== race.id) continue;
         const src = SOURCES.find((x) => x.id === s.source);
         // Model sources follow the chosen stage; the baselines only exist after qualifying.
-        if (src && s.stage === (src.staged ? stage : "post_quali")) values[src.id] = metric === "win" ? s.brier_win : s.brier_podium;
+        if (src && s.stage === (src.staged ? stage : "post_quali"))
+          values[src.id] = metric === "win" ? s.brier_win : s.brier_podium;
       }
       return { race, values };
     })
@@ -89,7 +106,8 @@ function ScoreboardPage() {
           <p className="label-caps">Scoreboard</p>
           <h1 className="mt-1 text-4xl font-semibold uppercase sm:text-5xl">Who called it best?</h1>
           <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
-            Brier score per race: the average squared gap between each driver's predicted probability and what happened. Lower is better; 0 is perfect.
+            Brier score per race: the average squared gap between each driver's predicted
+            probability and what happened. Lower is better; 0 is perfect.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -129,7 +147,9 @@ function ScoreboardPage() {
       {data.sample && rows.length > 0 && (
         <p className="mt-4 rounded-[2px] border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
           <span className="label-caps mr-2 text-foreground">Sample data</span>
-          The 2027 season hasn't started. Results and bookmaker odds for the scored rounds are made-up samples so this page has something to show; replace them with real ones as races happen.
+          The 2027 season hasn't started. Results and bookmaker odds for the scored rounds are
+          made-up samples so this page has something to show; replace them with real ones as races
+          happen.
         </p>
       )}
 
@@ -147,12 +167,22 @@ function ScoreboardPage() {
               <div key={s.id} className="panel p-4">
                 <dt className="flex items-center gap-2">
                   <svg width="28" height="6" aria-hidden>
-                    <line x1="0" y1="3" x2="28" y2="3" stroke={s.stroke} strokeWidth="2" strokeDasharray={s.dash} />
+                    <line
+                      x1="0"
+                      y1="3"
+                      x2="28"
+                      y2="3"
+                      stroke={s.stroke}
+                      strokeWidth="2"
+                      strokeDasharray={s.dash}
+                    />
                   </svg>
                   <span className="label-caps">{s.label}</span>
                 </dt>
                 <dd className="mt-2 flex items-baseline gap-2">
-                  <span className="num text-2xl xl:text-3xl" data-testid={`total-${s.id}`}>{totals[s.id].toFixed(4)}</span>
+                  <span className="num text-2xl xl:text-3xl" data-testid={`total-${s.id}`}>
+                    {totals[s.id].toFixed(4)}
+                  </span>
                   <span className="text-xs text-muted-foreground">
                     total over {rows.length} races{totals[s.id] === bestTotal ? " · best" : ""}
                   </span>
@@ -162,22 +192,55 @@ function ScoreboardPage() {
           </dl>
 
           <section className="panel mt-4 p-4" aria-labelledby="running-heading">
-            <h2 id="running-heading" className="label-caps">Running total · {STAGE_LABEL[stage]}</h2>
+            <h2 id="running-heading" className="label-caps">
+              Running total · {STAGE_LABEL[stage]}
+            </h2>
             <div className="mt-3 h-72 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={chart} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
                   <CartesianGrid stroke="var(--border)" vertical={false} />
-                  <XAxis dataKey="round" stroke="var(--muted-foreground)" tickLine={false} axisLine={false} fontSize={11} fontFamily="var(--font-mono)" />
-                  <YAxis stroke="var(--muted-foreground)" tickLine={false} axisLine={false} fontSize={11} fontFamily="var(--font-mono)" width={52} tickFormatter={(v: number) => v.toFixed(2)} />
+                  <XAxis
+                    dataKey="round"
+                    stroke="var(--muted-foreground)"
+                    tickLine={false}
+                    axisLine={false}
+                    fontSize={11}
+                    fontFamily="var(--font-mono)"
+                  />
+                  <YAxis
+                    stroke="var(--muted-foreground)"
+                    tickLine={false}
+                    axisLine={false}
+                    fontSize={11}
+                    fontFamily="var(--font-mono)"
+                    width={52}
+                    tickFormatter={(v: number) => v.toFixed(2)}
+                  />
                   <Tooltip
                     cursor={{ stroke: "var(--border)" }}
-                    contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 4, fontFamily: "var(--font-mono)", fontSize: 12 }}
+                    contentStyle={{
+                      background: "var(--popover)",
+                      border: "1px solid var(--border)",
+                      borderRadius: 4,
+                      fontFamily: "var(--font-mono)",
+                      fontSize: 12,
+                    }}
                     labelStyle={{ color: "var(--muted-foreground)" }}
                     itemStyle={{ color: "var(--foreground)" }}
                     formatter={(v: number) => v.toFixed(4)}
                   />
                   {SOURCES.map((s) => (
-                    <Line key={s.id} type="monotone" dataKey={s.id} name={s.label} stroke={s.stroke} strokeWidth={2} {...(s.dash ? { strokeDasharray: s.dash } : {})} dot={{ r: 2.5, fill: "var(--background)" }} isAnimationActive={false} />
+                    <Line
+                      key={s.id}
+                      type="monotone"
+                      dataKey={s.id}
+                      name={s.label}
+                      stroke={s.stroke}
+                      strokeWidth={2}
+                      {...(s.dash ? { strokeDasharray: s.dash } : {})}
+                      dot={{ r: 2.5, fill: "var(--background)" }}
+                      isAnimationActive={false}
+                    />
                   ))}
                 </LineChart>
               </ResponsiveContainer>
@@ -185,14 +248,24 @@ function ScoreboardPage() {
           </section>
 
           <section className="panel mt-4 overflow-x-auto" aria-labelledby="per-race-heading">
-            <h2 id="per-race-heading" className="label-caps p-4 pb-0">Per race</h2>
+            <h2 id="per-race-heading" className="label-caps p-4 pb-0">
+              Per race
+            </h2>
             <table className="mt-3 w-full min-w-[42rem] text-sm">
               <thead>
                 <tr className="border-b border-border text-left">
-                  <th scope="col" className="label-caps px-4 py-2 font-normal">Rd</th>
-                  <th scope="col" className="label-caps px-4 py-2 font-normal">Race</th>
+                  <th scope="col" className="label-caps px-4 py-2 font-normal">
+                    Rd
+                  </th>
+                  <th scope="col" className="label-caps px-4 py-2 font-normal">
+                    Race
+                  </th>
                   {SOURCES.map((s) => (
-                    <th key={s.id} scope="col" className="label-caps px-4 py-2 text-right font-normal">
+                    <th
+                      key={s.id}
+                      scope="col"
+                      className="label-caps px-4 py-2 text-right font-normal"
+                    >
                       {s.label}
                     </th>
                   ))}
@@ -205,14 +278,26 @@ function ScoreboardPage() {
                     <tr key={r.race.id} className="border-b border-border last:border-b-0">
                       <td className="num px-4 py-2 text-muted-foreground">{pad2(r.race.round)}</td>
                       <td className="px-4 py-2">
-                        <Link to="/race/$round" params={{ round: String(r.race.round) }} className="underline-offset-4 hover:underline">
+                        <Link
+                          to="/race/$round"
+                          params={{ round: String(r.race.round) }}
+                          className="underline-offset-4 hover:underline"
+                        >
                           {r.race.name}
                         </Link>
                       </td>
                       {SOURCES.map((s) => {
                         const v = r.values[s.id];
                         return (
-                          <td key={s.id} className={cn("num px-4 py-2 text-right", v === best ? "font-semibold text-foreground" : "text-muted-foreground")}>
+                          <td
+                            key={s.id}
+                            className={cn(
+                              "num px-4 py-2 text-right",
+                              v === best
+                                ? "font-semibold text-foreground"
+                                : "text-muted-foreground",
+                            )}
+                          >
                             {f(v)}
                           </td>
                         );
@@ -223,7 +308,9 @@ function ScoreboardPage() {
               </tbody>
             </table>
             <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground">
-              Bold marks the best score in each race. Model and Model + news show the {STAGE_LABEL[stage]} prediction. Grid baseline (odds from grid slot alone) and Bookmakers only exist after qualifying, so they stay the same at every stage.
+              Bold marks the best score in each race. Model and Model + news show the{" "}
+              {STAGE_LABEL[stage]} prediction. Grid baseline (odds from grid slot alone) and
+              Bookmakers only exist after qualifying, so they stay the same at every stage.
             </p>
           </section>
         </>

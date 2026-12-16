@@ -38,7 +38,14 @@ export function AnimatedPct({ value, className }: { value: number; className?: s
 /** Change in percentage points versus a reference (previous stage or baseline). */
 export function Delta({ value, label }: { value: number | null; label: string }) {
   if (value === null) {
-    return <span className="num w-14 text-right text-xs text-muted-foreground/50" aria-label={`${label}: no earlier value`}>—</span>;
+    return (
+      <span
+        className="num w-14 text-right text-xs text-muted-foreground/50"
+        aria-label={`${label}: no earlier value`}
+      >
+        —
+      </span>
+    );
   }
   const pp = value * 100;
   const flat = Math.abs(pp) < 0.05;
@@ -72,7 +79,12 @@ function Bar({
 }) {
   const w = Math.max(0, Math.min(100, (value / scale) * 100));
   return (
-    <div className={cn("relative w-full overflow-hidden rounded-[2px] bg-track", thin ? "h-1.5" : "h-3")}>
+    <div
+      className={cn(
+        "relative w-full overflow-hidden rounded-[2px] bg-track",
+        thin ? "h-1.5" : "h-3",
+      )}
+    >
       <div
         className="h-full rounded-[2px] transition-[width] duration-700 ease-out motion-reduce:transition-none"
         style={{ width: `${w}%`, backgroundColor: color, opacity: thin ? 0.55 : 1 }}
@@ -147,7 +159,11 @@ export function OddsRow({
     >
       <span className="num text-xs text-muted-foreground">{String(rank).padStart(2, "0")}</span>
       <div className="flex min-w-0 items-center gap-2.5">
-        <span className="h-8 w-1 shrink-0 rounded-[1px]" style={{ backgroundColor: color }} aria-hidden />
+        <span
+          className="h-8 w-1 shrink-0 rounded-[1px]"
+          style={{ backgroundColor: color }}
+          aria-hidden
+        />
         <div className="min-w-0">
           <div className="num text-sm font-semibold leading-tight">{code}</div>
           <div className="truncate text-xs text-muted-foreground">
@@ -170,7 +186,10 @@ export function OddsRow({
         </div>
       </div>
       {chips && (
-        <ul className="col-span-2 flex flex-wrap gap-1.5 md:col-start-2 xl:col-span-1 xl:col-start-auto xl:flex-nowrap xl:justify-end" aria-label={`Top factors for ${code}`}>
+        <ul
+          className="col-span-2 flex flex-wrap gap-1.5 md:col-start-2 xl:col-span-1 xl:col-start-auto xl:flex-nowrap xl:justify-end"
+          aria-label={`Top factors for ${code}`}
+        >
           {chips.map((c) => (
             <li
               key={c.label}
@@ -178,7 +197,9 @@ export function OddsRow({
               className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-[2px] border border-border bg-muted/50 px-1.5 py-0.5 text-[0.6875rem]"
             >
               <span className="text-muted-foreground">{c.label}</span>
-              <span className={cn("num", c.delta >= 0 ? "text-foreground" : "text-muted-foreground")}>
+              <span
+                className={cn("num", c.delta >= 0 ? "text-foreground" : "text-muted-foreground")}
+              >
                 {c.delta >= 0 ? "+" : "−"}
                 {Math.abs(c.delta * 100).toFixed(1)}
               </span>

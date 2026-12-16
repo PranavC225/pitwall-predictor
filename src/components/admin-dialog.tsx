@@ -70,7 +70,11 @@ export function AdminDialog() {
     >
       <DialogTrigger asChild>
         <Button variant="ghost" size="sm" className="label-caps ml-auto h-8 gap-1.5 px-2.5">
-          {token ? <LockOpen className="size-3.5" aria-hidden /> : <Lock className="size-3.5" aria-hidden />}
+          {token ? (
+            <LockOpen className="size-3.5" aria-hidden />
+          ) : (
+            <Lock className="size-3.5" aria-hidden />
+          )}
           {token ? "Admin on" : "Admin"}
         </Button>
       </DialogTrigger>

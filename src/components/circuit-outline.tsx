@@ -6,7 +6,8 @@ function parse(points: string): Pt[] {
   const out: Pt[] = [];
   for (const pair of points.trim().split(/\s+/)) {
     const [x, y] = pair.split(",").map(Number);
-    if (x !== undefined && y !== undefined && Number.isFinite(x) && Number.isFinite(y)) out.push([x, y]);
+    if (x !== undefined && y !== undefined && Number.isFinite(x) && Number.isFinite(y))
+      out.push([x, y]);
   }
   return out;
 }
@@ -52,12 +53,28 @@ export function CircuitOutline({
     const minY = Math.min(...ys) - pad;
     const w = Math.max(...xs) - Math.min(...xs) + pad * 2;
     const h = Math.max(...ys) - Math.min(...ys) + pad * 2;
-    return { d: toPath(pts), viewBox: `${minX} ${minY} ${w} ${h}`, start: pts[0] ?? ([0, 0] as Pt) };
+    return {
+      d: toPath(pts),
+      viewBox: `${minX} ${minY} ${w} ${h}`,
+      start: pts[0] ?? ([0, 0] as Pt),
+    };
   }, [points]);
   if (!d) return null;
   return (
-    <svg viewBox={viewBox} role="img" aria-label={label} className={className} preserveAspectRatio="xMidYMid meet">
-      <path d={d} fill="none" stroke="var(--track)" strokeWidth={detailed ? 3.4 : 3} strokeLinejoin="round" />
+    <svg
+      viewBox={viewBox}
+      role="img"
+      aria-label={label}
+      className={className}
+      preserveAspectRatio="xMidYMid meet"
+    >
+      <path
+        d={d}
+        fill="none"
+        stroke="var(--track)"
+        strokeWidth={detailed ? 3.4 : 3}
+        strokeLinejoin="round"
+      />
       <path
         d={d}
         fill="none"
@@ -68,8 +85,21 @@ export function CircuitOutline({
       />
       {detailed && (
         <>
-          <circle cx={start[0]} cy={start[1]} r={2.2} fill="var(--background)" stroke="var(--foreground)" strokeWidth={0.8} />
-          <text x={start[0] + 3.5} y={start[1] - 3} fontSize={3.2} fill="var(--muted-foreground)" fontFamily="var(--font-mono)">
+          <circle
+            cx={start[0]}
+            cy={start[1]}
+            r={2.2}
+            fill="var(--background)"
+            stroke="var(--foreground)"
+            strokeWidth={0.8}
+          />
+          <text
+            x={start[0] + 3.5}
+            y={start[1] - 3}
+            fontSize={3.2}
+            fill="var(--muted-foreground)"
+            fontFamily="var(--font-mono)"
+          >
             S/F
           </text>
         </>

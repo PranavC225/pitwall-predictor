@@ -24,7 +24,14 @@ const item = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 const build = (items: unknown[]) =>
-  buildNewsRows({ raceId: "race-1", teamId: "team-1", drivers, results, items, now: "2027-03-10T12:00:00.000Z" });
+  buildNewsRows({
+    raceId: "race-1",
+    teamId: "team-1",
+    drivers,
+    results,
+    items,
+    now: "2027-03-10T12:00:00.000Z",
+  });
 
 describe("fetched news rows", () => {
   it("builds a real, sourced row for the team and race", () => {
@@ -63,7 +70,12 @@ describe("fetched news rows", () => {
       item({ size: 0.5 }),
       item({ size: "huge" }),
       item({ direction: 1 }),
-      item({ source_url: "https://example.com/b", confidence: "rumour", size: "large", direction: "down" }),
+      item({
+        source_url: "https://example.com/b",
+        confidence: "rumour",
+        size: "large",
+        direction: "down",
+      }),
     ]);
     expect(dropped).toBe(4);
     expect(rows).toHaveLength(1);
@@ -72,7 +84,10 @@ describe("fetched news rows", () => {
   });
 
   it("keeps one row per source link and an unknown driver becomes a team item", () => {
-    const { rows, dropped } = build([item({ driver_code: "XXX" }), item({ headline: "Same story again" })]);
+    const { rows, dropped } = build([
+      item({ driver_code: "XXX" }),
+      item({ headline: "Same story again" }),
+    ]);
     expect(rows).toHaveLength(1);
     expect(rows[0]!.driver_id).toBeNull();
     expect(dropped).toBe(1);
@@ -84,7 +99,9 @@ describe("fetched news rows", () => {
       { source_url: "https://example.com/b", team_id: "team-1" },
       { source_url: "https://example.com/a", team_id: "team-2" },
     ];
-    const { fresh, skipped } = skipExistingNews(rows, [{ source_url: "https://example.com/a", team_id: "team-1" }]);
+    const { fresh, skipped } = skipExistingNews(rows, [
+      { source_url: "https://example.com/a", team_id: "team-1" },
+    ]);
     expect(skipped).toBe(1);
     expect(fresh).toEqual([rows[1], rows[2]]);
   });

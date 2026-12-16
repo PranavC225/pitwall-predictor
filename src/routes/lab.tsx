@@ -8,12 +8,24 @@ import { OddsRow } from "@/components/odds-row";
 import { RouteError, RouteNotFound } from "@/components/route-states";
 import { RunModelButton } from "@/components/run-model-button";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { nextRound, pad2, STAGE_LABEL, todayISO } from "@/lib/format";
 import { isStage, STAGES, type Stage } from "@/lib/model";
 import { simulate } from "@/lib/pitwall.functions";
-import { calendarQuery, driversQuery, raceQuery, type DriverLite, type RaceDetail } from "@/lib/queries";
+import {
+  calendarQuery,
+  driversQuery,
+  raceQuery,
+  type DriverLite,
+  type RaceDetail,
+} from "@/lib/queries";
 import { STRATEGIES } from "@/lib/simulate-core";
 
 const searchSchema = z.object({
@@ -30,16 +42,27 @@ export const Route = createFileRoute("/lab")({
       context.queryClient.ensureQueryData(driversQuery),
     ]);
     const wanted = deps.round;
-    const round = cal.races.some((r) => r.round === wanted) && wanted !== undefined ? wanted : nextRound(cal.races, todayISO());
+    const round =
+      cal.races.some((r) => r.round === wanted) && wanted !== undefined
+        ? wanted
+        : nextRound(cal.races, todayISO());
     await context.queryClient.ensureQueryData(raceQuery(round));
     return { round };
   },
   head: () => ({
     meta: [
       { title: "Strategy lab — Pitwall 2027" },
-      { name: "description", content: "Set pit strategies, rain and safety-car chances for any 2027 race and watch the win and podium odds move." },
+      {
+        name: "description",
+        content:
+          "Set pit strategies, rain and safety-car chances for any 2027 race and watch the win and podium odds move.",
+      },
       { property: "og:title", content: "Strategy lab — Pitwall 2027" },
-      { property: "og:description", content: "Set pit strategies, rain and safety-car chances for any 2027 race and watch the win and podium odds move." },
+      {
+        property: "og:description",
+        content:
+          "Set pit strategies, rain and safety-car chances for any 2027 race and watch the win and podium odds move.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -65,13 +88,21 @@ function LabPage() {
           <p className="label-caps">Strategy lab</p>
           <h1 className="mt-1 text-4xl font-semibold uppercase sm:text-5xl">What if?</h1>
           <p className="mt-1.5 max-w-xl text-sm text-muted-foreground">
-            Pick a race, set each driver's strategy and the race conditions, then run the simulator to see how the odds move from the stored prediction.
+            Pick a race, set each driver's strategy and the race conditions, then run the simulator
+            to see how the odds move from the stored prediction.
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-3">
           <div>
-            <label htmlFor="lab-race" className="label-caps">Race</label>
-            <Select value={String(round)} onValueChange={(v) => void navigate({ to: ".", search: (prev) => ({ ...prev, round: Number(v) }) })}>
+            <label htmlFor="lab-race" className="label-caps">
+              Race
+            </label>
+            <Select
+              value={String(round)}
+              onValueChange={(v) =>
+                void navigate({ to: ".", search: (prev) => ({ ...prev, round: Number(v) }) })
+              }
+            >
               <SelectTrigger id="lab-race" className="mt-1 w-64">
                 <SelectValue />
               </SelectTrigger>
@@ -85,8 +116,15 @@ function LabPage() {
             </Select>
           </div>
           <div>
-            <label htmlFor="lab-stage" className="label-caps">Starting from</label>
-            <Select value={stage} onValueChange={(v) => void navigate({ to: ".", search: (prev) => ({ ...prev, stage: v }) })}>
+            <label htmlFor="lab-stage" className="label-caps">
+              Starting from
+            </label>
+            <Select
+              value={stage}
+              onValueChange={(v) =>
+                void navigate({ to: ".", search: (prev) => ({ ...prev, stage: v }) })
+              }
+            >
               <SelectTrigger id="lab-stage" className="mt-1 w-40">
                 <SelectValue />
               </SelectTrigger>
@@ -108,7 +146,15 @@ function LabPage() {
 
 const N_SIMS = [1000, 10000, 50000];
 
-function Lab({ detail, drivers, stage }: { detail: RaceDetail; drivers: DriverLite[]; stage: Stage }) {
+function Lab({
+  detail,
+  drivers,
+  stage,
+}: {
+  detail: RaceDetail;
+  drivers: DriverLite[];
+  stage: Stage;
+}) {
   const sunday = detail.weather.find((w) => w.session === "sunday");
   const defaultRain = Math.round((sunday?.rain_prob ?? detail.race.circuit.rain_prob_base) * 100);
   const [strategies, setStrategies] = useState<Record<string, string>>({});
@@ -138,10 +184,17 @@ function Lab({ detail, drivers, stage }: { detail: RaceDetail; drivers: DriverLi
   const result = sim.data ? new Map(sim.data.map((r) => [r.driver_id, r])) : null;
   const shown = baseline.map((b) => {
     const r = result?.get(b.driver_id);
-    return { base: b, pWin: r?.p_win ?? b.p_win, pPodium: r?.p_podium ?? b.p_podium, simulated: !!r };
+    return {
+      base: b,
+      pWin: r?.p_win ?? b.p_win,
+      pPodium: r?.p_podium ?? b.p_podium,
+      simulated: !!r,
+    };
   });
   const maxWin = Math.max(0.01, ...shown.map((s) => Math.max(s.pWin, s.base.p_win)));
-  const ordered = [...drivers].sort((a, b) => a.team.sort_order - b.team.sort_order || a.code.localeCompare(b.code));
+  const ordered = [...drivers].sort(
+    (a, b) => a.team.sort_order - b.team.sort_order || a.code.localeCompare(b.code),
+  );
   const movers = result
     ? [...shown].sort((a, b) => b.pWin - b.base.p_win - (a.pWin - a.base.p_win))
     : [];
@@ -159,7 +212,9 @@ function Lab({ detail, drivers, stage }: { detail: RaceDetail; drivers: DriverLi
     return (
       <div className="panel mt-6 flex flex-col items-center gap-3 px-4 py-16 text-center">
         <p className="text-lg font-medium">No stored prediction to start from</p>
-        <p className="max-w-sm text-sm text-muted-foreground">Run the model first, then come back to simulate this race.</p>
+        <p className="max-w-sm text-sm text-muted-foreground">
+          Run the model first, then come back to simulate this race.
+        </p>
         <RunModelButton label="Run model" />
       </div>
     );
@@ -175,23 +230,47 @@ function Lab({ detail, drivers, stage }: { detail: RaceDetail; drivers: DriverLi
         }}
       >
         <section className="panel space-y-5 p-4" aria-labelledby="conditions-heading">
-          <h2 id="conditions-heading" className="label-caps">Race conditions</h2>
+          <h2 id="conditions-heading" className="label-caps">
+            Race conditions
+          </h2>
           <div>
             <div className="flex items-baseline justify-between">
-              <label id="rain-label" className="text-sm">Chance of rain</label>
+              <label id="rain-label" className="text-sm">
+                Chance of rain
+              </label>
               <span className="num text-lg">{rain}%</span>
             </div>
-            <Slider className="mt-2" aria-labelledby="rain-label" value={[rain]} min={0} max={100} step={5} onValueChange={(v) => setRain(v[0] ?? 0)} />
+            <Slider
+              className="mt-2"
+              aria-labelledby="rain-label"
+              value={[rain]}
+              min={0}
+              max={100}
+              step={5}
+              onValueChange={(v) => setRain(v[0] ?? 0)}
+            />
           </div>
           <div>
             <div className="flex items-baseline justify-between">
-              <label id="sc-label" className="text-sm">Chance of a safety car</label>
+              <label id="sc-label" className="text-sm">
+                Chance of a safety car
+              </label>
               <span className="num text-lg">{sc}%</span>
             </div>
-            <Slider className="mt-2" aria-labelledby="sc-label" value={[sc]} min={0} max={100} step={5} onValueChange={(v) => setSc(v[0] ?? 0)} />
+            <Slider
+              className="mt-2"
+              aria-labelledby="sc-label"
+              value={[sc]}
+              min={0}
+              max={100}
+              step={5}
+              onValueChange={(v) => setSc(v[0] ?? 0)}
+            />
           </div>
           <div className="flex items-center justify-between gap-3">
-            <label htmlFor="nsims" className="text-sm">Simulated races</label>
+            <label htmlFor="nsims" className="text-sm">
+              Simulated races
+            </label>
             <Select value={String(nSims)} onValueChange={(v) => setNSims(Number(v))}>
               <SelectTrigger id="nsims" className="num w-32">
                 <SelectValue />
@@ -223,9 +302,18 @@ function Lab({ detail, drivers, stage }: { detail: RaceDetail; drivers: DriverLi
 
         <section className="panel p-4" aria-labelledby="strategy-heading">
           <div className="flex items-center justify-between gap-3">
-            <h2 id="strategy-heading" className="label-caps">Strategies</h2>
-            <Select onValueChange={(v) => setStrategies(Object.fromEntries(drivers.map((d) => [d.code, v])))}>
-              <SelectTrigger className="h-8 w-40 text-xs" aria-label="Set all drivers to a strategy">
+            <h2 id="strategy-heading" className="label-caps">
+              Strategies
+            </h2>
+            <Select
+              onValueChange={(v) =>
+                setStrategies(Object.fromEntries(drivers.map((d) => [d.code, v])))
+              }
+            >
+              <SelectTrigger
+                className="h-8 w-40 text-xs"
+                aria-label="Set all drivers to a strategy"
+              >
                 <SelectValue placeholder="Set all to…" />
               </SelectTrigger>
               <SelectContent>
@@ -241,9 +329,15 @@ function Lab({ detail, drivers, stage }: { detail: RaceDetail; drivers: DriverLi
             {ordered.map((d) => (
               <li key={d.id} className="grid grid-cols-[minmax(0,1fr)_10rem] items-center gap-2">
                 <span className="flex min-w-0 items-center gap-2">
-                  <span className="h-5 w-1 shrink-0 rounded-[1px]" style={{ backgroundColor: d.team.color }} aria-hidden />
+                  <span
+                    className="h-5 w-1 shrink-0 rounded-[1px]"
+                    style={{ backgroundColor: d.team.color }}
+                    aria-hidden
+                  />
                   <span className="num text-sm font-semibold">{d.code}</span>
-                  <span className="truncate text-xs text-muted-foreground">{d.team.short_name}</span>
+                  <span className="truncate text-xs text-muted-foreground">
+                    {d.team.short_name}
+                  </span>
                 </span>
                 <Select
                   value={strategies[d.code] ?? "standard"}
@@ -289,7 +383,11 @@ function Lab({ detail, drivers, stage }: { detail: RaceDetail; drivers: DriverLi
                 <div key={label} className="panel flex items-center justify-between gap-3 p-3">
                   <span className="label-caps">{label}</span>
                   <span className="flex items-center gap-2">
-                    <span className="size-2.5 rounded-[1px]" style={{ backgroundColor: d?.team.color }} aria-hidden />
+                    <span
+                      className="size-2.5 rounded-[1px]"
+                      style={{ backgroundColor: d?.team.color }}
+                      aria-hidden
+                    />
                     <span className="num text-sm font-semibold">{d?.code}</span>
                     <span className="num text-sm">
                       {diff >= 0 ? "+" : "−"}
@@ -319,13 +417,16 @@ function Lab({ detail, drivers, stage }: { detail: RaceDetail; drivers: DriverLi
                 dWin={s.simulated ? s.pWin - s.base.p_win : null}
                 dPodium={s.simulated ? s.pPodium - s.base.p_podium : null}
                 deltaLabel="versus the stored prediction"
-                baseline={s.simulated ? { pWin: s.base.p_win, pPodium: s.base.p_podium } : undefined}
+                baseline={
+                  s.simulated ? { pWin: s.base.p_win, pPodium: s.base.p_podium } : undefined
+                }
               />
             );
           })}
         </ol>
         <p className="mt-3 px-1 text-xs text-muted-foreground">
-          The simulator is a stand-in: it nudges the stored prediction rather than running full race simulations.
+          The simulator is a stand-in: it nudges the stored prediction rather than running full race
+          simulations.
         </p>
       </section>
     </div>

@@ -14,7 +14,8 @@ export function RunModelButton({ label = "Re-run model" }: { label?: string }) {
   const run = useServerFn(predict);
   const queryClient = useQueryClient();
   const mutation = useMutation({
-    mutationFn: (adminToken: string) => run({ data: {}, headers: { [ADMIN_TOKEN_HEADER]: adminToken } }),
+    mutationFn: (adminToken: string) =>
+      run({ data: {}, headers: { [ADMIN_TOKEN_HEADER]: adminToken } }),
     onSuccess: async (res) => {
       if (!res.ok) {
         if (res.reason === "unauthorized") {
@@ -26,13 +27,20 @@ export function RunModelButton({ label = "Re-run model" }: { label?: string }) {
         return;
       }
       await queryClient.invalidateQueries();
-      toast.success(`Model updated: ${res.summary.predictions} predictions across ${res.summary.races} races`);
+      toast.success(
+        `Model updated: ${res.summary.predictions} predictions across ${res.summary.races} races`,
+      );
     },
     onError: () => toast.error("The model run failed. Please try again."),
   });
   if (!token) return null;
   return (
-    <Button variant="outline" size="sm" onClick={() => mutation.mutate(token)} disabled={mutation.isPending}>
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={() => mutation.mutate(token)}
+      disabled={mutation.isPending}
+    >
       <RefreshCw className={cn("size-3.5", mutation.isPending && "animate-spin")} aria-hidden />
       {mutation.isPending ? "Running…" : label}
     </Button>

@@ -39,7 +39,15 @@ export const driversQuery = queryOptions({
     const out: DriverLite[] = [];
     for (const d of data) {
       const team = one(d.team);
-      if (team) out.push({ id: d.id, code: d.code, name: d.name, number: d.number, wet_skill: d.wet_skill, team });
+      if (team)
+        out.push({
+          id: d.id,
+          code: d.code,
+          name: d.name,
+          number: d.number,
+          wet_skill: d.wet_skill,
+          team,
+        });
     }
     return out;
   },
@@ -108,7 +116,12 @@ export const calendarQuery = queryOptions({
     const favourites: Favourite[] = [];
     for (const f of favs.data) {
       if (f.race_id && f.stage && f.driver_id && f.p_win !== null) {
-        favourites.push({ race_id: f.race_id, stage: f.stage, driver_id: f.driver_id, p_win: f.p_win });
+        favourites.push({
+          race_id: f.race_id,
+          stage: f.stage,
+          driver_id: f.driver_id,
+          p_win: f.p_win,
+        });
       }
     }
     return {
@@ -167,7 +180,12 @@ export interface RaceDetail {
   factors: FactorLite[];
   weather: WeatherRow[];
   news: NewsRow[];
-  grid: { driver_id: string; grid_position: number | null; finish_position: number | null; is_sample: boolean }[];
+  grid: {
+    driver_id: string;
+    grid_position: number | null;
+    finish_position: number | null;
+    is_sample: boolean;
+  }[];
 }
 
 async function fetchFactors(raceId: string): Promise<FactorLite[]> {
@@ -221,7 +239,9 @@ export const raceQuery = (round: number) =>
           .eq("race_id", race.id),
         supabase
           .from("news_events")
-          .select("id,race_id,team_id,driver_id,headline,summary,factor,stage,is_sample,type,direction,size,confidence,source_name,source_url")
+          .select(
+            "id,race_id,team_id,driver_id,headline,summary,factor,stage,is_sample,type,direction,size,confidence,source_name,source_url",
+          )
           .or(`race_id.eq.${race.id},race_id.is.null`)
           .order("published_at", { ascending: false }),
         supabase

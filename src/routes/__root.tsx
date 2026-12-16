@@ -84,9 +84,17 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "Pitwall 2027 — F1 race predictions" },
-      { name: "description", content: "Win and podium odds for every round of the 2027 Formula 1 season, with a strategy lab and a model scoreboard." },
-            { property: "og:title", content: "Pitwall 2027 — F1 race predictions" },
-      { property: "og:description", content: "Win and podium odds for every round of the 2027 Formula 1 season, with a strategy lab and a model scoreboard." },
+      {
+        name: "description",
+        content:
+          "Win and podium odds for every round of the 2027 Formula 1 season, with a strategy lab and a model scoreboard.",
+      },
+      { property: "og:title", content: "Pitwall 2027 — F1 race predictions" },
+      {
+        property: "og:description",
+        content:
+          "Win and podium odds for every round of the 2027 Formula 1 season, with a strategy lab and a model scoreboard.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],

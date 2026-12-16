@@ -122,7 +122,8 @@ export function buildNewsRows(input: {
   return { rows, dropped };
 }
 
-const newsKey = (r: { source_url: string | null; team_id: string | null }) => `${r.team_id ?? ""}|${r.source_url ?? ""}`;
+const newsKey = (r: { source_url: string | null; team_id: string | null }) =>
+  `${r.team_id ?? ""}|${r.source_url ?? ""}`;
 
 /** Leaves out rows whose (source_url, team_id) is already stored. */
 export function skipExistingNews<T extends { source_url: string; team_id: string }>(

@@ -8,7 +8,9 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
     <div className="mx-auto max-w-md px-4 py-24 text-center">
       <p className="label-caps">Signal lost</p>
       <h1 className="mt-2 text-3xl font-semibold">This page didn't load</h1>
-      <p className="mt-2 text-sm text-muted-foreground">The data feed didn't respond. Try again in a moment.</p>
+      <p className="mt-2 text-sm text-muted-foreground">
+        The data feed didn't respond. Try again in a moment.
+      </p>
       <Button
         className="mt-6"
         onClick={() => {

@@ -47,16 +47,18 @@ export interface PredictSummary {
 
 export async function runPredict(raceId?: string): Promise<PredictSummary> {
   const db = supabaseAdmin;
-  const [circuitsR, racesR, teamsR, driversR, weatherR, newsR, resultsR, oddsR] = await Promise.all([
-    db.from("circuits").select("*"),
-    db.from("races").select("*").order("round"),
-    db.from("teams").select("*"),
-    db.from("drivers").select("*").order("code"),
-    db.from("weather").select("race_id,session,rain_prob"),
-    db.from("news_events").select("*"),
-    db.from("results").select("race_id,driver_id,grid_position,finish_position,status"),
-    db.from("odds").select("race_id,driver_id,p_win,p_podium"),
-  ]);
+  const [circuitsR, racesR, teamsR, driversR, weatherR, newsR, resultsR, oddsR] = await Promise.all(
+    [
+      db.from("circuits").select("*"),
+      db.from("races").select("*").order("round"),
+      db.from("teams").select("*"),
+      db.from("drivers").select("*").order("code"),
+      db.from("weather").select("race_id,session,rain_prob"),
+      db.from("news_events").select("*"),
+      db.from("results").select("race_id,driver_id,grid_position,finish_position,status"),
+      db.from("odds").select("race_id,driver_id,p_win,p_podium"),
+    ],
+  );
   const circuits = check(circuitsR, "load circuits");
   const allRaces = check(racesR, "load races");
   const teams = check(teamsR, "load teams");
@@ -125,7 +127,8 @@ export async function runPredict(raceId?: string): Promise<PredictSummary> {
     const racePredictions: ScoreRaceInput["predictions"] = [];
 
     STAGES.forEach((stage, stageIdx) => {
-      const rainProb = stage === "pre_season" || !sunday ? circuit.rain_prob_base : sunday.rain_prob;
+      const rainProb =
+        stage === "pre_season" || !sunday ? circuit.rain_prob_base : sunday.rain_prob;
       const adjustments = new Map<string, Partial<Record<Factor, number>>>();
       const stageNews = news.filter(
         (n) =>
@@ -181,8 +184,18 @@ export async function runPredict(raceId?: string): Promise<PredictSummary> {
     console.error("[predict] clear failed", del.error.message);
     throw new Error("Could not clear old predictions");
   }
-  await insertChunked(predictionRows, 1000, (c) => db.from("predictions").insert(c), "save predictions");
-  await insertChunked(factorRows, 2500, (c) => db.from("prediction_factors").insert(c), "save factors");
+  await insertChunked(
+    predictionRows,
+    1000,
+    (c) => db.from("predictions").insert(c),
+    "save predictions",
+  );
+  await insertChunked(
+    factorRows,
+    2500,
+    (c) => db.from("prediction_factors").insert(c),
+    "save factors",
+  );
   const delScores = await db.from("scores").delete().in("race_id", raceIds);
   if (delScores.error) throw new Error("Could not clear old scores");
   if (scoreRows.length > 0) {

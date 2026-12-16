@@ -17,9 +17,17 @@ export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
       { title: "2027 season calendar — Pitwall 2027" },
-      { name: "description", content: "All 24 rounds of the 2027 Formula 1 season with sprint weekends and the model's favourite for each race." },
+      {
+        name: "description",
+        content:
+          "All 24 rounds of the 2027 Formula 1 season with sprint weekends and the model's favourite for each race.",
+      },
       { property: "og:title", content: "2027 season calendar — Pitwall 2027" },
-      { property: "og:description", content: "All 24 rounds of the 2027 Formula 1 season with sprint weekends and the model's favourite for each race." },
+      {
+        property: "og:description",
+        content:
+          "All 24 rounds of the 2027 Formula 1 season with sprint weekends and the model's favourite for each race.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -68,7 +76,8 @@ function SeasonPage() {
                   {cal.lastRun.model_version}
                   <span className="text-muted-foreground">
                     {" "}
-                    · run {formatDistanceToNow(parseISO(cal.lastRun.created_at), { addSuffix: true })}
+                    · run{" "}
+                    {formatDistanceToNow(parseISO(cal.lastRun.created_at), { addSuffix: true })}
                   </span>
                 </>
               ) : (
@@ -99,9 +108,15 @@ function SeasonPage() {
                         Sprint
                       </span>
                     )}
-                    {isNext && <span className="label-caps rounded-[2px] bg-primary px-1.5 py-px text-primary-foreground">Next</span>}
+                    {isNext && (
+                      <span className="label-caps rounded-[2px] bg-primary px-1.5 py-px text-primary-foreground">
+                        Next
+                      </span>
+                    )}
                   </div>
-                  <span className="num text-xs text-muted-foreground">{dateRange(race.start_date, race.race_date)}</span>
+                  <span className="num text-xs text-muted-foreground">
+                    {dateRange(race.start_date, race.race_date)}
+                  </span>
                 </div>
                 <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
                   <div className="min-w-0">
@@ -122,10 +137,19 @@ function SeasonPage() {
                 <div className="mt-4 flex items-center justify-between gap-2 border-t border-border pt-3">
                   <span className="label-caps">Favourite</span>
                   {f ? (
-                    <span className="flex min-w-0 items-center gap-2" title={`${STAGE_LABEL[f.stage] ?? f.stage} prediction`}>
-                      <span className="size-2.5 shrink-0 rounded-[1px]" style={{ backgroundColor: f.driver.team.color }} aria-hidden />
+                    <span
+                      className="flex min-w-0 items-center gap-2"
+                      title={`${STAGE_LABEL[f.stage] ?? f.stage} prediction`}
+                    >
+                      <span
+                        className="size-2.5 shrink-0 rounded-[1px]"
+                        style={{ backgroundColor: f.driver.team.color }}
+                        aria-hidden
+                      />
                       <span className="num text-sm font-semibold">{f.driver.code}</span>
-                      <span className="truncate text-xs text-muted-foreground">{f.driver.team.short_name}</span>
+                      <span className="truncate text-xs text-muted-foreground">
+                        {f.driver.team.short_name}
+                      </span>
                       <span className="num text-sm">{pct(f.fav.p_win)}</span>
                     </span>
                   ) : (
@@ -138,8 +162,8 @@ function SeasonPage() {
         })}
       </ol>
       <p className="mt-6 max-w-3xl text-xs text-muted-foreground">
-        Favourite = highest win probability at the race-week stage, or post-qualifying once a race has a result. Circuit
-        outlines are stylised sketches, not surveyed track maps.
+        Favourite = highest win probability at the race-week stage, or post-qualifying once a race
+        has a result. Circuit outlines are stylised sketches, not surveyed track maps.
       </p>
     </div>
   );

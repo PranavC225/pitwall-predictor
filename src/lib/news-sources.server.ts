@@ -147,7 +147,12 @@ export async function classifyTeamNews(
       }),
       reasoning: { effort: "low" },
       text: {
-        format: { type: "json_schema", name: "team_news", schema: schema(team.drivers.map((d) => d.code)), strict: true },
+        format: {
+          type: "json_schema",
+          name: "team_news",
+          schema: schema(team.drivers.map((d) => d.code)),
+          strict: true,
+        },
       },
     });
     for await (const event of stream) {

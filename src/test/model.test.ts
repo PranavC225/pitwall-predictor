@@ -1,5 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { NEWS_CAP, newsAdjustment, sumNewsAdjustments, brier, FACTORS, gridBaseline, logLoss, podiumProbs, scoreDriver, scoreRace, softmax, STAGES, VARIANTS, WEIGHTS } from "@/lib/model";
+import {
+  NEWS_CAP,
+  newsAdjustment,
+  sumNewsAdjustments,
+  brier,
+  FACTORS,
+  gridBaseline,
+  logLoss,
+  podiumProbs,
+  scoreDriver,
+  scoreRace,
+  softmax,
+  STAGES,
+  VARIANTS,
+  WEIGHTS,
+} from "@/lib/model";
 import { perturb } from "@/lib/simulate-core";
 
 const circuit = { power_demand: 0.5, downforce_demand: 0.5, grip_demand: 0.5, overtaking: 0.5 };
@@ -15,7 +30,12 @@ describe("prediction model", () => {
   it("scores a driver as the weighted sum of the five factors", () => {
     const { score, factors } = scoreDriver(driver, circuit, { rainProb: 0 });
     expect(factors.map((f) => f.factor)).toEqual([...FACTORS]);
-    const expected = 0.7 * WEIGHTS.team_pace + 0.8 * WEIGHTS.driver_skill + 0.4 * WEIGHTS.experience + 0.6 * WEIGHTS.track_fit + 0.5 * WEIGHTS.weather_fit;
+    const expected =
+      0.7 * WEIGHTS.team_pace +
+      0.8 * WEIGHTS.driver_skill +
+      0.4 * WEIGHTS.experience +
+      0.6 * WEIGHTS.track_fit +
+      0.5 * WEIGHTS.weather_fit;
     expect(score).toBeCloseTo(expected, 10);
     expect(factors.reduce((a, f) => a + f.contribution, 0)).toBeCloseTo(score, 10);
   });
@@ -79,7 +99,11 @@ describe("race scoring", () => {
       })),
     ),
   );
-  const odds = ids.map((driver_id, i) => ({ driver_id, p_win: [0.5, 0.3, 0.15, 0.05][i] ?? 0, p_podium: 0.75 }));
+  const odds = ids.map((driver_id, i) => ({
+    driver_id,
+    p_win: [0.5, 0.3, 0.15, 0.05][i] ?? 0,
+    p_podium: 0.75,
+  }));
   const won = [1, 0, 0, 0];
 
   it("scores model and news at every stage, grid and bookmaker only after qualifying", () => {
@@ -160,7 +184,9 @@ describe("news adjustments", () => {
 
   it("direction none never moves a rating", () => {
     expect(newsAdjustment(item("none", "large", 1))).toBe(0);
-    expect(sumNewsAdjustments([item("none", "large", 1), item("up", "small", 1)]).team_pace).toBeCloseTo(0.02, 10);
+    expect(
+      sumNewsAdjustments([item("none", "large", 1), item("up", "small", 1)]).team_pace,
+    ).toBeCloseTo(0.02, 10);
   });
 
   it("the stored direction decides the sign, whatever the type", () => {
