@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowUp, Minus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { NewsSource } from "@/components/news-source";
 import { cn } from "@/lib/utils";
 
 export function useTween(target: number, ms = 800): number {
@@ -93,6 +94,18 @@ export interface FactorChip {
   title: string;
 }
 
+export interface NewsNote {
+  id: string;
+  headline: string;
+  factorLabel: string;
+  effect: number;
+  sourceName: string | null;
+  sourceUrl: string | null;
+  sample: boolean;
+}
+
+const signed = (v: number, digits: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(digits)}`;
+
 export function OddsRow({
   rank,
   code,
@@ -107,6 +120,8 @@ export function OddsRow({
   deltaLabel,
   baseline,
   chips,
+  news,
+  newsCapped,
 }: {
   rank: number;
   code: string;
@@ -121,6 +136,9 @@ export function OddsRow({
   deltaLabel: string;
   baseline?: { pWin: number; pPodium: number } | undefined;
   chips?: FactorChip[] | undefined;
+  news?: NewsNote[] | undefined;
+  /** True when this driver's news total hit the cap on at least one factor. */
+  newsCapped?: boolean | undefined;
 }) {
   return (
     <li
@@ -166,6 +184,27 @@ export function OddsRow({
               </span>
             </li>
           ))}
+        </ul>
+      )}
+      {news && news.length > 0 && (
+        <ul
+          className="col-span-2 space-y-1 border-t border-border/60 pt-2 md:col-start-2 md:col-end-[-1]"
+          aria-label={`News that moved ${code}`}
+        >
+          {news.map((n) => (
+            <li key={n.id} className="text-xs leading-snug text-muted-foreground">
+              <span className="text-foreground">{n.headline}</span>
+              {" · "}
+              {n.factorLabel} <span className="num text-foreground">{signed(n.effect, 3)}</span>
+              {" · "}
+              <NewsSource name={n.sourceName} url={n.sourceUrl} sample={n.sample} />
+            </li>
+          ))}
+          {newsCapped && (
+            <li className="text-xs text-muted-foreground">
+              Combined news effect is capped at <span className="num">±0.10</span> per factor.
+            </li>
+          )}
         </ul>
       )}
     </li>

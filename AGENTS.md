@@ -38,3 +38,4 @@ use the editor.
 - Neutral greys everywhere; the only saturated colours are team colours read from `teams.color` via inline styles. Numbers use the `num` utility (monospace, tabular). Why: the pit-wall look the owner asked for.
 - Rows flagged `is_sample` (results, odds, news, weather) are made-up placeholders and must be labelled as such in the UI.
 - Scoring lives in `scoreRace` (`src/lib/model.ts`): `scores` has one row per (race_id, stage, source); `model` and `news` are scored at every stage, `grid` and `bookmaker` only under `post_quali`. Why: those baselines only exist after qualifying.
+- News maths lives in `src/lib/model.ts` (`newsAdjustment`, `sumNewsAdjustments`, `NEWS_CAP`) and is shared by `runPredict` and the race page; `news_events.impact` only gives the direction for types without a fixed sign. Why: one place decides how much news may move a rating.

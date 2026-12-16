@@ -15,6 +15,13 @@
       "when": 1797438173101,
       "tag": "0001_scores_per_stage",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797438456415,
+      "tag": "0002_news_events_real_news_fields",
+      "breakpoints": true
     }
   ]
 }

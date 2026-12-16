@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { brier, FACTORS, gridBaseline, logLoss, podiumProbs, scoreDriver, scoreRace, softmax, STAGES, VARIANTS, WEIGHTS } from "@/lib/model";
+import { NEWS_CAP, newsAdjustment, sumNewsAdjustments, brier, FACTORS, gridBaseline, logLoss, podiumProbs, scoreDriver, scoreRace, softmax, STAGES, VARIANTS, WEIGHTS } from "@/lib/model";
 import { perturb } from "@/lib/simulate-core";
 
 const circuit = { power_demand: 0.5, downforce_demand: 0.5, grip_demand: 0.5, overtaking: 0.5 };
@@ -137,5 +137,59 @@ describe("mock simulator", () => {
     const calm = perturb(field, { ...p, sc_prob: 0 });
     const chaos = perturb(field, { ...p, sc_prob: 1 });
     expect(chaos[0]!.p_win).toBeLessThan(calm[0]!.p_win);
+  });
+});
+
+describe("news adjustments", () => {
+  const item = (type: string, size: string, confidence: number, factor = "team_pace", impact = 0) => ({
+    type,
+    size,
+    confidence,
+    factor,
+    impact,
+  });
+
+  it("one item moves a rating by size value x sign x confidence", () => {
+    expect(newsAdjustment(item("upgrade", "small", 1))).toBeCloseTo(0.02, 10);
+    expect(newsAdjustment(item("upgrade", "medium", 1))).toBeCloseTo(0.05, 10);
+    expect(newsAdjustment(item("upgrade", "large", 1))).toBeCloseTo(0.08, 10);
+    expect(newsAdjustment(item("upgrade", "large", 0.5))).toBeCloseTo(0.04, 10);
+    expect(newsAdjustment(item("penalty", "medium", 1))).toBeCloseTo(-0.05, 10);
+    expect(newsAdjustment(item("reliability", "large", 0.25))).toBeCloseTo(-0.02, 10);
+    expect(newsAdjustment(item("upgrade", "large", 0))).toBe(0);
+  });
+
+  it("the cap is 0.10", () => {
+    expect(NEWS_CAP).toBe(0.1);
+  });
+
+  it("the summed adjustment per factor never passes the cap, up or down", () => {
+    const ups = Array.from({ length: 5 }, () => item("upgrade", "large", 1));
+    expect(sumNewsAdjustments(ups).team_pace).toBe(NEWS_CAP);
+    const downs = [
+      ...Array.from({ length: 4 }, () => item("penalty", "large", 1, "driver_skill")),
+      ...Array.from({ length: 4 }, () => item("reliability", "large", 1, "driver_skill")),
+    ];
+    expect(sumNewsAdjustments(downs).driver_skill).toBe(-NEWS_CAP);
+  });
+
+  it("caps each factor on its own and leaves totals inside the cap alone", () => {
+    const out = sumNewsAdjustments([
+      item("upgrade", "large", 1, "team_pace"),
+      item("upgrade", "large", 1, "team_pace"),
+      item("upgrade", "medium", 1, "track_fit"),
+      item("penalty", "small", 1, "track_fit"),
+    ]);
+    expect(out.team_pace).toBe(NEWS_CAP);
+    expect(out.track_fit).toBeCloseTo(0.03, 10);
+  });
+
+  it("a driver's rating cannot move more than the cap even if a larger adjustment is passed in", () => {
+    const base = scoreDriver(driver, circuit, { rainProb: 0 });
+    const up = scoreDriver(driver, circuit, { rainProb: 0, adjustments: { team_pace: 0.4 } });
+    const down = scoreDriver(driver, circuit, { rainProb: 0, adjustments: { team_pace: -0.4 } });
+    const pace = (r: typeof base) => r.factors.find((f) => f.factor === "team_pace")!.value;
+    expect(pace(up) - pace(base)).toBeCloseTo(NEWS_CAP, 10);
+    expect(pace(down) - pace(base)).toBeCloseTo(-NEWS_CAP, 10);
   });
 });

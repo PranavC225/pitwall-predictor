@@ -1,6 +1,8 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import {
   MODEL_VERSION,
+  newsApplies,
+  sumNewsAdjustments,
   predictRace,
   scoreRace,
   STAGES,
@@ -125,18 +127,14 @@ export async function runPredict(raceId?: string): Promise<PredictSummary> {
     STAGES.forEach((stage, stageIdx) => {
       const rainProb = stage === "pre_season" || !sunday ? circuit.rain_prob_base : sunday.rain_prob;
       const adjustments = new Map<string, Partial<Record<Factor, number>>>();
-      for (const n of news) {
-        if (n.race_id && n.race_id !== race.id) continue;
-        const from = isStage(n.stage) ? STAGES.indexOf(n.stage) : 1;
-        if (from > stageIdx) continue;
-        for (const d of inputs) {
-          const hit = n.driver_id ? n.driver_id === d.id : n.team_id === teamOfDriver.get(d.id);
-          if (!hit) continue;
-          const cur = adjustments.get(d.id) ?? {};
-          const f = n.factor as Factor;
-          cur[f] = (cur[f] ?? 0) + n.impact;
-          adjustments.set(d.id, cur);
-        }
+      const stageNews = news.filter(
+        (n) =>
+          (!n.race_id || n.race_id === race.id) &&
+          (isStage(n.stage) ? STAGES.indexOf(n.stage) : 1) <= stageIdx,
+      );
+      for (const d of inputs) {
+        const items = stageNews.filter((n) => newsApplies(n, d.id, teamOfDriver.get(d.id)));
+        if (items.length > 0) adjustments.set(d.id, sumNewsAdjustments(items));
       }
       for (const variant of VARIANTS) {
         const preds = predictRace(inputs, circuit, stage, {

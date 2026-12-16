@@ -3,13 +3,14 @@ import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, FlaskConical } from "lucide-react";
 import { z } from "zod";
 import { CircuitOutline } from "@/components/circuit-outline";
-import { OddsRow, type FactorChip } from "@/components/odds-row";
+import { NewsSource } from "@/components/news-source";
+import { OddsRow, type FactorChip, type NewsNote } from "@/components/odds-row";
 import { RouteError, RouteNotFound } from "@/components/route-states";
 import { RunModelButton } from "@/components/run-model-button";
 import { Button } from "@/components/ui/button";
 import { WeatherCard } from "@/components/weather-card";
 import { dateRange, FACTOR_LABEL, pad2, pct, STAGE_LABEL } from "@/lib/format";
-import { isStage, isVariant, STAGES, type Stage } from "@/lib/model";
+import { isFactor, isStage, isVariant, NEWS_CAP, newsAdjustment, newsApplies, STAGES, type Stage } from "@/lib/model";
 import { calendarQuery, driversQuery, raceQuery } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
@@ -49,6 +50,14 @@ export const Route = createFileRoute("/race/$round")({
   errorComponent: RouteError,
   notFoundComponent: RouteNotFound,
 });
+
+const NEWS_TYPE_LABEL: Record<string, string> = {
+  upgrade: "Upgrade",
+  penalty: "Penalty",
+  reliability: "Reliability",
+  driver_change: "Driver change",
+  other: "Other",
+};
 
 const segClass = (active: boolean) =>
   cn(
@@ -109,6 +118,27 @@ function RacePage() {
   const hasPrev = cal.races.some((r) => r.round === round - 1);
   const hasNext = cal.races.some((r) => r.round === round + 1);
   const stageNews = news.filter((n) => (isStage(n.stage) ? STAGES.indexOf(n.stage) : 1) <= stageIdx);
+  const newsFor = (driverId: string, teamId: string): { notes: NewsNote[]; capped: boolean } => {
+    const totals = new Map<string, number>();
+    const notes: NewsNote[] = [];
+    for (const n of stageNews) {
+      if (!isFactor(n.factor) || !newsApplies(n, driverId, teamId)) continue;
+      const effect = newsAdjustment(n);
+      if (effect === 0) continue;
+      totals.set(n.factor, (totals.get(n.factor) ?? 0) + effect);
+      notes.push({
+        id: n.id,
+        headline: n.headline,
+        factorLabel: FACTOR_LABEL[n.factor] ?? n.factor,
+        effect,
+        sourceName: n.source_name,
+        sourceUrl: n.source_url,
+        sample: n.is_sample,
+      });
+    }
+    const capped = [...totals.values()].some((v) => Math.abs(v) > NEWS_CAP + 1e-9);
+    return { notes, capped };
+  };
   const targetName = (n: (typeof news)[number]) =>
     n.driver_id
       ? (driverById.get(n.driver_id)?.name ?? "Driver")
@@ -197,16 +227,22 @@ function RacePage() {
                     <p className="mt-1 text-xs text-muted-foreground">
                       {targetName(n)} · {FACTOR_LABEL[n.factor] ?? n.factor}{" "}
                       <span className="num text-foreground">
-                        {n.impact >= 0 ? "+" : "−"}
-                        {Math.abs(n.impact).toFixed(2)}
+                        {newsAdjustment(n) >= 0 ? "+" : "−"}
+                        {Math.abs(newsAdjustment(n)).toFixed(3)}
                       </span>{" "}
-                      · from {STAGE_LABEL[n.stage] ?? n.stage}
+                      · {NEWS_TYPE_LABEL[n.type] ?? n.type}, {n.size}, confidence{" "}
+                      <span className="num">{n.confidence.toFixed(2)}</span> · from {STAGE_LABEL[n.stage] ?? n.stage}
+                    </p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      <NewsSource name={n.source_name} url={n.source_url} sample={n.is_sample} />
                     </p>
                   </li>
                 ))}
               </ul>
             )}
-            <p className="mt-3 text-xs text-muted-foreground">Switch to “With news” to apply these to the odds.</p>
+            <p className="mt-3 text-xs text-muted-foreground">
+              Switch to “With news” to apply these to the odds. Each item moves a rating by its size × confidence; together they can move one factor by at most <span className="num">±{NEWS_CAP.toFixed(2)}</span> per driver.
+            </p>
           </section>
         </aside>
 
@@ -243,7 +279,7 @@ function RacePage() {
             </h2>
             <p className="text-xs text-muted-foreground">
               {prevStage ? `Arrows: change in points since ${STAGE_LABEL[prevStage]}.` : "First stage: no earlier odds to compare."}{" "}
-              Chips: top 3 factors vs the field average.
+              Chips: top 3 factors vs the field average.{variant === "news" ? " News that moved a driver is listed under their row." : ""}
             </p>
           </div>
           {stage === "post_quali" && !hasGrid && rows.length > 0 && (
@@ -264,6 +300,7 @@ function RacePage() {
                 const d = driverById.get(p.driver_id);
                 if (!d) return null;
                 const prev = previous.get(p.driver_id);
+                const moved = variant === "news" ? newsFor(d.id, d.team.id) : undefined;
                 return (
                   <OddsRow
                     key={p.driver_id}
@@ -279,6 +316,8 @@ function RacePage() {
                     dPodium={prev ? p.p_podium - prev.p_podium : null}
                     deltaLabel={prevStage ? `since ${STAGE_LABEL[prevStage]}` : ""}
                     chips={chipsFor(p.id)}
+                    news={moved?.notes}
+                    newsCapped={moved?.capped}
                   />
                 );
               })}

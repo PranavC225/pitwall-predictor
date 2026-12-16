@@ -118,6 +118,72 @@ export function weatherFit(wetSkill: number, rainProb: number): number {
   return clamp01(0.5 + clamp01(rainProb) * (wetSkill - 0.5));
 }
 
+export const NEWS_TYPES = ["upgrade", "penalty", "reliability", "driver_change", "other"] as const;
+export type NewsType = (typeof NEWS_TYPES)[number];
+export const NEWS_SIZES = ["small", "medium", "large"] as const;
+export type NewsSize = (typeof NEWS_SIZES)[number];
+
+export const NEWS_SIZE_VALUE: Record<NewsSize, number> = { small: 0.02, medium: 0.05, large: 0.08 };
+/** The most that all news together may move one driver's rating on one factor, up or down. */
+export const NEWS_CAP = 0.1;
+
+export interface NewsItem {
+  type: string;
+  size: string;
+  confidence: number;
+  factor: string;
+  /** Direction for the types with no fixed sign (driver_change, other): only its sign is used. */
+  impact?: number | null;
+}
+
+export function isFactor(v: unknown): v is Factor {
+  return typeof v === "string" && (FACTORS as readonly string[]).includes(v);
+}
+
+/** +1 for upgrades, -1 for penalties and reliability problems; other types follow the item's own direction. */
+export function newsSign(item: Pick<NewsItem, "type" | "impact">): number {
+  if (item.type === "upgrade") return 1;
+  if (item.type === "penalty" || item.type === "reliability") return -1;
+  return Math.sign(item.impact ?? 0);
+}
+
+/** One news item's adjustment to a 0-1 rating: size value x sign x confidence. */
+export function newsAdjustment(item: Pick<NewsItem, "type" | "size" | "confidence" | "impact">): number {
+  const size = (NEWS_SIZES as readonly string[]).includes(item.size)
+    ? NEWS_SIZE_VALUE[item.size as NewsSize]
+    : 0;
+  const confidence = Number.isFinite(item.confidence) ? clamp01(item.confidence) : 0;
+  return size * newsSign(item) * confidence || 0;
+}
+
+export function capNews(total: number): number {
+  return Math.min(NEWS_CAP, Math.max(-NEWS_CAP, total));
+}
+
+/** Sums one driver's news per factor, then clamps each factor's total to +/-NEWS_CAP. */
+export function sumNewsAdjustments(items: NewsItem[]): Partial<Record<Factor, number>> {
+  const out: Partial<Record<Factor, number>> = {};
+  for (const item of items) {
+    if (!isFactor(item.factor)) continue;
+    out[item.factor] = (out[item.factor] ?? 0) + newsAdjustment(item);
+  }
+  for (const f of FACTORS) {
+    const v = out[f];
+    if (v !== undefined) out[f] = capNews(v);
+  }
+  return out;
+}
+
+/** A driver-level item hits that driver; a team-level item hits both of the team's drivers. */
+export function newsApplies(
+  item: { driver_id: string | null; team_id: string | null },
+  driverId: string,
+  teamId: string | undefined,
+): boolean {
+  if (item.driver_id) return item.driver_id === driverId;
+  return item.team_id !== null && item.team_id === teamId;
+}
+
 export interface ScoreOptions {
   rainProb: number;
   adjustments?: Partial<Record<Factor, number>> | undefined;
@@ -137,7 +203,7 @@ export function scoreDriver(
     weather_fit: weatherFit(driver.wet_skill, opts.rainProb),
   };
   const factors: FactorRow[] = FACTORS.map((factor) => {
-    const value = clamp01(raw[factor] + (opts.adjustments?.[factor] ?? 0));
+    const value = clamp01(raw[factor] + capNews(opts.adjustments?.[factor] ?? 0));
     const weight = WEIGHTS[factor];
     return { factor, value, weight, contribution: value * weight };
   });

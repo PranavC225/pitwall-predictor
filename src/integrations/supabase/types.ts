@@ -110,6 +110,7 @@ export type Database = {
       }
       news_events: {
         Row: {
+          confidence: number
           driver_id: string | null
           factor: string
           headline: string
@@ -118,12 +119,17 @@ export type Database = {
           is_sample: boolean
           published_at: string
           race_id: string | null
+          size: string
+          source_name: string | null
+          source_url: string | null
           stage: string
           summary: string
           team_id: string | null
+          type: string
         }
         ComputedFields: never
         Insert: {
+          confidence?: number
           driver_id?: string | null
           factor: string
           headline: string
@@ -132,11 +138,16 @@ export type Database = {
           is_sample?: boolean
           published_at?: string
           race_id?: string | null
+          size?: string
+          source_name?: string | null
+          source_url?: string | null
           stage?: string
           summary?: string
           team_id?: string | null
+          type?: string
         }
         Update: {
+          confidence?: number
           driver_id?: string | null
           factor?: string
           headline?: string
@@ -145,9 +156,13 @@ export type Database = {
           is_sample?: boolean
           published_at?: string
           race_id?: string | null
+          size?: string
+          source_name?: string | null
+          source_url?: string | null
           stage?: string
           summary?: string
           team_id?: string | null
+          type?: string
         }
         Relationships: [
           {
