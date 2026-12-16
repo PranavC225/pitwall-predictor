@@ -29,6 +29,13 @@
       "when": 1797438638142,
       "tag": "0003_news_events_direction",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797439188318,
+      "tag": "0004_races_news_fetched_at",
+      "breakpoints": true
     }
   ]
 }

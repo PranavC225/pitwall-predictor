@@ -3,13 +3,14 @@ import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, FlaskConical } from "lucide-react";
 import { z } from "zod";
 import { CircuitOutline } from "@/components/circuit-outline";
+import { FetchNewsButton } from "@/components/fetch-news-button";
 import { NewsSource } from "@/components/news-source";
 import { OddsRow, type FactorChip, type NewsNote } from "@/components/odds-row";
 import { RouteError, RouteNotFound } from "@/components/route-states";
 import { RunModelButton } from "@/components/run-model-button";
 import { Button } from "@/components/ui/button";
 import { WeatherCard } from "@/components/weather-card";
-import { dateRange, FACTOR_LABEL, pad2, pct, STAGE_LABEL } from "@/lib/format";
+import { dateRange, FACTOR_LABEL, pad2, pct, STAGE_LABEL, utcDateTime } from "@/lib/format";
 import { isFactor, isStage, isVariant, NEWS_CAP, newsAdjustment, newsApplies, STAGES, type Stage } from "@/lib/model";
 import { calendarQuery, driversQuery, raceQuery } from "@/lib/queries";
 import { cn } from "@/lib/utils";
@@ -216,7 +217,16 @@ function RacePage() {
           <WeatherCard weather={weather} climatology={race.circuit.rain_prob_base} />
 
           <section className="panel p-4 sm:col-span-2 lg:col-span-1" aria-labelledby="news-heading">
-            <h2 id="news-heading" className="label-caps">News in the model</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="news-heading" className="label-caps">News in the model</h2>
+              <FetchNewsButton raceId={race.id} />
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">
+              News last fetched:{" "}
+              <span className="num text-foreground" data-testid="news-fetched-at">
+                {race.news_fetched_at ? utcDateTime(race.news_fetched_at) : "never"}
+              </span>
+            </p>
             {stageNews.length === 0 ? (
               <p className="mt-3 text-sm text-muted-foreground">No news items apply at this stage.</p>
             ) : (

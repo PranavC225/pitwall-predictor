@@ -334,6 +334,7 @@ export type Database = {
           id: string
           is_sprint: boolean
           name: string
+          news_fetched_at: string | null
           race_date: string
           round: number
           season: number
@@ -345,6 +346,7 @@ export type Database = {
           id?: string
           is_sprint?: boolean
           name: string
+          news_fetched_at?: string | null
           race_date: string
           round: number
           season?: number
@@ -355,6 +357,7 @@ export type Database = {
           id?: string
           is_sprint?: boolean
           name?: string
+          news_fetched_at?: string | null
           race_date?: string
           round?: number
           season?: number

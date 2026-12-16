@@ -64,6 +64,7 @@ export interface RaceLite {
   start_date: string;
   race_date: string;
   is_sprint: boolean;
+  news_fetched_at: string | null;
   circuit: CircuitLite;
 }
 export interface Favourite {
@@ -80,7 +81,7 @@ export interface Calendar {
 }
 
 const RACE_SELECT =
-  "id,round,name,start_date,race_date,is_sprint,circuit:circuits(id,name,location,country,length_km,laps,turns,rain_prob_base,overtaking,outline_points)";
+  "id,round,name,start_date,race_date,is_sprint,news_fetched_at,circuit:circuits(id,name,location,country,length_km,laps,turns,rain_prob_base,overtaking,outline_points)";
 
 export const calendarQuery = queryOptions({
   queryKey: ["calendar"],

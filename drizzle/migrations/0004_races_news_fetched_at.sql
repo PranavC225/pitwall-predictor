@@ -1,0 +1,1 @@
+ALTER TABLE public.races ADD COLUMN news_fetched_at timestamp with time zone;

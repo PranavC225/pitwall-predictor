@@ -31,3 +31,15 @@ export function nextRound(races: { round: number; race_date: string }[], today: 
   return upcoming?.round ?? races[races.length - 1]?.round ?? 1;
 }
 export const todayISO = () => new Date().toISOString().slice(0, 10);
+
+const UTC_DATE_TIME = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "UTC",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+/** A timestamp as "16 Dec 2026, 16:45 UTC": the same text on the server and in any browser. */
+export const utcDateTime = (iso: string) => `${UTC_DATE_TIME.format(new Date(iso))} UTC`;
