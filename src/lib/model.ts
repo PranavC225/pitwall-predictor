@@ -1,0 +1,220 @@
+// Pure prediction maths shared by the predict job, the simulator and the tests.
+
+export const STAGES = ["pre_season", "race_week", "post_quali"] as const;
+export type Stage = (typeof STAGES)[number];
+export const VARIANTS = ["base", "news"] as const;
+export type Variant = (typeof VARIANTS)[number];
+
+export const FACTORS = [
+  "team_pace",
+  "driver_skill",
+  "experience",
+  "track_fit",
+  "weather_fit",
+] as const;
+export type Factor = (typeof FACTORS)[number];
+export const GRID_FACTOR = "grid_position";
+
+export const MODEL_VERSION = "pitwall-linear-0.1";
+
+export const WEIGHTS: Record<Factor, number> = {
+  team_pace: 0.4,
+  driver_skill: 0.25,
+  experience: 0.05,
+  track_fit: 0.2,
+  weather_fit: 0.1,
+};
+
+/** Softmax temperature per stage: later stages are more confident. */
+export const TEMPERATURE: Record<Stage, number> = {
+  pre_season: 0.05,
+  race_week: 0.042,
+  post_quali: 0.035,
+};
+
+const GRID_WEIGHT = 0.15;
+
+export function isStage(v: unknown): v is Stage {
+  return typeof v === "string" && (STAGES as readonly string[]).includes(v);
+}
+export function isVariant(v: unknown): v is Variant {
+  return typeof v === "string" && (VARIANTS as readonly string[]).includes(v);
+}
+
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+
+export function softmax(scores: number[], temperature: number): number[] {
+  if (scores.length === 0) return [];
+  const max = Math.max(...scores);
+  const exps = scores.map((s) => Math.exp((s - max) / temperature));
+  const total = exps.reduce((a, b) => a + b, 0);
+  return exps.map((e) => e / total);
+}
+
+/** Exact top-3 probability under a Plackett-Luce model built from win probabilities. */
+export function podiumProbs(pWin: number[]): number[] {
+  const n = pWin.length;
+  if (n <= 3) return pWin.map(() => 1);
+  const eps = 1e-12;
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const pi = pWin[i] ?? 0;
+    let total = pi;
+    for (let j = 0; j < n; j++) {
+      if (j === i) continue;
+      const pj = pWin[j] ?? 0;
+      const restJ = Math.max(eps, 1 - pj);
+      total += pj * (pi / restJ);
+      for (let k = 0; k < n; k++) {
+        if (k === i || k === j) continue;
+        const pk = pWin[k] ?? 0;
+        total += pj * (pk / restJ) * (pi / Math.max(eps, 1 - pj - pk));
+      }
+    }
+    out.push(clamp01(total));
+  }
+  return out;
+}
+
+export interface TeamProfile {
+  team_pace: number;
+  power: number;
+  downforce: number;
+  grip: number;
+}
+export interface CircuitProfile {
+  power_demand: number;
+  downforce_demand: number;
+  grip_demand: number;
+  overtaking: number;
+}
+export interface DriverInput {
+  id: string;
+  driver_skill: number;
+  experience: number;
+  wet_skill: number;
+  team: TeamProfile;
+}
+export interface FactorRow {
+  factor: string;
+  value: number;
+  weight: number;
+  contribution: number;
+}
+
+export function trackFit(team: TeamProfile, circuit: CircuitProfile): number {
+  const total = circuit.power_demand + circuit.downforce_demand + circuit.grip_demand;
+  if (total <= 0) return (team.power + team.downforce + team.grip) / 3;
+  return clamp01(
+    (circuit.power_demand * team.power +
+      circuit.downforce_demand * team.downforce +
+      circuit.grip_demand * team.grip) /
+      total,
+  );
+}
+
+/** 0.5 in the dry; moves towards the driver's wet skill as rain gets likelier. */
+export function weatherFit(wetSkill: number, rainProb: number): number {
+  return clamp01(0.5 + clamp01(rainProb) * (wetSkill - 0.5));
+}
+
+export interface ScoreOptions {
+  rainProb: number;
+  adjustments?: Partial<Record<Factor, number>> | undefined;
+  grid?: { position: number; fieldSize: number } | undefined;
+}
+
+export function scoreDriver(
+  driver: DriverInput,
+  circuit: CircuitProfile,
+  opts: ScoreOptions,
+): { score: number; factors: FactorRow[] } {
+  const raw: Record<Factor, number> = {
+    team_pace: driver.team.team_pace,
+    driver_skill: driver.driver_skill,
+    experience: driver.experience,
+    track_fit: trackFit(driver.team, circuit),
+    weather_fit: weatherFit(driver.wet_skill, opts.rainProb),
+  };
+  const factors: FactorRow[] = FACTORS.map((factor) => {
+    const value = clamp01(raw[factor] + (opts.adjustments?.[factor] ?? 0));
+    const weight = WEIGHTS[factor];
+    return { factor, value, weight, contribution: value * weight };
+  });
+  if (opts.grid && opts.grid.fieldSize > 1) {
+    const value = clamp01(1 - (opts.grid.position - 1) / (opts.grid.fieldSize - 1));
+    const weight = GRID_WEIGHT * (1 - 0.6 * clamp01(circuit.overtaking));
+    factors.push({ factor: GRID_FACTOR, value, weight, contribution: value * weight });
+  }
+  const score = factors.reduce((a, f) => a + f.contribution, 0);
+  return { score, factors };
+}
+
+export interface RacePrediction {
+  driver_id: string;
+  p_win: number;
+  p_podium: number;
+  factors: FactorRow[];
+}
+
+export function predictRace(
+  drivers: DriverInput[],
+  circuit: CircuitProfile,
+  stage: Stage,
+  opts: {
+    rainProb: number;
+    adjustments?: Map<string, Partial<Record<Factor, number>>>;
+    grid?: Map<string, number>;
+  },
+): RacePrediction[] {
+  const hasGrid = !!opts.grid && opts.grid.size > 0;
+  const scored = drivers.map((d) => {
+    const pos = opts.grid?.get(d.id);
+    return scoreDriver(d, circuit, {
+      rainProb: opts.rainProb,
+      adjustments: opts.adjustments?.get(d.id),
+      grid: hasGrid ? { position: pos ?? drivers.length, fieldSize: drivers.length } : undefined,
+    });
+  });
+  const pWin = softmax(
+    scored.map((s) => s.score),
+    TEMPERATURE[stage],
+  );
+  const pPodium = podiumProbs(pWin);
+  return drivers.map((d, i) => ({
+    driver_id: d.id,
+    p_win: pWin[i] ?? 0,
+    p_podium: pPodium[i] ?? 0,
+    factors: scored[i]?.factors ?? [],
+  }));
+}
+
+/** Brier score for one race: mean squared error between probabilities and 0/1 outcomes. */
+export function brier(probs: number[], outcomes: number[]): number {
+  if (probs.length === 0 || probs.length !== outcomes.length) return NaN;
+  let sum = 0;
+  for (let i = 0; i < probs.length; i++) {
+    const d = (probs[i] ?? 0) - (outcomes[i] ?? 0);
+    sum += d * d;
+  }
+  return sum / probs.length;
+}
+
+const GRID_WIN = [0.4, 0.22, 0.12, 0.08, 0.05, 0.035, 0.025, 0.02, 0.015, 0.01];
+const GRID_PODIUM = [0.72, 0.6, 0.48, 0.36, 0.26, 0.18, 0.13, 0.09, 0.06, 0.04];
+
+/** Naive baseline: probabilities depend on grid slot only. */
+export function gridBaseline(gridPositions: (number | null)[]): {
+  p_win: number[];
+  p_podium: number[];
+} {
+  const win = gridPositions.map((g) => (g ? (GRID_WIN[g - 1] ?? 0.005) : 0.005));
+  const pod = gridPositions.map((g) => (g ? (GRID_PODIUM[g - 1] ?? 0.02) : 0.02));
+  const ws = win.reduce((a, b) => a + b, 0) || 1;
+  const ps = pod.reduce((a, b) => a + b, 0) || 1;
+  const podTarget = Math.min(3, gridPositions.length);
+  return {
+    p_win: win.map((v) => v / ws),
+    p_podium: pod.map((v) => Math.min(1, (v / ps) * podTarget)),
+  };
+}

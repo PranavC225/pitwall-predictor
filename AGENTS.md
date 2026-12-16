@@ -28,3 +28,12 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Pitwall 2027 rules
+
+- Server logic lives in `src/lib/*.functions.ts` (`predict`, `simulate`), not Supabase Edge Functions. Why: this stack does not deploy new edge functions.
+- All prediction maths is pure code in `src/lib/model.ts`; the mock simulator is `src/lib/simulate-core.ts`. Why: both are unit-tested in `src/test/model.test.ts` and reused by server code.
+- `simulate` keeps the contract `{race_id, stage, strategies, rain_prob, sc_prob, n_sims}` -> `[{driver_id, p_win, p_podium}]`, also served at `POST /api/public/simulate`. Why: a real simulator will replace the mock behind the same shape.
+- Tables are public-read; only server code with the admin client writes. Why: the app has no sign-in.
+- Neutral greys everywhere; the only saturated colours are team colours read from `teams.color` via inline styles. Numbers use the `num` utility (monospace, tabular). Why: the pit-wall look the owner asked for.
+- Rows flagged `is_sample` (results, odds, news, weather) are made-up placeholders and must be labelled as such in the UI.

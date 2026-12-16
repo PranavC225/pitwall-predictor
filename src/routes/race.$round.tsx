@@ -1,0 +1,297 @@
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { ChevronLeft, ChevronRight, FlaskConical } from "lucide-react";
+import { z } from "zod";
+import { CircuitOutline } from "@/components/circuit-outline";
+import { OddsRow, type FactorChip } from "@/components/odds-row";
+import { RouteError, RouteNotFound } from "@/components/route-states";
+import { RunModelButton } from "@/components/run-model-button";
+import { Button } from "@/components/ui/button";
+import { WeatherCard } from "@/components/weather-card";
+import { dateRange, FACTOR_LABEL, pad2, pct, STAGE_LABEL } from "@/lib/format";
+import { isStage, isVariant, STAGES, type Stage } from "@/lib/model";
+import { calendarQuery, driversQuery, raceQuery } from "@/lib/queries";
+import { cn } from "@/lib/utils";
+
+const searchSchema = z.object({
+  stage: z.string().optional(),
+  variant: z.string().optional(),
+});
+
+export const Route = createFileRoute("/race/$round")({
+  validateSearch: searchSchema,
+  loader: async ({ context, params }) => {
+    const round = Number(params.round);
+    if (!Number.isInteger(round) || round < 1) throw notFound();
+    const [detail] = await Promise.all([
+      context.queryClient.ensureQueryData(raceQuery(round)),
+      context.queryClient.ensureQueryData(driversQuery),
+      context.queryClient.ensureQueryData(calendarQuery),
+    ]);
+    return { name: detail.race.name, round };
+  },
+  head: ({ loaderData }) => {
+    if (!loaderData) return { meta: [{ title: "Race — Pitwall 2027" }, { name: "robots", content: "noindex" }] };
+    const title = `${loaderData.name} 2027 odds — Pitwall 2027`;
+    const description = `Win and podium probabilities for every driver at the 2027 ${loaderData.name}, by prediction stage, with the factors behind them and the weekend weather.`;
+    return {
+      meta: [
+        { title },
+        { name: "description", content: description },
+        { property: "og:title", content: title },
+        { property: "og:description", content: description },
+        { property: "og:type", content: "website" },
+        { name: "twitter:card", content: "summary_large_image" },
+      ],
+    };
+  },
+  component: RacePage,
+  errorComponent: RouteError,
+  notFoundComponent: RouteNotFound,
+});
+
+const segClass = (active: boolean) =>
+  cn(
+    "label-caps rounded-[2px] px-3 py-1.5 transition-colors",
+    active ? "bg-primary text-primary-foreground" : "hover:bg-accent hover:text-foreground",
+  );
+
+function RacePage() {
+  const { round } = Route.useLoaderData();
+  const search = Route.useSearch();
+  const { data } = useSuspenseQuery(raceQuery(round));
+  const { data: drivers } = useSuspenseQuery(driversQuery);
+  const { data: cal } = useSuspenseQuery(calendarQuery);
+  const { race, predictions, factors, weather, news, grid } = data;
+
+  const hasGrid = grid.some((g) => g.grid_position !== null);
+  const stage: Stage = isStage(search.stage) ? search.stage : hasGrid ? "post_quali" : "race_week";
+  const variant = isVariant(search.variant) ? search.variant : "base";
+  const stageIdx = STAGES.indexOf(stage);
+  const prevStage = stageIdx > 0 ? STAGES[stageIdx - 1] : undefined;
+
+  const driverById = new Map(drivers.map((d) => [d.id, d]));
+  const current = predictions.filter((p) => p.stage === stage && p.variant === variant);
+  const previous = new Map(
+    predictions.filter((p) => p.stage === prevStage && p.variant === variant).map((p) => [p.driver_id, p]),
+  );
+
+  const currentIds = new Set(current.map((p) => p.id));
+  const factorsByPrediction = new Map<string, typeof factors>();
+  const sums = new Map<string, { total: number; n: number }>();
+  for (const f of factors) {
+    if (!currentIds.has(f.prediction_id)) continue;
+    const list = factorsByPrediction.get(f.prediction_id) ?? [];
+    list.push(f);
+    factorsByPrediction.set(f.prediction_id, list);
+    const s = sums.get(f.factor) ?? { total: 0, n: 0 };
+    s.total += f.contribution;
+    s.n += 1;
+    sums.set(f.factor, s);
+  }
+  const chipsFor = (predictionId: string): FactorChip[] =>
+    (factorsByPrediction.get(predictionId) ?? [])
+      .map((f) => {
+        const s = sums.get(f.factor);
+        const mean = s && s.n > 0 ? s.total / s.n : 0;
+        return {
+          label: FACTOR_LABEL[f.factor] ?? f.factor,
+          delta: f.contribution - mean,
+          title: `Rating ${f.value.toFixed(2)} × weight ${f.weight.toFixed(2)} = ${f.contribution.toFixed(3)} (field average ${mean.toFixed(3)})`,
+        };
+      })
+      .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta))
+      .slice(0, 3);
+
+  const rows = [...current].sort((a, b) => b.p_win - a.p_win);
+  const maxWin = Math.max(0.01, ...rows.map((r) => r.p_win));
+  const favourite = rows[0] ? driverById.get(rows[0].driver_id) : undefined;
+  const hasPrev = cal.races.some((r) => r.round === round - 1);
+  const hasNext = cal.races.some((r) => r.round === round + 1);
+  const stageNews = news.filter((n) => (isStage(n.stage) ? STAGES.indexOf(n.stage) : 1) <= stageIdx);
+  const targetName = (n: (typeof news)[number]) =>
+    n.driver_id
+      ? (driverById.get(n.driver_id)?.name ?? "Driver")
+      : (drivers.find((d) => d.team.id === n.team_id)?.team.name ?? "Team");
+
+  return (
+    <div className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 sm:py-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="num text-sm text-muted-foreground">
+              R{pad2(race.round)} / {cal.races.length}
+            </span>
+            <span className="num text-sm text-muted-foreground">· {dateRange(race.start_date, race.race_date)} 2027</span>
+            {race.is_sprint && (
+              <span className="label-caps rounded-[2px] border border-foreground/40 px-1.5 py-px text-foreground">Sprint</span>
+            )}
+          </div>
+          <h1 className="mt-1 text-4xl font-semibold uppercase leading-none sm:text-5xl">{race.name}</h1>
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            {race.circuit.name} · {race.circuit.location}, {race.circuit.country}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button asChild variant="outline" size="sm">
+            <Link to="/lab" search={{ round: race.round }}>
+              <FlaskConical className="size-3.5" aria-hidden /> Strategy lab
+            </Link>
+          </Button>
+          {hasPrev ? (
+            <Button asChild variant="outline" size="icon" className="size-8">
+              <Link to="/race/$round" params={{ round: String(round - 1) }} aria-label="Previous round">
+                <ChevronLeft className="size-4" />
+              </Link>
+            </Button>
+          ) : null}
+          {hasNext ? (
+            <Button asChild variant="outline" size="icon" className="size-8">
+              <Link to="/race/$round" params={{ round: String(round + 1) }} aria-label="Next round">
+                <ChevronRight className="size-4" />
+              </Link>
+            </Button>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="mt-6 grid gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
+        <aside className="grid content-start gap-4 sm:grid-cols-2 lg:grid-cols-1">
+          <section className="panel p-4" aria-labelledby="circuit-heading">
+            <h2 id="circuit-heading" className="label-caps">Circuit</h2>
+            <CircuitOutline
+              points={race.circuit.outline_points}
+              accent={favourite?.team.color}
+              label={`${race.circuit.name} outline`}
+              className="mx-auto mt-2 aspect-[16/10] w-full max-w-sm"
+              detailed
+            />
+            <dl className="mt-3 grid grid-cols-3 gap-2 border-t border-border pt-3">
+              <div>
+                <dt className="label-caps">Length</dt>
+                <dd className="num text-base">{race.circuit.length_km.toFixed(3)} km</dd>
+              </div>
+              <div>
+                <dt className="label-caps">Laps</dt>
+                <dd className="num text-base">{race.circuit.laps}</dd>
+              </div>
+              <div>
+                <dt className="label-caps">Turns</dt>
+                <dd className="num text-base">{race.circuit.turns}</dd>
+              </div>
+            </dl>
+            <p className="mt-3 text-xs text-muted-foreground">Stylised outline, drawn in the favourite's team colour.</p>
+          </section>
+
+          <WeatherCard weather={weather} climatology={race.circuit.rain_prob_base} />
+
+          <section className="panel p-4 sm:col-span-2 lg:col-span-1" aria-labelledby="news-heading">
+            <h2 id="news-heading" className="label-caps">News in the model</h2>
+            {stageNews.length === 0 ? (
+              <p className="mt-3 text-sm text-muted-foreground">No news items apply at this stage.</p>
+            ) : (
+              <ul className="mt-3 space-y-3">
+                {stageNews.map((n) => (
+                  <li key={n.id} className="border-l border-border pl-3">
+                    <p className="text-sm leading-snug">{n.headline}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {targetName(n)} · {FACTOR_LABEL[n.factor] ?? n.factor}{" "}
+                      <span className="num text-foreground">
+                        {n.impact >= 0 ? "+" : "−"}
+                        {Math.abs(n.impact).toFixed(2)}
+                      </span>{" "}
+                      · from {STAGE_LABEL[n.stage] ?? n.stage}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="mt-3 text-xs text-muted-foreground">Switch to “With news” to apply these to the odds.</p>
+          </section>
+        </aside>
+
+        <section className="min-w-0" aria-labelledby="odds-heading">
+          <div className="panel flex flex-wrap items-center justify-between gap-3 p-2">
+            <nav className="flex flex-wrap gap-1" aria-label="Prediction stage">
+              {STAGES.map((s) => (
+                <Link
+                  key={s}
+                  to="."
+                  from={Route.fullPath}
+                  search={(prev) => ({ ...prev, stage: s })}
+                  replace
+                  className={segClass(s === stage)}
+                  aria-current={s === stage ? "page" : undefined}
+                >
+                  {STAGE_LABEL[s]}
+                </Link>
+              ))}
+            </nav>
+            <nav className="flex gap-1" aria-label="Prediction variant">
+              <Link to="." from={Route.fullPath} search={(prev) => ({ ...prev, variant: "base" })} replace className={segClass(variant === "base")} aria-current={variant === "base" ? "page" : undefined}>
+                Base
+              </Link>
+              <Link to="." from={Route.fullPath} search={(prev) => ({ ...prev, variant: "news" })} replace className={segClass(variant === "news")} aria-current={variant === "news" ? "page" : undefined}>
+                With news
+              </Link>
+            </nav>
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2 px-1">
+            <h2 id="odds-heading" className="text-2xl font-semibold uppercase">
+              Win &amp; podium odds
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              {prevStage ? `Arrows: change in points since ${STAGE_LABEL[prevStage]}.` : "First stage: no earlier odds to compare."}{" "}
+              Chips: top 3 factors vs the field average.
+            </p>
+          </div>
+          {stage === "post_quali" && !hasGrid && rows.length > 0 && (
+            <p className="mt-2 rounded-[2px] border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+              No qualifying result stored yet. Post-quali currently uses race-week inputs with a tighter spread and updates once a grid is added.
+            </p>
+          )}
+
+          {rows.length === 0 ? (
+            <div className="panel mt-3 flex flex-col items-center gap-3 px-4 py-16 text-center">
+              <p className="text-lg font-medium">No predictions stored for this race yet</p>
+              <p className="max-w-sm text-sm text-muted-foreground">Run the model to score every driver for all three stages.</p>
+              <RunModelButton label="Run model" />
+            </div>
+          ) : (
+            <ol className="panel mt-3">
+              {rows.map((p, i) => {
+                const d = driverById.get(p.driver_id);
+                if (!d) return null;
+                const prev = previous.get(p.driver_id);
+                return (
+                  <OddsRow
+                    key={p.driver_id}
+                    rank={i + 1}
+                    code={d.code}
+                    name={d.name}
+                    team={d.team.short_name}
+                    color={d.team.color}
+                    pWin={p.p_win}
+                    pPodium={p.p_podium}
+                    maxWin={maxWin}
+                    dWin={prev ? p.p_win - prev.p_win : null}
+                    dPodium={prev ? p.p_podium - prev.p_podium : null}
+                    deltaLabel={prevStage ? `since ${STAGE_LABEL[prevStage]}` : ""}
+                    chips={chipsFor(p.id)}
+                  />
+                );
+              })}
+            </ol>
+          )}
+          {rows[0] && favourite && (
+            <p className="mt-3 px-1 text-xs text-muted-foreground">
+              Favourite: <span className="text-foreground">{favourite.name}</span> at{" "}
+              <span className="num text-foreground">{pct(rows[0].p_win)}</span> to win. Win bars are scaled to the favourite; podium bars run 0–100%.
+            </p>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}

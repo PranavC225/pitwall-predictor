@@ -10,33 +10,102 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as LabRouteImport } from './routes/lab'
+import { Route as ScoreboardRouteImport } from './routes/scoreboard'
+import { Route as RaceIndexRouteImport } from './routes/race.index'
+import { Route as RaceRoundRouteImport } from './routes/race.$round'
+import { Route as ApiPublicSimulateRouteImport } from './routes/api/public/simulate'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LabRoute = LabRouteImport.update({
+  id: '/lab',
+  path: '/lab',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ScoreboardRoute = ScoreboardRouteImport.update({
+  id: '/scoreboard',
+  path: '/scoreboard',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RaceIndexRoute = RaceIndexRouteImport.update({
+  id: '/race/',
+  path: '/race/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RaceRoundRoute = RaceRoundRouteImport.update({
+  id: '/race/$round',
+  path: '/race/$round',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicSimulateRoute = ApiPublicSimulateRouteImport.update({
+  id: '/api/public/simulate',
+  path: '/api/public/simulate',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/lab': typeof LabRoute
+  '/scoreboard': typeof ScoreboardRoute
+  '/race/$round': typeof RaceRoundRoute
+  '/race/': typeof RaceIndexRoute
+  '/api/public/simulate': typeof ApiPublicSimulateRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/lab': typeof LabRoute
+  '/scoreboard': typeof ScoreboardRoute
+  '/race/$round': typeof RaceRoundRoute
+  '/race': typeof RaceIndexRoute
+  '/api/public/simulate': typeof ApiPublicSimulateRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/lab': typeof LabRoute
+  '/scoreboard': typeof ScoreboardRoute
+  '/race/$round': typeof RaceRoundRoute
+  '/race/': typeof RaceIndexRoute
+  '/api/public/simulate': typeof ApiPublicSimulateRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/lab'
+    | '/scoreboard'
+    | '/race/$round'
+    | '/race/'
+    | '/api/public/simulate'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/lab'
+    | '/scoreboard'
+    | '/race/$round'
+    | '/race'
+    | '/api/public/simulate'
+  id:
+    | '__root__'
+    | '/'
+    | '/lab'
+    | '/scoreboard'
+    | '/race/$round'
+    | '/race/'
+    | '/api/public/simulate'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  LabRoute: typeof LabRoute
+  ScoreboardRoute: typeof ScoreboardRoute
+  RaceRoundRoute: typeof RaceRoundRoute
+  RaceIndexRoute: typeof RaceIndexRoute
+  ApiPublicSimulateRoute: typeof ApiPublicSimulateRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +117,51 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/lab': {
+      id: '/lab'
+      path: '/lab'
+      fullPath: '/lab'
+      preLoaderRoute: typeof LabRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/scoreboard': {
+      id: '/scoreboard'
+      path: '/scoreboard'
+      fullPath: '/scoreboard'
+      preLoaderRoute: typeof ScoreboardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/race/': {
+      id: '/race/'
+      path: '/race'
+      fullPath: '/race/'
+      preLoaderRoute: typeof RaceIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/race/$round': {
+      id: '/race/$round'
+      path: '/race/$round'
+      fullPath: '/race/$round'
+      preLoaderRoute: typeof RaceRoundRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/simulate': {
+      id: '/api/public/simulate'
+      path: '/api/public/simulate'
+      fullPath: '/api/public/simulate'
+      preLoaderRoute: typeof ApiPublicSimulateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  LabRoute: LabRoute,
+  ScoreboardRoute: ScoreboardRoute,
+  RaceRoundRoute: RaceRoundRoute,
+  RaceIndexRoute: RaceIndexRoute,
+  ApiPublicSimulateRoute: ApiPublicSimulateRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

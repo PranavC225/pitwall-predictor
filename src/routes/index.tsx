@@ -1,23 +1,146 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { formatDistanceToNow, parseISO } from "date-fns";
+import { CircuitOutline } from "@/components/circuit-outline";
+import { RouteError, RouteNotFound } from "@/components/route-states";
+import { RunModelButton } from "@/components/run-model-button";
+import { dateRange, nextRound, pad2, pct, STAGE_LABEL, todayISO } from "@/lib/format";
+import { calendarQuery, driversQuery } from "@/lib/queries";
 
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
 export const Route = createFileRoute("/")({
-  component: Index,
+  loader: async ({ context }) => {
+    await Promise.all([
+      context.queryClient.ensureQueryData(calendarQuery),
+      context.queryClient.ensureQueryData(driversQuery),
+    ]);
+  },
+  head: () => ({
+    meta: [
+      { title: "2027 season calendar — Pitwall 2027" },
+      { name: "description", content: "All 24 rounds of the 2027 Formula 1 season with sprint weekends and the model's favourite for each race." },
+      { property: "og:title", content: "2027 season calendar — Pitwall 2027" },
+      { property: "og:description", content: "All 24 rounds of the 2027 Formula 1 season with sprint weekends and the model's favourite for each race." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
+  component: SeasonPage,
+  errorComponent: RouteError,
+  notFoundComponent: RouteNotFound,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
-function Index() {
+function SeasonPage() {
+  const { data: cal } = useSuspenseQuery(calendarQuery);
+  const { data: drivers } = useSuspenseQuery(driversQuery);
+  const driverById = new Map(drivers.map((d) => [d.id, d]));
+  const scored = new Set(cal.scoredRaceIds);
+  const next = nextRound(cal.races, todayISO());
+  const sprints = cal.races.filter((r) => r.is_sprint).length;
+
+  const favouriteFor = (raceId: string) => {
+    const stage = scored.has(raceId) ? "post_quali" : "race_week";
+    const fav = cal.favourites.find((f) => f.race_id === raceId && f.stage === stage);
+    const driver = fav ? driverById.get(fav.driver_id) : undefined;
+    return fav && driver ? { fav, driver, stage } : null;
+  };
+
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
+    <div className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 sm:py-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="label-caps">Season overview</p>
+          <h1 className="mt-1 text-4xl font-semibold uppercase sm:text-5xl">2027 calendar</h1>
+        </div>
+        <dl className="flex flex-wrap items-end gap-x-8 gap-y-3">
+          <div>
+            <dt className="label-caps">Rounds</dt>
+            <dd className="num text-2xl">{cal.races.length}</dd>
+          </div>
+          <div>
+            <dt className="label-caps">Sprints</dt>
+            <dd className="num text-2xl">{sprints}</dd>
+          </div>
+          <div>
+            <dt className="label-caps">Model</dt>
+            <dd className="num text-sm">
+              {cal.lastRun ? (
+                <>
+                  {cal.lastRun.model_version}
+                  <span className="text-muted-foreground">
+                    {" "}
+                    · run {formatDistanceToNow(parseISO(cal.lastRun.created_at), { addSuffix: true })}
+                  </span>
+                </>
+              ) : (
+                <span className="text-muted-foreground">not run yet</span>
+              )}
+            </dd>
+          </div>
+          <RunModelButton label={cal.lastRun ? "Re-run model" : "Run model"} />
+        </dl>
+      </div>
+
+      <ol className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {cal.races.map((race) => {
+          const f = favouriteFor(race.id);
+          const isNext = race.round === next;
+          return (
+            <li key={race.id}>
+              <Link
+                to="/race/$round"
+                params={{ round: String(race.round) }}
+                className="panel group flex h-full flex-col p-4 transition-colors hover:border-foreground/30 hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="num text-xs text-muted-foreground">R{pad2(race.round)}</span>
+                    {race.is_sprint && (
+                      <span className="label-caps rounded-[2px] border border-foreground/40 px-1.5 py-px text-foreground">
+                        Sprint
+                      </span>
+                    )}
+                    {isNext && <span className="label-caps rounded-[2px] bg-primary px-1.5 py-px text-primary-foreground">Next</span>}
+                  </div>
+                  <span className="num text-xs text-muted-foreground">{dateRange(race.start_date, race.race_date)}</span>
+                </div>
+                <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+                  <div className="min-w-0">
+                    <h2 className="truncate text-2xl font-semibold uppercase leading-tight">
+                      {race.name.replace(" Grand Prix", "")}
+                    </h2>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {race.circuit.name} · {race.circuit.location}
+                    </p>
+                  </div>
+                  <CircuitOutline
+                    points={race.circuit.outline_points}
+                    accent={f?.driver.team.color}
+                    label={`${race.circuit.name} outline`}
+                    className="h-14 w-20 shrink-0"
+                  />
+                </div>
+                <div className="mt-4 flex items-center justify-between gap-2 border-t border-border pt-3">
+                  <span className="label-caps">Favourite</span>
+                  {f ? (
+                    <span className="flex min-w-0 items-center gap-2" title={`${STAGE_LABEL[f.stage] ?? f.stage} prediction`}>
+                      <span className="size-2.5 shrink-0 rounded-[1px]" style={{ backgroundColor: f.driver.team.color }} aria-hidden />
+                      <span className="num text-sm font-semibold">{f.driver.code}</span>
+                      <span className="truncate text-xs text-muted-foreground">{f.driver.team.short_name}</span>
+                      <span className="num text-sm">{pct(f.fav.p_win)}</span>
+                    </span>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">No prediction yet</span>
+                  )}
+                </div>
+              </Link>
+            </li>
+          );
+        })}
+      </ol>
+      <p className="mt-6 max-w-3xl text-xs text-muted-foreground">
+        Favourite = highest win probability at the race-week stage, or post-qualifying once a race has a result. Circuit
+        outlines are stylised sketches, not surveyed track maps.
+      </p>
     </div>
   );
 }

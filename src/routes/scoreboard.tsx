@@ -1,0 +1,203 @@
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { z } from "zod";
+import { RouteError, RouteNotFound } from "@/components/route-states";
+import { pad2 } from "@/lib/format";
+import { calendarQuery, scoresQuery } from "@/lib/queries";
+import { cn } from "@/lib/utils";
+
+const searchSchema = z.object({ metric: z.string().optional() });
+
+export const Route = createFileRoute("/scoreboard")({
+  validateSearch: searchSchema,
+  loader: async ({ context }) => {
+    await Promise.all([
+      context.queryClient.ensureQueryData(scoresQuery),
+      context.queryClient.ensureQueryData(calendarQuery),
+    ]);
+  },
+  head: () => ({
+    meta: [
+      { title: "Scoreboard — Pitwall 2027" },
+      { name: "description", content: "Brier scores per race for the Pitwall model, a grid-position baseline and the bookmakers, with a running season total." },
+      { property: "og:title", content: "Scoreboard — Pitwall 2027" },
+      { property: "og:description", content: "Brier scores per race for the Pitwall model, a grid-position baseline and the bookmakers, with a running season total." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
+  component: ScoreboardPage,
+  errorComponent: RouteError,
+  notFoundComponent: RouteNotFound,
+});
+
+const SOURCES = [
+  { id: "model", label: "Model", stroke: "var(--chart-1)", dash: undefined },
+  { id: "grid", label: "Grid baseline", stroke: "var(--chart-2)", dash: "6 4" },
+  { id: "bookmaker", label: "Bookmakers", stroke: "var(--chart-2)", dash: "1 4" },
+] as const;
+type SourceId = (typeof SOURCES)[number]["id"];
+
+function ScoreboardPage() {
+  const search = Route.useSearch();
+  const metric = search.metric === "podium" ? "podium" : "win";
+  const { data } = useSuspenseQuery(scoresQuery);
+  const { data: cal } = useSuspenseQuery(calendarQuery);
+
+  const rows = cal.races
+    .map((race) => {
+      const values: Partial<Record<SourceId, number>> = {};
+      for (const s of data.scores) {
+        if (s.race_id !== race.id) continue;
+        const src = SOURCES.find((x) => x.id === s.source);
+        if (src) values[src.id] = metric === "win" ? s.brier_win : s.brier_podium;
+      }
+      return { race, values };
+    })
+    .filter((r) => Object.keys(r.values).length > 0);
+
+  const running: Record<SourceId, number> = { model: 0, grid: 0, bookmaker: 0 };
+  const chart = rows.map((r) => {
+    for (const s of SOURCES) running[s.id] += r.values[s.id] ?? 0;
+    return { round: `R${pad2(r.race.round)}`, name: r.race.name, ...running };
+  });
+  const totals = { ...running };
+  const bestTotal = Math.min(...SOURCES.map((s) => totals[s.id]));
+  const f = (v: number | undefined) => (v === undefined ? "—" : v.toFixed(4));
+
+  return (
+    <div className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 sm:py-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="label-caps">Scoreboard</p>
+          <h1 className="mt-1 text-4xl font-semibold uppercase sm:text-5xl">Who called it best?</h1>
+          <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
+            Brier score per race: the average squared gap between each driver's predicted probability and what happened. Lower is better; 0 is perfect.
+          </p>
+        </div>
+        <nav className="panel flex gap-1 p-1" aria-label="Scored outcome">
+          {(["win", "podium"] as const).map((m) => (
+            <Link
+              key={m}
+              to="."
+              from={Route.fullPath}
+              search={(prev) => ({ ...prev, metric: m })}
+              replace
+              aria-current={metric === m ? "page" : undefined}
+              className={cn(
+                "label-caps rounded-[2px] px-3 py-1.5 transition-colors",
+                metric === m ? "bg-primary text-primary-foreground" : "hover:bg-accent hover:text-foreground",
+              )}
+            >
+              {m === "win" ? "Race win" : "Podium"}
+            </Link>
+          ))}
+        </nav>
+      </div>
+
+      {data.sample && rows.length > 0 && (
+        <p className="mt-4 rounded-[2px] border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+          <span className="label-caps mr-2 text-foreground">Sample data</span>
+          The 2027 season hasn't started. Results and bookmaker odds for the scored rounds are made-up samples so this page has something to show; replace them with real ones as races happen.
+        </p>
+      )}
+
+      {rows.length === 0 ? (
+        <div className="panel mt-6 px-4 py-16 text-center">
+          <p className="text-lg font-medium">No races scored yet</p>
+          <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
+            Scores appear here once a race has a result and the model has been run.
+          </p>
+        </div>
+      ) : (
+        <>
+          <dl className="mt-6 grid gap-3 sm:grid-cols-3">
+            {SOURCES.map((s) => (
+              <div key={s.id} className="panel p-4">
+                <dt className="flex items-center gap-2">
+                  <svg width="28" height="6" aria-hidden>
+                    <line x1="0" y1="3" x2="28" y2="3" stroke={s.stroke} strokeWidth="2" strokeDasharray={s.dash} />
+                  </svg>
+                  <span className="label-caps">{s.label}</span>
+                </dt>
+                <dd className="mt-2 flex items-baseline gap-2">
+                  <span className="num text-3xl" data-testid={`total-${s.id}`}>{totals[s.id].toFixed(4)}</span>
+                  <span className="text-xs text-muted-foreground">
+                    total over {rows.length} races{totals[s.id] === bestTotal ? " · best" : ""}
+                  </span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+
+          <section className="panel mt-4 p-4" aria-labelledby="running-heading">
+            <h2 id="running-heading" className="label-caps">Running total</h2>
+            <div className="mt-3 h-72 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={chart} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
+                  <CartesianGrid stroke="var(--border)" vertical={false} />
+                  <XAxis dataKey="round" stroke="var(--muted-foreground)" tickLine={false} axisLine={false} fontSize={11} fontFamily="var(--font-mono)" />
+                  <YAxis stroke="var(--muted-foreground)" tickLine={false} axisLine={false} fontSize={11} fontFamily="var(--font-mono)" width={52} tickFormatter={(v: number) => v.toFixed(2)} />
+                  <Tooltip
+                    cursor={{ stroke: "var(--border)" }}
+                    contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 4, fontFamily: "var(--font-mono)", fontSize: 12 }}
+                    labelStyle={{ color: "var(--muted-foreground)" }}
+                    itemStyle={{ color: "var(--foreground)" }}
+                    formatter={(v: number) => v.toFixed(4)}
+                  />
+                  {SOURCES.map((s) => (
+                    <Line key={s.id} type="monotone" dataKey={s.id} name={s.label} stroke={s.stroke} strokeWidth={2} {...(s.dash ? { strokeDasharray: s.dash } : {})} dot={{ r: 2.5, fill: "var(--background)" }} isAnimationActive={false} />
+                  ))}
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </section>
+
+          <section className="panel mt-4 overflow-x-auto" aria-labelledby="per-race-heading">
+            <h2 id="per-race-heading" className="label-caps p-4 pb-0">Per race</h2>
+            <table className="mt-3 w-full min-w-[34rem] text-sm">
+              <thead>
+                <tr className="border-b border-border text-left">
+                  <th scope="col" className="label-caps px-4 py-2 font-normal">Rd</th>
+                  <th scope="col" className="label-caps px-4 py-2 font-normal">Race</th>
+                  {SOURCES.map((s) => (
+                    <th key={s.id} scope="col" className="label-caps px-4 py-2 text-right font-normal">
+                      {s.label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => {
+                  const best = Math.min(...SOURCES.map((s) => r.values[s.id] ?? Infinity));
+                  return (
+                    <tr key={r.race.id} className="border-b border-border last:border-b-0">
+                      <td className="num px-4 py-2 text-muted-foreground">{pad2(r.race.round)}</td>
+                      <td className="px-4 py-2">
+                        <Link to="/race/$round" params={{ round: String(r.race.round) }} className="underline-offset-4 hover:underline">
+                          {r.race.name}
+                        </Link>
+                      </td>
+                      {SOURCES.map((s) => {
+                        const v = r.values[s.id];
+                        return (
+                          <td key={s.id} className={cn("num px-4 py-2 text-right", v === best ? "font-semibold text-foreground" : "text-muted-foreground")}>
+                            {f(v)}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground">
+              Bold marks the best score in each race. Model = post-qualifying prediction. Grid baseline = odds from grid slot alone.
+            </p>
+          </section>
+        </>
+      )}
+    </div>
+  );
+}
