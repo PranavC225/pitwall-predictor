@@ -200,6 +200,23 @@ export function brier(probs: number[], outcomes: number[]): number {
   return sum / probs.length;
 }
 
+const LOG_LOSS_MIN = 1e-6;
+
+/**
+ * Log loss for one race: mean of -[y ln p + (1 - y) ln(1 - p)] over the field.
+ * Probabilities are clamped to [1e-6, 1 - 1e-6] so a confident miss stays finite.
+ */
+export function logLoss(probs: number[], outcomes: number[]): number {
+  if (probs.length === 0 || probs.length !== outcomes.length) return NaN;
+  let sum = 0;
+  for (let i = 0; i < probs.length; i++) {
+    const p = Math.min(1 - LOG_LOSS_MIN, Math.max(LOG_LOSS_MIN, probs[i] ?? 0));
+    const y = (outcomes[i] ?? 0) > 0 ? 1 : 0;
+    sum -= y * Math.log(p) + (1 - y) * Math.log(1 - p);
+  }
+  return sum / probs.length;
+}
+
 const GRID_WIN = [0.4, 0.22, 0.12, 0.08, 0.05, 0.035, 0.025, 0.02, 0.015, 0.01];
 const GRID_PODIUM = [0.72, 0.6, 0.48, 0.36, 0.26, 0.18, 0.13, 0.09, 0.06, 0.04];
 
@@ -217,4 +234,79 @@ export function gridBaseline(gridPositions: (number | null)[]): {
     p_win: win.map((v) => v / ws),
     p_podium: pod.map((v) => Math.min(1, (v / ps) * podTarget)),
   };
+}
+
+export const SCORE_SOURCES = ["model", "news", "grid", "bookmaker"] as const;
+export type ScoreSource = (typeof SCORE_SOURCES)[number];
+/** Which model variant each scored model source reads. */
+const VARIANT_SOURCE: Record<Variant, ScoreSource> = { base: "model", news: "news" };
+
+export interface RaceScore {
+  stage: Stage;
+  source: ScoreSource;
+  brier_win: number;
+  brier_podium: number;
+  log_loss_win: number;
+  n_drivers: number;
+}
+
+export interface ScoreRaceInput {
+  results: { driver_id: string; grid_position: number | null; finish_position: number | null }[];
+  predictions: { stage: Stage; variant: Variant; driver_id: string; p_win: number; p_podium: number }[];
+  odds?: { driver_id: string; p_win: number; p_podium: number }[];
+}
+
+/**
+ * Scores one finished race. Every stage gets "model" (base variant) and "news" (news variant).
+ * The grid and bookmaker baselines only exist after qualifying, so they appear under post_quali only.
+ * Returns nothing until the race has a winner.
+ */
+export function scoreRace(input: ScoreRaceInput): RaceScore[] {
+  const { results } = input;
+  if (!results.some((r) => r.finish_position === 1)) return [];
+  const ids = results.map((r) => r.driver_id);
+  const won = results.map((r) => (r.finish_position === 1 ? 1 : 0));
+  const podium = results.map((r) =>
+    r.finish_position !== null && r.finish_position <= 3 ? 1 : 0,
+  );
+  const out: RaceScore[] = [];
+  const push = (stage: Stage, source: ScoreSource, pWin: number[], pPodium: number[]) =>
+    out.push({
+      stage,
+      source,
+      brier_win: brier(pWin, won),
+      brier_podium: brier(pPodium, podium),
+      log_loss_win: logLoss(pWin, won),
+      n_drivers: ids.length,
+    });
+  const pushRows = (
+    stage: Stage,
+    source: ScoreSource,
+    rows: { driver_id: string; p_win: number; p_podium: number }[],
+  ) => {
+    if (rows.length === 0) return;
+    const byDriver = new Map(rows.map((r) => [r.driver_id, r]));
+    push(
+      stage,
+      source,
+      ids.map((id) => byDriver.get(id)?.p_win ?? 0),
+      ids.map((id) => byDriver.get(id)?.p_podium ?? 0),
+    );
+  };
+
+  for (const stage of STAGES) {
+    for (const variant of VARIANTS) {
+      pushRows(
+        stage,
+        VARIANT_SOURCE[variant],
+        input.predictions.filter((p) => p.stage === stage && p.variant === variant),
+      );
+    }
+  }
+  if (results.some((r) => r.grid_position !== null)) {
+    const gb = gridBaseline(results.map((r) => r.grid_position));
+    push("post_quali", "grid", gb.p_win, gb.p_podium);
+  }
+  pushRows("post_quali", "bookmaker", input.odds ?? []);
+  return out;
 }

@@ -1,14 +1,14 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import {
-  brier,
-  gridBaseline,
   MODEL_VERSION,
   predictRace,
+  scoreRace,
   STAGES,
   VARIANTS,
   isStage,
   type DriverInput,
   type Factor,
+  type ScoreRaceInput,
   type Stage,
 } from "./model";
 
@@ -102,9 +102,11 @@ export async function runPredict(raceId?: string): Promise<PredictSummary> {
   }[] = [];
   const scoreRows: {
     race_id: string;
+    stage: string;
     source: string;
     brier_win: number;
     brier_podium: number;
+    log_loss_win: number;
     n_drivers: number;
     computed_at: string;
   }[] = [];
@@ -118,7 +120,7 @@ export async function runPredict(raceId?: string): Promise<PredictSummary> {
     const grid = new Map<string, number>();
     for (const r of raceResults) if (r.grid_position) grid.set(r.driver_id, r.grid_position);
 
-    let postQualiBase: ReturnType<typeof predictRace> | null = null;
+    const racePredictions: ScoreRaceInput["predictions"] = [];
 
     STAGES.forEach((stage, stageIdx) => {
       const rainProb = stage === "pre_season" || !sunday ? circuit.rain_prob_base : sunday.rain_prob;
@@ -142,8 +144,14 @@ export async function runPredict(raceId?: string): Promise<PredictSummary> {
           ...(variant === "news" ? { adjustments } : {}),
           ...(stage === "post_quali" && grid.size > 0 ? { grid } : {}),
         });
-        if (stage === "post_quali" && variant === "base") postQualiBase = preds;
         for (const p of preds) {
+          racePredictions.push({
+            stage,
+            variant,
+            driver_id: p.driver_id,
+            p_win: p.p_win,
+            p_podium: p.p_podium,
+          });
           const id = crypto.randomUUID();
           predictionRows.push({
             id,
@@ -160,43 +168,13 @@ export async function runPredict(raceId?: string): Promise<PredictSummary> {
       }
     });
 
-    // Score the race once it has a classified result.
-    const classified = raceResults.filter((r) => r.finish_position !== null || r.status !== "finished");
-    const model = postQualiBase as ReturnType<typeof predictRace> | null;
-    if (classified.length > 0 && raceResults.some((r) => r.finish_position === 1) && model) {
-      const ids = raceResults.map((r) => r.driver_id);
-      const won = raceResults.map((r) => (r.finish_position === 1 ? 1 : 0));
-      const podium = raceResults.map((r) =>
-        r.finish_position !== null && r.finish_position <= 3 ? 1 : 0,
-      );
-      const push = (source: string, pw: number[], pp: number[]) =>
-        scoreRows.push({
-          race_id: race.id,
-          source,
-          brier_win: brier(pw, won),
-          brier_podium: brier(pp, podium),
-          n_drivers: ids.length,
-          computed_at: now,
-        });
-      const m = new Map(model.map((p) => [p.driver_id, p]));
-      push(
-        "model",
-        ids.map((id) => m.get(id)?.p_win ?? 0),
-        ids.map((id) => m.get(id)?.p_podium ?? 0),
-      );
-      const gb = gridBaseline(raceResults.map((r) => r.grid_position));
-      push("grid", gb.p_win, gb.p_podium);
-      const raceOdds = new Map(
-        odds.filter((o) => o.race_id === race.id).map((o) => [o.driver_id, o]),
-      );
-      if (raceOdds.size > 0) {
-        push(
-          "bookmaker",
-          ids.map((id) => raceOdds.get(id)?.p_win ?? 0),
-          ids.map((id) => raceOdds.get(id)?.p_podium ?? 0),
-        );
-      }
-    }
+    // Score every stage once the race has a winner.
+    const raceScores = scoreRace({
+      results: raceResults,
+      predictions: racePredictions,
+      odds: odds.filter((o) => o.race_id === race.id),
+    });
+    for (const sc of raceScores) scoreRows.push({ race_id: race.id, ...sc, computed_at: now });
   }
 
   const raceIds = races.map((r) => r.id);

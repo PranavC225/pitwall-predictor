@@ -4,10 +4,11 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { z } from "zod";
 import { RouteError, RouteNotFound } from "@/components/route-states";
 import { pad2 } from "@/lib/format";
+import { isStage, type Stage, STAGES } from "@/lib/model";
 import { calendarQuery, scoresQuery } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
-const searchSchema = z.object({ metric: z.string().optional() });
+const searchSchema = z.object({ metric: z.string().optional(), stage: z.string().optional() });
 
 export const Route = createFileRoute("/scoreboard")({
   validateSearch: searchSchema,
@@ -20,9 +21,9 @@ export const Route = createFileRoute("/scoreboard")({
   head: () => ({
     meta: [
       { title: "Scoreboard — Pitwall 2027" },
-      { name: "description", content: "Brier scores per race for the Pitwall model, a grid-position baseline and the bookmakers, with a running season total." },
+      { name: "description", content: "Brier scores per race and prediction stage for the Pitwall model, its news-adjusted version, a grid-position baseline and the bookmakers, with a running season total." },
       { property: "og:title", content: "Scoreboard — Pitwall 2027" },
-      { property: "og:description", content: "Brier scores per race for the Pitwall model, a grid-position baseline and the bookmakers, with a running season total." },
+      { property: "og:description", content: "Brier scores per race and prediction stage for the Pitwall model, its news-adjusted version, a grid-position baseline and the bookmakers, with a running season total." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -33,15 +34,29 @@ export const Route = createFileRoute("/scoreboard")({
 });
 
 const SOURCES = [
-  { id: "model", label: "Model", stroke: "var(--chart-1)", dash: undefined },
-  { id: "grid", label: "Grid baseline", stroke: "var(--chart-2)", dash: "6 4" },
-  { id: "bookmaker", label: "Bookmakers", stroke: "var(--chart-2)", dash: "1 4" },
+  { id: "model", label: "Model", stroke: "var(--chart-1)", dash: undefined, staged: true },
+  { id: "news", label: "Model + news", stroke: "var(--chart-1)", dash: "9 3 2 3", staged: true },
+  { id: "grid", label: "Grid baseline", stroke: "var(--chart-2)", dash: "6 4", staged: false },
+  { id: "bookmaker", label: "Bookmakers", stroke: "var(--chart-2)", dash: "1 4", staged: false },
 ] as const;
 type SourceId = (typeof SOURCES)[number]["id"];
+
+const STAGE_LABEL: Record<Stage, string> = {
+  pre_season: "Pre-season",
+  race_week: "Race week",
+  post_quali: "Post-quali",
+};
+
+const segClass = (active: boolean) =>
+  cn(
+    "label-caps rounded-[2px] px-3 py-1.5 transition-colors",
+    active ? "bg-primary text-primary-foreground" : "hover:bg-accent hover:text-foreground",
+  );
 
 function ScoreboardPage() {
   const search = Route.useSearch();
   const metric = search.metric === "podium" ? "podium" : "win";
+  const stage: Stage = isStage(search.stage) ? search.stage : "post_quali";
   const { data } = useSuspenseQuery(scoresQuery);
   const { data: cal } = useSuspenseQuery(calendarQuery);
 
@@ -51,13 +66,14 @@ function ScoreboardPage() {
       for (const s of data.scores) {
         if (s.race_id !== race.id) continue;
         const src = SOURCES.find((x) => x.id === s.source);
-        if (src) values[src.id] = metric === "win" ? s.brier_win : s.brier_podium;
+        // Model sources follow the chosen stage; the baselines only exist after qualifying.
+        if (src && s.stage === (src.staged ? stage : "post_quali")) values[src.id] = metric === "win" ? s.brier_win : s.brier_podium;
       }
       return { race, values };
     })
     .filter((r) => Object.keys(r.values).length > 0);
 
-  const running: Record<SourceId, number> = { model: 0, grid: 0, bookmaker: 0 };
+  const running: Record<SourceId, number> = { model: 0, news: 0, grid: 0, bookmaker: 0 };
   const chart = rows.map((r) => {
     for (const s of SOURCES) running[s.id] += r.values[s.id] ?? 0;
     return { round: `R${pad2(r.race.round)}`, name: r.race.name, ...running };
@@ -76,24 +92,38 @@ function ScoreboardPage() {
             Brier score per race: the average squared gap between each driver's predicted probability and what happened. Lower is better; 0 is perfect.
           </p>
         </div>
-        <nav className="panel flex gap-1 p-1" aria-label="Scored outcome">
-          {(["win", "podium"] as const).map((m) => (
-            <Link
-              key={m}
-              to="."
-              from={Route.fullPath}
-              search={(prev) => ({ ...prev, metric: m })}
-              replace
-              aria-current={metric === m ? "page" : undefined}
-              className={cn(
-                "label-caps rounded-[2px] px-3 py-1.5 transition-colors",
-                metric === m ? "bg-primary text-primary-foreground" : "hover:bg-accent hover:text-foreground",
-              )}
-            >
-              {m === "win" ? "Race win" : "Podium"}
-            </Link>
-          ))}
-        </nav>
+        <div className="flex flex-wrap gap-2">
+          <nav className="panel flex gap-1 p-1" aria-label="Prediction stage">
+            {STAGES.map((st) => (
+              <Link
+                key={st}
+                to="."
+                from={Route.fullPath}
+                search={(prev) => ({ ...prev, stage: st })}
+                replace
+                aria-current={stage === st ? "page" : undefined}
+                className={segClass(stage === st)}
+              >
+                {STAGE_LABEL[st]}
+              </Link>
+            ))}
+          </nav>
+          <nav className="panel flex gap-1 p-1" aria-label="Scored outcome">
+            {(["win", "podium"] as const).map((m) => (
+              <Link
+                key={m}
+                to="."
+                from={Route.fullPath}
+                search={(prev) => ({ ...prev, metric: m })}
+                replace
+                aria-current={metric === m ? "page" : undefined}
+                className={segClass(metric === m)}
+              >
+                {m === "win" ? "Race win" : "Podium"}
+              </Link>
+            ))}
+          </nav>
+        </div>
       </div>
 
       {data.sample && rows.length > 0 && (
@@ -112,7 +142,7 @@ function ScoreboardPage() {
         </div>
       ) : (
         <>
-          <dl className="mt-6 grid gap-3 sm:grid-cols-3">
+          <dl className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {SOURCES.map((s) => (
               <div key={s.id} className="panel p-4">
                 <dt className="flex items-center gap-2">
@@ -122,7 +152,7 @@ function ScoreboardPage() {
                   <span className="label-caps">{s.label}</span>
                 </dt>
                 <dd className="mt-2 flex items-baseline gap-2">
-                  <span className="num text-3xl" data-testid={`total-${s.id}`}>{totals[s.id].toFixed(4)}</span>
+                  <span className="num text-2xl xl:text-3xl" data-testid={`total-${s.id}`}>{totals[s.id].toFixed(4)}</span>
                   <span className="text-xs text-muted-foreground">
                     total over {rows.length} races{totals[s.id] === bestTotal ? " · best" : ""}
                   </span>
@@ -132,7 +162,7 @@ function ScoreboardPage() {
           </dl>
 
           <section className="panel mt-4 p-4" aria-labelledby="running-heading">
-            <h2 id="running-heading" className="label-caps">Running total</h2>
+            <h2 id="running-heading" className="label-caps">Running total · {STAGE_LABEL[stage]}</h2>
             <div className="mt-3 h-72 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={chart} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
@@ -156,7 +186,7 @@ function ScoreboardPage() {
 
           <section className="panel mt-4 overflow-x-auto" aria-labelledby="per-race-heading">
             <h2 id="per-race-heading" className="label-caps p-4 pb-0">Per race</h2>
-            <table className="mt-3 w-full min-w-[34rem] text-sm">
+            <table className="mt-3 w-full min-w-[42rem] text-sm">
               <thead>
                 <tr className="border-b border-border text-left">
                   <th scope="col" className="label-caps px-4 py-2 font-normal">Rd</th>
@@ -193,7 +223,7 @@ function ScoreboardPage() {
               </tbody>
             </table>
             <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground">
-              Bold marks the best score in each race. Model = post-qualifying prediction. Grid baseline = odds from grid slot alone.
+              Bold marks the best score in each race. Model and Model + news show the {STAGE_LABEL[stage]} prediction. Grid baseline (odds from grid slot alone) and Bookmakers only exist after qualifying, so they stay the same at every stage.
             </p>
           </section>
         </>

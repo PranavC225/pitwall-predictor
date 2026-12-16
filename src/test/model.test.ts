@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { brier, FACTORS, podiumProbs, scoreDriver, softmax, WEIGHTS } from "@/lib/model";
+import { brier, FACTORS, gridBaseline, logLoss, podiumProbs, scoreDriver, scoreRace, softmax, STAGES, VARIANTS, WEIGHTS } from "@/lib/model";
 import { perturb } from "@/lib/simulate-core";
 
 const circuit = { power_demand: 0.5, downforce_demand: 0.5, grip_demand: 0.5, overtaking: 0.5 };
@@ -37,6 +37,86 @@ describe("prediction model", () => {
     expect(brier([1, 0], [1, 0])).toBe(0);
     expect(brier([0.5, 0.5], [1, 0])).toBeCloseTo(0.25, 10);
     expect(brier([0, 1], [1, 0])).toBe(1);
+  });
+
+  it("log loss is the mean negative log-likelihood of the outcomes", () => {
+    expect(logLoss([0.5, 0.5], [1, 0])).toBeCloseTo(Math.LN2, 10);
+    const expected = -(Math.log(0.8) + Math.log(0.9) + Math.log(0.9)) / 3;
+    expect(logLoss([0.8, 0.1, 0.1], [1, 0, 0])).toBeCloseTo(expected, 10);
+    expect(logLoss([], [])).toBeNaN();
+  });
+
+  it("log loss clamps probabilities to [1e-6, 1 - 1e-6]", () => {
+    expect(logLoss([0, 1], [1, 0])).toBeCloseTo(-Math.log(1e-6), 10);
+    expect(logLoss([1, 0], [1, 0])).toBeCloseTo(-Math.log(1 - 1e-6), 12);
+    expect(logLoss([-0.2, 1.4], [1, 0])).toBeCloseTo(-Math.log(1e-6), 10);
+    expect(Number.isFinite(logLoss([0], [1]))).toBe(true);
+  });
+});
+
+describe("race scoring", () => {
+  const ids = ["a", "b", "c", "d"];
+  const results = [
+    { driver_id: "a", grid_position: 2, finish_position: 1 },
+    { driver_id: "b", grid_position: 1, finish_position: 2 },
+    { driver_id: "c", grid_position: 3, finish_position: 3 },
+    { driver_id: "d", grid_position: 4, finish_position: null },
+  ];
+  // Win odds per stage and variant, in driver order a-d.
+  const win = {
+    pre_season: { base: [0.25, 0.25, 0.25, 0.25], news: [0.3, 0.3, 0.2, 0.2] },
+    race_week: { base: [0.4, 0.3, 0.2, 0.1], news: [0.5, 0.2, 0.2, 0.1] },
+    post_quali: { base: [0.6, 0.2, 0.15, 0.05], news: [0.7, 0.15, 0.1, 0.05] },
+  };
+  const predictions = STAGES.flatMap((stage) =>
+    VARIANTS.flatMap((variant) =>
+      ids.map((driver_id, i) => ({
+        stage,
+        variant,
+        driver_id,
+        p_win: win[stage][variant][i] ?? 0,
+        p_podium: 0.75,
+      })),
+    ),
+  );
+  const odds = ids.map((driver_id, i) => ({ driver_id, p_win: [0.5, 0.3, 0.15, 0.05][i] ?? 0, p_podium: 0.75 }));
+  const won = [1, 0, 0, 0];
+
+  it("scores model and news at every stage, grid and bookmaker only after qualifying", () => {
+    const scores = scoreRace({ results, predictions, odds });
+    expect(scores.map((s) => `${s.stage}:${s.source}`)).toEqual([
+      "pre_season:model",
+      "pre_season:news",
+      "race_week:model",
+      "race_week:news",
+      "post_quali:model",
+      "post_quali:news",
+      "post_quali:grid",
+      "post_quali:bookmaker",
+    ]);
+    for (const stage of STAGES) {
+      const model = scores.find((s) => s.stage === stage && s.source === "model")!;
+      const news = scores.find((s) => s.stage === stage && s.source === "news")!;
+      expect(model.brier_win).toBeCloseTo(brier(win[stage].base, won), 10);
+      expect(model.log_loss_win).toBeCloseTo(logLoss(win[stage].base, won), 10);
+      expect(news.brier_win).toBeCloseTo(brier(win[stage].news, won), 10);
+      expect(news.log_loss_win).toBeCloseTo(logLoss(win[stage].news, won), 10);
+      expect(model.brier_podium).toBeCloseTo(brier([0.75, 0.75, 0.75, 0.75], [1, 1, 1, 0]), 10);
+      expect(model.n_drivers).toBe(4);
+    }
+    const grid = scores.find((s) => s.source === "grid")!;
+    expect(grid.brier_win).toBeCloseTo(brier(gridBaseline([2, 1, 3, 4]).p_win, won), 10);
+    const book = scores.find((s) => s.source === "bookmaker")!;
+    expect(book.brier_win).toBeCloseTo(brier([0.5, 0.3, 0.15, 0.05], won), 10);
+  });
+
+  it("leaves out the baselines when there is no grid or odds, and scores nothing without a winner", () => {
+    const noGrid = results.map((r) => ({ ...r, grid_position: null }));
+    const scores = scoreRace({ results: noGrid, predictions });
+    expect(scores).toHaveLength(6);
+    expect(scores.every((s) => s.source === "model" || s.source === "news")).toBe(true);
+    const unfinished = results.map((r) => ({ ...r, finish_position: null }));
+    expect(scoreRace({ results: unfinished, predictions, odds })).toEqual([]);
   });
 });
 

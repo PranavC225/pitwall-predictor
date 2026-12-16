@@ -240,6 +240,7 @@ export const raceQuery = (round: number) =>
 
 export interface ScoreRow {
   race_id: string;
+  stage: string;
   source: string;
   brier_win: number;
   brier_podium: number;
@@ -248,7 +249,7 @@ export const scoresQuery = queryOptions({
   queryKey: ["scores"],
   queryFn: async (): Promise<{ scores: ScoreRow[]; sample: boolean }> => {
     const [scores, sample] = await Promise.all([
-      supabase.from("scores").select("race_id,source,brier_win,brier_podium"),
+      supabase.from("scores").select("race_id,stage,source,brier_win,brier_podium"),
       supabase.from("results").select("id", { count: "exact", head: true }).eq("is_sample", true),
     ]);
     if (scores.error) fail("scores", scores.error.message);

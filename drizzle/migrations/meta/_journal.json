@@ -8,6 +8,13 @@
       "when": 1797435202840,
       "tag": "0000_pitwall_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797438173101,
+      "tag": "0001_scores_per_stage",
+      "breakpoints": true
     }
   ]
 }

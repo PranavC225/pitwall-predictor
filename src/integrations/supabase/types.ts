@@ -404,9 +404,11 @@ export type Database = {
           brier_win: number
           computed_at: string
           id: string
+          log_loss_win: number | null
           n_drivers: number
           race_id: string
           source: string
+          stage: string
         }
         ComputedFields: never
         Insert: {
@@ -414,18 +416,22 @@ export type Database = {
           brier_win: number
           computed_at?: string
           id?: string
+          log_loss_win?: number | null
           n_drivers: number
           race_id: string
           source: string
+          stage?: string
         }
         Update: {
           brier_podium?: number
           brier_win?: number
           computed_at?: string
           id?: string
+          log_loss_win?: number | null
           n_drivers?: number
           race_id?: string
           source?: string
+          stage?: string
         }
         Relationships: [
           {

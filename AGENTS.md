@@ -37,3 +37,4 @@ use the editor.
 - Tables are public-read; only server code with the admin client writes. Why: the app has no sign-in.
 - Neutral greys everywhere; the only saturated colours are team colours read from `teams.color` via inline styles. Numbers use the `num` utility (monospace, tabular). Why: the pit-wall look the owner asked for.
 - Rows flagged `is_sample` (results, odds, news, weather) are made-up placeholders and must be labelled as such in the UI.
+- Scoring lives in `scoreRace` (`src/lib/model.ts`): `scores` has one row per (race_id, stage, source); `model` and `news` are scored at every stage, `grid` and `bookmaker` only under `post_quali`. Why: those baselines only exist after qualifying.
