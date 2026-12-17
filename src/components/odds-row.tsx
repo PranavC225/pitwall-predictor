@@ -189,16 +189,16 @@ export function OddsRow({
       </div>
       {chips && (
         <ul
-          className="col-span-2 flex flex-wrap gap-1.5 md:col-start-2 xl:col-span-1 xl:col-start-auto xl:flex-nowrap xl:justify-end"
+          className="col-span-2 flex flex-wrap gap-1.5 md:col-start-2 xl:col-span-1 xl:col-start-auto xl:justify-end"
           aria-label={`Top factors for ${code}`}
         >
           {chips.map((c) => (
             <li
               key={c.label}
               title={c.title}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-[2px] border border-border bg-muted/50 px-1.5 py-0.5 text-[0.6875rem]"
+              className="inline-flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-[2px] border border-border bg-muted/50 px-1.5 py-0.5 text-[0.6875rem]"
             >
-              <span className="text-muted-foreground">{c.label}</span>
+              <span className="truncate text-muted-foreground">{c.label}</span>
               <span
                 className={cn("num", c.delta >= 0 ? "text-foreground" : "text-muted-foreground")}
               >

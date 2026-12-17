@@ -1,12 +1,12 @@
 # Prediction ingest: Python model to app
 
-The Python model (`actors/f1-model`) sends its odds to the app as JSON, one POST per race and stage. The app checks the request, stores it in `predictions` and `prediction_factors`, and answers. This document is the contract; the schema is `docs/predictions-ingest.schema.json` (JSON Schema 2020-12). The sender is not built yet.
+The Python model (`actors/f1-model`) sends its odds to the app as JSON, one POST per race and stage. The app checks the request, stores it in `predictions` and `prediction_factors`, and answers. This document is the contract; the schema is `docs/predictions-ingest.schema.json` (JSON Schema 2020-12). The app side was built on 18 December 2026 (`src/lib/ingest-core.ts`, `src/lib/ingest.server.ts`); the sender is not built yet.
 
 ## Request
 
 - **One request per race and stage.** A race gets up to three: `pre_season`, `race_week`, `post_quali`.
-- **Endpoint:** to be built on the app side; the path is not fixed yet.
-- **Auth:** `Authorization: Bearer <token>`. The token is a server-side secret on both sides (an `.env` value for Python, a Lovable secret for the app). It never goes in the repo or in browser code.
+- **Endpoint:** `POST /api/admin/predictions` on the app.
+- **Auth:** `Authorization: Bearer <token>`. The token is `INGEST_TOKEN`, separate from the app's `ADMIN_TOKEN`: a server-side secret on both sides (an `.env` value for Python, a Lovable secret for the app). It never goes in the repo or in browser code.
 - **Content type:** `application/json`, UTF-8.
 
 | Field | Type | Meaning |
@@ -129,23 +129,20 @@ Rules 3 to 8 are beyond what JSON Schema can express, so the app checks them in 
 
 ## What the app stores
 
-- **Replacement:** a valid request replaces the stored predictions for its race and stage, with `variant` = `base`. The `news` variant stays the app's own.
-- **Predictions:** one `predictions` row per driver, with `driver_id` looked up by `driver_code`, and `model_version` from the request.
-- **Factors:** one `prediction_factors` row per factor, with `factor`, `value`, `weight` and `contribution`.
-- **Not stored yet:** `raw_value` and `field_mean` have no column today (see below).
+- **Replacement:** a valid request replaces the stored predictions for its race and stage, with `variant` = `base`, in one transaction. The `news` variant stays the app's own: the app clears it in the same transaction and recomputes it from the new base odds (the capped news adjustment added in log-odds, then renormalised so win sums to 1 and podium to 3), and rescores the race.
+- **Predictions:** one `predictions` row per driver, with `driver_id` looked up by `driver_code`, and `model_version` and `generated_at` from the request.
+- **Factors:** one `prediction_factors` row per factor, with `factor`, `value`, `weight`, `contribution`, `raw_value` and `field_mean`.
 - **Responses:**
   - `200` with `{"stored": {"predictions": n, "factors": m}}`.
   - `422` with `{"errors": ["…", …]}` when a rule fails.
   - `401` without a valid token.
+  - `500` with `{"error": "…"}` if the database cannot be reached; nothing is stored.
 
 ## Open points for the app
 
-These need app changes, made in Lovable; nothing here edits the app or its migrations.
+All four were closed on 18 December 2026.
 
-- **The `drivers` table does not match the 2027 line-up.**
-  - It has Esteban Ocon (`OCO`) at Haas and no Rafael Camara (`CAM`).
-  - Its car numbers are from before 2026: Verstappen 1, Norris 4. The 2026 data has Norris 1 and Verstappen 3.
-  - Team colours differ from the 2026 data in `lineup_2027.csv`.
-- **The heuristic predictor overwrites predictions.** "predict" (`src/lib/predict.server.ts`) deletes and rewrites every prediction for the races it runs on. Once the model writes predictions, it must not overwrite them, for example by skipping rows whose `model_version` starts with `pitwall-model/`.
-- **Race-page chips need `field_mean`.** The chips compute each factor's field average from the stored factors. With only the top 5 per driver stored, that average is wrong. The app needs a `field_mean` column on `prediction_factors`, or it should store `contribution − field_mean` at ingest.
-- **Factor labels:** `FACTOR_LABEL` in `src/routes/race.$round.tsx` needs the labels from "Factor names and labels". Unknown names show raw.
+- **Line-up:** `teams` and `drivers` match `actors/f1-model/lineup_2027.csv` (Camara in Ocon's seat, the file's names, numbers and colours). The app keeps a three-letter short team name of its own.
+- **The heuristic predictor no longer overwrites the model.** "predict" never deletes or rewrites base predictions whose `model_version` starts with `pitwall-model/`; it only fills races and stages the model has not sent.
+- **`field_mean`** and `raw_value` are columns on `prediction_factors`, and the race-page chips use `field_mean`.
+- **Factor labels** live in `FACTOR_LABEL` in `src/lib/format.ts`. A name without a label is shown raw and logged, at ingest and on the page.

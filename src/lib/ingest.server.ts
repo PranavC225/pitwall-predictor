@@ -82,5 +82,6 @@ export async function handleIngest(request: Request): Promise<Response> {
   } catch (e) {
     console.error("[ingest] stored, but the news variant was not refreshed", e);
   }
-  return Response.json({ stored: stored.data });
+  const factors = data.drivers.reduce((n, d) => n + d.factors.length, 0);
+  return Response.json({ stored: { predictions: data.drivers.length, factors } });
 }

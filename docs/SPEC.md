@@ -157,7 +157,7 @@ flowchart TB
     py -->|writes predictions| db
 ```
 
-The app only ever reads the database or calls the simulate endpoint. Whatever produces the predictions, first a heuristic edge function and later the Python model, can change without touching the screens. Apify was the one unverified piece; it passed on 17 December 2026, when Lovable's Apify connector ran the private Python Actor actors/openf1-laps.
+The app only ever reads the database or calls the simulate endpoint. Whatever produces the predictions, first a heuristic edge function and later the Python model, can change without touching the screens. The Python model writes through the app's ingest endpoint (`docs/predictions-ingest.md`), not straight into the database; the heuristic only fills races and stages the model has not sent. Apify was the one unverified piece; it passed on 17 December 2026, when Lovable's Apify connector ran the private Python Actor actors/openf1-laps.
 
 ## App screens
 
@@ -236,7 +236,7 @@ The numbers in the example only show the format; they are not predictions.
 
 ## Build plan
 
-The goal is to have the prototype running before the Bahrain test on 24 February 2027, so pre-season predictions can go live from that test. Status on 17 December 2026: steps 1–5 are done. The app works end to end (corrected calendar, scoring by stage, admin lock, live Perplexity news), and the gate passed: Lovable’s Apify connector runs the private Python Actor actors/openf1-laps and shows its OpenF1 lap table. Step 6, the Python ML work, has started: ingestion is built (`actors/f1-collector`, see Data contracts), and so are features and the walk-forward backtest (`actors/f1-model`, results in `reports/backtest.md`); the model, simulator and the prediction writer are next.
+The goal is to have the prototype running before the Bahrain test on 24 February 2027, so pre-season predictions can go live from that test. Status on 17 December 2026: steps 1–5 are done. The app works end to end (corrected calendar, scoring by stage, admin lock, live Perplexity news), and the gate passed: Lovable’s Apify connector runs the private Python Actor actors/openf1-laps and shows its OpenF1 lap table. Step 6, the Python ML work, has started: ingestion is built (`actors/f1-collector`, see Data contracts), and so are features and the walk-forward backtest (`actors/f1-model`, results in `reports/backtest.md`); the model, simulator and the prediction writer are next. On 18 December 2026 the app side of the prediction contract was built (`docs/predictions-ingest.md`): `POST /api/admin/predictions` with its own `INGEST_TOKEN`, the 2027 line-up from `actors/f1-model/lineup_2027.csv`, model predictions that the heuristic never overwrites, the news variant derived from the model's base odds in log-odds, and the model version shown on the race page.
 
 1. **Lovable: schema and seed data.** Create the tables above; seed the 2027 calendar and the current driver and team lineup.
 2. **Lovable: heuristic predictor.** An edge function that scores drivers from seeded factors and writes predictions for all three stages.
