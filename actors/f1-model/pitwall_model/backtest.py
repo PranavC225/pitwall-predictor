@@ -17,7 +17,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-from .features import CURRENT_ROUND, FEATURES, era
+from .features import CURRENT_ROUND, FEATURES, ROOKIE_DEFAULTS, era
 
 LOG_LOSS_MIN = 1e-6  # as in src/lib/model.ts
 ERA_WEIGHTS = (1.0, 0.3, 0.1)  # target season's era, one era back, two eras back
@@ -118,6 +118,30 @@ def temperature(p_win: np.ndarray, a: float) -> np.ndarray:
     return q / q.sum()
 
 
+def prepare(frame: pd.DataFrame, settings: Settings) -> pd.DataFrame:
+    """Season-start handling, row by row (so nothing is learned from other rows): a rookie's undefined driver
+    features take ROOKIE_DEFAULTS, and at a season opener the current-season DNF rate takes last season's."""
+    if not settings.season_start:
+        return frame
+    out = frame.copy()
+    rookie = out['is_rookie'] == 1
+    for column, value in ROOKIE_DEFAULTS.items():
+        if column in out:
+            out.loc[rookie & out[column].isna(), column] = value
+    opener = (out['is_season_start'] == 1) & out['team_dnf_rate_season'].isna()
+    out.loc[opener, 'team_dnf_rate_season'] = out.loc[opener, 'team_dnf_rate_last_season']
+    return out
+
+
+def known_columns(train: pd.DataFrame, columns: list[str], min_races: int | None) -> list[str]:
+    """The columns known for at least one driver in at least min_races training races (all when off). A feature
+    known in a handful of races gets a near-zero spread in the scaler, so a real test value lands far off scale."""
+    if min_races is None:
+        return columns
+    races = train[columns].notna().groupby(train['race_id']).any().sum()
+    return [c for c in columns if races[c] >= min_races]
+
+
 def season_weights(train: pd.DataFrame, season: int, decay: float | None) -> np.ndarray:
     """Within-season recency: once k races of the predicted season are in the training rows, rows of earlier
     seasons weigh decay**k and this season's rows 1, so this season counts more as it goes on (all 1 when off)."""
@@ -215,6 +239,8 @@ class Settings:
     lam: float = 1.0  # Harville discount for second and third place
     season_decay: float | None = None  # within-season recency, on top of the era weights (season_weights)
     calibrate: bool = False  # per-race temperature on the win odds, fitted on the development set
+    season_start: bool = False  # rookie defaults and last-season fallbacks (prepare), from round r3
+    min_known_races: int | None = None  # coverage guard: a feature enters the fit once known in this many races
 
 
 @dataclass(frozen=True)
@@ -226,7 +252,8 @@ class Spec:
 
 CALIBRATION_MIN_RACES = 10
 # Settings per feature round; r2's are chosen on the development set (see reports/tuning_r2.json).
-SETTINGS = {'r0': Settings(), 'r1': Settings(), 'r2': Settings(podium='logit', season_decay=0.97)}
+SETTINGS = {'r0': Settings(), 'r1': Settings(), 'r2': Settings(podium='logit', season_decay=0.97),
+            'r3': Settings(podium='logit', season_decay=0.97, season_start=True)}
 
 LGBM_PARAMS = {'n_estimators': 300, 'learning_rate': 0.03, 'num_leaves': 7, 'min_child_samples': 40,
                'subsample': 0.8, 'subsample_freq': 1, 'colsample_bytree': 0.8, 'reg_lambda': 1.0,
@@ -245,8 +272,30 @@ def lightgbm(train: pd.DataFrame, test: pd.DataFrame, columns: list[str], target
     return model.predict_proba(test[columns].astype(float))[:, 1]
 
 
+def fit_predict(train: pd.DataFrame, test: pd.DataFrame, spec: Spec,
+                weights: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
+    """One race's win odds (sum 1), podium odds (sum 3) and raw podium odds (None for Harville) from a predictor
+    trained on the given rows: the step the backtest and a real prediction share."""
+    settings = spec.settings
+    train, test = prepare(train, settings), prepare(test, settings)
+    columns = known_columns(train, spec.columns, settings.min_known_races)
+    w = weights * season_weights(train, int(test['season'].iloc[0]), settings.season_decay)
+
+    def predict(target: str) -> np.ndarray:
+        if not columns:  # no feature has enough history yet: the training base rate
+            return np.full(len(test), float(np.average(train[target], weights=w)))
+        return spec.fn(train, test, columns, target, w)
+
+    p_win = normalise_win(predict('win'))
+    if settings.podium == 'harville':
+        return p_win, harville(p_win, settings.lam), None
+    raw = predict('podium')
+    podium = logit_shift(raw, p_win) if settings.podium == 'logit' else normalise_podium(raw, floor=p_win)
+    return p_win, podium, raw
+
+
 def walk_forward(table: pd.DataFrame, labels: pd.DataFrame, stage: str, seasons: list[int],
-                 predictors: dict[str, Spec] | None = None) -> pd.DataFrame:
+                 predictors: dict[str, Spec] | None = None, races: list[str] | None = None) -> pd.DataFrame:
     """One row per driver of every race in the seasons, each race trained on every earlier race. Odds come from
     each predictor (default 'model': the logistic regression with the current round's features and settings),
     the stage's baseline (grid after qualifying, championship order before) and uniform 1/N. Calibration is a
@@ -256,23 +305,17 @@ def walk_forward(table: pd.DataFrame, labels: pd.DataFrame, stage: str, seasons:
     data = table.merge(labels[['race_id', 'driver_id', 'win', 'podium']], on=['race_id', 'driver_id'], how='left')
     data = data.dropna(subset=['win'])
     parts = []
-    for race_id in data.loc[data['season'].isin(seasons)].sort_values('date')['race_id'].unique():
+    chosen = data[data['season'].isin(seasons) & (data['race_id'].isin(races) if races is not None else True)]
+    for race_id in chosen.sort_values('date')['race_id'].unique():
         test = data[data['race_id'] == race_id].copy()
         train = data[data['date'] < test['date'].iloc[0]]
         season = int(test['season'].iloc[0])
         weights = train['season'].map(lambda s: era_weight(int(s), season)).to_numpy(dtype=float)
         for name, spec in predictors.items():
-            settings = spec.settings
-            w = weights * season_weights(train, season, settings.season_decay)
-            p_win = normalise_win(spec.fn(train, test, spec.columns, 'win', w))
-            test[f'p_win_{name}'] = p_win
-            if settings.podium == 'harville':
-                test[f'p_podium_{name}'] = harville(p_win, settings.lam)
-            else:
-                raw = spec.fn(train, test, spec.columns, 'podium', w)
+            p_win, p_podium, raw = fit_predict(train, test, spec, weights)
+            test[f'p_win_{name}'], test[f'p_podium_{name}'] = p_win, p_podium
+            if raw is not None:
                 test[f'raw_podium_{name}'] = raw
-                test[f'p_podium_{name}'] = (logit_shift(raw, p_win) if settings.podium == 'logit'
-                                            else normalise_podium(raw, floor=p_win))
         base_win, base_podium = SlotBaseline(order_column).fit(train).predict(test[order_column].to_numpy())
         test[f'p_win_{baseline}'], test[f'p_podium_{baseline}'] = base_win, base_podium
         test['p_win_uniform'] = 1.0 / len(test)

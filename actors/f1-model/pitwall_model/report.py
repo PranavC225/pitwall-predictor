@@ -158,6 +158,96 @@ def _settings_text(settings: backtest.Settings) -> str:
     return f"podium odds: {podium}; recency weighting: {recency}; calibration: {'on' if settings.calibrate else 'off'}"
 
 
+HANDLING = {
+    'team_dnf_rate_season': 'at an opener: last season\'s rate (`team_dnf_rate_last_season`); a team new this '
+                            'season: imputer',
+    'champ_position': 'at an opener: last season\'s final order; a driver with no last season: the back',
+    'champ_points_share': 'at an opener: last season\'s share; rookie: 0',
+    'driver_h2h_quali': 'rookie: 0.5', 'driver_h2h_race': 'rookie: 0.5', 'driver_positions_gained': 'rookie: 0',
+    'driver_last3_finish': 'rookie: 10th',
+}
+ERA_SCOPED = {'team_quali_gap_pct', 'team_race_pace_delta_pct', 'team_pit_lane_s', 'team_dnf_rate', 'team_gap_trend',
+              'team_race_minus_quali_pct'}
+
+
+def _round1_table(tables: dict[str, pd.DataFrame]) -> pd.DataFrame:
+    """Share of rows with a known value, before the season-start fallbacks, at season openers and at rookies'
+    debuts (2019-2026), for every feature that is ever undefined there."""
+    columns = list(dict.fromkeys(c for s in features.STAGES for c in features.FEATURES[s]))
+    merged = tables['post_quali'].merge(tables['pre_season'][['race_id', 'driver_id', 'champ_points_share']],
+                                        on=['race_id', 'driver_id'])
+    merged = merged[merged['season'].between(2019, 2026)]
+    columns = [c for c in columns if c in merged]
+    era_start = merged['season'].map(features.era) == merged['season']
+    opener = merged['is_season_start'] == 1
+    groups = {'normal opener': opener & ~era_start, 'era-start opener (2022, 2026)': opener & era_start,
+              'rookie debut': merged['is_rookie'] == 1, 'other races': ~opener & (merged['is_rookie'] == 0)}
+    known = pd.DataFrame({name: merged.loc[mask, columns].notna().mean() for name, mask in groups.items()})
+    known = known[(known.drop(columns='other races') < 0.99).any(axis=1)]
+    handling = [HANDLING.get(c, 'era start, new or renamed team: imputer (not filled across the era reset)'
+                             if c in ERA_SCOPED else 'imputer') for c in known.index]
+    return known.assign(handling=handling).rename_axis('feature').reset_index()
+
+
+def _season_start_section(tables: dict[str, pd.DataFrame], openers: pd.DataFrame | None) -> list[str]:
+    lines = ['## Season openers', '',
+             'The first real prediction will be the 2027 opener, so round r3 makes round 1 of a season explicit.', '',
+             '**The three off-scale races of r2\'s raw podium model** (diagnosed on 2026-12-18 from each feature\'s '
+             'share of the podium log-odds):', '',
+             '- **Albert Park 2023 (sum 0.03) and Jeddah 2023 (5.23): an OpenF1 cold start, not a season start.** '
+             'Race pace, race-minus-qualifying pace and practice long runs are known for every driver of the test '
+             'race but for 1–2% of training rows, all from one or two 2023 races. Median imputation fills the rest, '
+             'so the scaler learns a near-zero spread and a real value lands at z ≈ 45–53: −12 log-odds per driver '
+             'at Albert Park. A guard that admits a feature only once it is known in 5 training races fixed both '
+             'races but cost dev Brier at every stage (pooled win 0.02997 → 0.03037), since early-2023 race pace '
+             'was informative. It is not in r3: OpenF1 now covers four seasons, so this cannot recur.',
+             '- **Miami 2025 (4.92): an upstream gap.** Jolpica has the qualifying order but blank Q1–Q3 times, so '
+             '`quali_gap_pct` was missing for all 20 drivers and its missing-value flag added +1.5 log-odds to each. '
+             'From r3, a race with no Jolpica times takes the gap from OpenF1\'s Qualifying-session laps (fastest '
+             'lap per driver). At Miami 2025 that gives all 20 gaps, rank correlation 0.997 with Jolpica\'s order; '
+             'at Suzuka 2025 the two sources agree exactly.',
+             '- **The season-start case:** at Bahrain 2023 the current-season DNF rate was missing for every '
+             'driver, as at every opener. Its missing-value flag worked as a season-start flag and added +0.28.', '',
+             '**Features undefined at round 1**, share of rows known (2019–2026, before the fallbacks):', '',
+             md_table(_round1_table(tables), 2), '',
+             'Rookies get `is_rookie` (a model feature) and the defaults above; a rookie is a driver with no start in '
+             'the data before the race, from 2019 (the data starts in 2018, so 2019\'s "rookies" include drivers '
+             'returning after a gap). The defaults are fixed constants, never learned from other rows. '
+             '`is_season_start` is set at every opener and drives the fallbacks, but is not a model feature: it is '
+             'the same for every driver in a race, so it can move a race\'s odds total but never the order. As a '
+             'feature it took a positive coefficient from a handful of training openers and lifted every opener\'s '
+             'raw podium log-odds by 0.15–0.34, failing 19 of 48 opener checks against 13 without it. Imputation '
+             'and scaling are fitted on training rows only (`tests/test_backtest.py`).', '']
+    if openers is None or openers.empty:
+        return lines
+    rounds = list(dict.fromkeys(openers['round']))
+    wide = openers.pivot_table(index='race_id', columns=['stage', 'target', 'round'], values='sum')
+    centre = {'win': 1.0, 'podium': 3.0}
+    rows = []
+    for race_id, row in wide.iterrows():
+        record: dict[str, Any] = {'opener': race_id}
+        for stage in features.STAGES:
+            for target in ('win', 'podium'):
+                record[f'{stage} {target}'] = ' / '.join(
+                    f'{row[(stage, target, r)]:.2f}' + ('' if abs(row[(stage, target, r)] - centre[target])
+                                                       <= 0.2 * centre[target] else '*') for r in rounds)
+        rows.append(record)
+    failing = {r: int(((openers['round'] == r) & ((openers['sum'] - openers['target'].map(centre)).abs()
+                                                  > 0.2 * openers['target'].map(centre))).sum()) for r in rounds}
+    lines += [f'**Raw odds summed over each opener, before rescaling** ({" / ".join(rounds)}; `*` is more than '
+              '20% from 1 for win or 3 for podium):', '', md_table(pd.DataFrame(rows)), '',
+              'Cells off by more than 20%: ' + ', '.join(f'{r}: {n} of {len(openers[openers["round"] == r])}'
+                                                        for r, n in failing.items()) + '. '
+              '`tests/test_openers.py` checks every cell on the real data. The cells still off under r3 are marked '
+              'as expected failures with their cause: the era starts (2022, and 2026 after qualifying), where '
+              'team pace and reliability are undefined by the era reset and are not filled across it; and the '
+              'Bahrain openers of 2023 and 2024, a race-level shift from features near-constant within the race '
+              '(team qualifying-gap level, starts at a circuit raced every year) rather than a season-start gap. '
+              'The 2027 opener is not an era start but is at Bahrain, so its raw totals may run high; the per-race '
+              'rescaling to 1 and 3 fixes the total, not the order.', '']
+    return lines
+
+
 def _podium_stats(predictions: pd.DataFrame, name: str) -> dict[str, Any]:
     p, y = predictions[f'p_podium_{name}'], predictions['podium']
     sums = predictions.groupby('race_id')[f'p_podium_{name}'].sum()
@@ -284,7 +374,7 @@ def _statuses(out: Path) -> str:
 
 
 def render(tables: dict[str, pd.DataFrame], dev: dict[str, pd.DataFrame], rounds: list[dict[str, Any]],
-           out: Path, tuning: dict[str, Any] | None = None) -> str:
+           out: Path, tuning: dict[str, Any] | None = None, openers: pd.DataFrame | None = None) -> str:
     facts = _grid_facts(out)
     new = [c for s in features.STAGES for c in features.FEATURES[s]
            if c not in features.ROUNDS['r0'][s]]
@@ -321,6 +411,7 @@ def render(tables: dict[str, pd.DataFrame], dev: dict[str, pd.DataFrame], rounds
     lines += _rounds_section(rounds)
     lines += _dev_section(dev)
     lines += _test_section(rounds)
+    lines += _season_start_section(tables, openers)
     lines += _podium_section(dev)
     lines += _tuning_section(tuning)
     lines += _calibration_section(dev, rounds)
@@ -365,6 +456,21 @@ def render(tables: dict[str, pd.DataFrame], dev: dict[str, pd.DataFrame], rounds
         '- **Calibration** (tried, not adopted): one temperature a per stage, p_win ∝ p_win^a, fitted by win '
         'log-loss, scored prequentially on dev. It made win Brier and log-loss worse, so r2 runs without it. '
         'Had it been adopted, the test season would use one temperature fitted on all dev predictions.',
+        '',
+        '## Round r3',
+        '',
+        '- `is_rookie`: no start in the data before this race (from 2019). A rookie\'s undefined driver features '
+        'take fixed defaults (see Season openers) instead of the imputer\'s median and missing flag.',
+        '- **Season-opener fallbacks:** the current-season DNF rate takes last season\'s; the championship '
+        'features already used last season\'s order and share. `is_season_start` drives them and is not a model '
+        'feature.',
+        '- **Qualifying gap from OpenF1** when Jolpica has no qualifying times (Miami 2025).',
+        '- **No new tuning:** r3 keeps r2\'s settings. A coverage guard was tried and not kept (see Season '
+        'openers). On dev the fallbacks and `is_rookie` move pooled Brier from 0.02997 / 0.07542 (win / podium) '
+        'to 0.02990 / 0.07532.',
+        '- **2027 opener dry run:** `python -m pitwall_model dryrun` builds `pre_season` features for 2027 round 1 '
+        'at Bahrain (placeholder date 2027-03-07) from all history, with the last 2026 race\'s line-up and the '
+        'lowest scorer\'s seat given to a rookie, and prints the top 5. It writes nothing.',
         '',
         '## Choices and caveats',
         '',

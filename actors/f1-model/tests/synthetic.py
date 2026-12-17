@@ -27,6 +27,7 @@ DRIVERS = {'d1': (1, 'red'), 'd2': (2, 'red'), 'd3': (3, 'blue'), 'd4': (4, 'blu
 TEAM_PACE = {'red': 90.0, 'blue': 90.6, 'green': 91.0}
 # Sprint points by sprint finishing order d4, d3, d2, d1.
 SPRINTS = {'2025-02-beta': [8, 7, 6, 5]}
+BLANK_QUALI_TIMES = {'2026-03-beta'}  # Jolpica has the order but no times, as at Miami 2025
 
 
 def race_id(season: int, rnd: int, circuit: str) -> str:
@@ -44,6 +45,7 @@ def _fmt(seconds: float) -> str:
 def write(out: Path, seed: int = 7) -> Path:
     rng = random.Random(seed)
     extra = random.Random(seed + 1)  # for data added later, so earlier draws stay the same
+    quali_laps = random.Random(seed + 2)
     parquet = out / 'parquet'
     for index, (season, rnd, circuit, date) in enumerate(RACES):
         rid = race_id(season, rnd, circuit)
@@ -74,11 +76,17 @@ def write(out: Path, seed: int = 7) -> Path:
                         'constructor_id': team_of(d, season), 'position': i + 1, 'q1': _fmt(quali_time[d] + 0.5),
                         'q2': _fmt(quali_time[d] + 0.2), 'q3': _fmt(quali_time[d]) if i < 3 else None}
                        for i, d in enumerate(quali_order)], parquet / 'jolpica' / 'qualifying' / part, int_columns=INTS)
+        if rid in BLANK_QUALI_TIMES:
+            write_parquet([{**keys, 'driver_id': d, 'driver_code': d.upper(), 'driver_number': DRIVERS[d][0],
+                            'constructor_id': team_of(d, season), 'position': i + 1, 'q1': '', 'q2': '', 'q3': ''}
+                           for i, d in enumerate(quali_order)], parquet / 'jolpica' / 'qualifying' / part,
+                          int_columns=INTS)
 
         if season < 2023:
             continue
-        practice_key, race_key = index * 10 + 1, index * 10 + 2
+        practice_key, race_key, quali_key = index * 10 + 1, index * 10 + 2, index * 10 + 3
         write_parquet([{**keys, 'session_key': practice_key, 'meeting_key': index, 'session_name': 'Practice 1'},
+                       {**keys, 'session_key': quali_key, 'meeting_key': index, 'session_name': 'Qualifying'},
                        {**keys, 'session_key': race_key, 'meeting_key': index, 'session_name': 'Race'}],
                       parquet / 'openf1' / 'sessions' / part, int_columns=INTS)
         laps, pits, stints = [], [], []
@@ -102,6 +110,13 @@ def write(out: Path, seed: int = 7) -> Path:
                              'lap_duration': pace + 1.5 + slow + extra.uniform(0, 0.1), 'is_pit_out_lap': lap == 7})
             stints.append({**keys, 'session_key': practice_key, 'driver_number': number, 'stint_number': 2,
                            'lap_start': 7, 'lap_end': 16})
+            # Qualifying: an out-lap, then two flying laps; the best is the Jolpica best time.
+            laps.append({**keys, 'session_key': quali_key, 'driver_number': number, 'lap_number': 1,
+                         'lap_duration': quali_time[d] + 20.0, 'is_pit_out_lap': True})
+            for lap in (2, 3):
+                laps.append({**keys, 'session_key': quali_key, 'driver_number': number, 'lap_number': lap,
+                             'lap_duration': quali_time[d] + (0.0 if lap == 3 else 0.2 + quali_laps.uniform(0, 0.1)),
+                             'is_pit_out_lap': False})
         write_parquet(laps, parquet / 'openf1' / 'laps' / part, int_columns=INTS)
         write_parquet(pits, parquet / 'openf1' / 'pit' / part, int_columns=INTS)
         write_parquet(stints, parquet / 'openf1' / 'stints' / part, int_columns=INTS)

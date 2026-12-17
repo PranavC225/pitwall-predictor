@@ -40,6 +40,15 @@ BASE_R1 = ['track_grid_finish_corr', 'team_race_minus_quali_pct', 'team_dnf_rate
 QUALI_R1 = ['grid_x_overtake', 'team_fp_longrun_delta_pct']
 # Feature round 2: the pre-qualifying baseline's input as features (the grid is already in after qualifying).
 CHAMP = ['champ_position', 'champ_points_share']
+# Feature round 3: season-start robustness. The fallbacks themselves are applied at fit time (backtest.prepare).
+# is_season_start is a fallback input only: constant within a race, it can move a race's odds total but
+# never the order, and as a model feature it pushed season openers' raw odds off scale (reports/backtest.md).
+SEASON_START = ['is_rookie']
+DATA_START = 2018  # first season of collected results: a driver with no start before is a rookie only after it
+# Values for a rookie's driver features, which are undefined without an earlier start; is_rookie carries the
+# rookie effect, so these are neutral: an even teammate record, no places gained, a midfield finish, no points.
+ROOKIE_DEFAULTS = {'driver_h2h_quali': 0.5, 'driver_h2h_race': 0.5, 'driver_positions_gained': 0.0,
+                   'driver_last3_finish': 10.0, 'champ_points_share': 0.0}
 
 # Each feature round is a named list per stage; every round's columns are built into one table.
 ROUNDS = {
@@ -48,11 +57,16 @@ ROUNDS = {
            'post_quali': BASE + BASE_R1 + FORM + QUALI + QUALI_R1},
     'r2': {'pre_season': BASE + BASE_R1 + CHAMP, 'race_week': BASE + BASE_R1 + FORM + CHAMP,
            'post_quali': BASE + BASE_R1 + FORM + QUALI + QUALI_R1},
+    'r3': {'pre_season': BASE + BASE_R1 + CHAMP + SEASON_START,
+           'race_week': BASE + BASE_R1 + FORM + CHAMP + SEASON_START,
+           'post_quali': BASE + BASE_R1 + FORM + QUALI + QUALI_R1 + SEASON_START},
 }
-CURRENT_ROUND = 'r2'
+CURRENT_ROUND = 'r3'
 FEATURES = ROUNDS[CURRENT_ROUND]
 KEYS = ['race_id', 'season', 'round', 'date', 'circuit_id', 'driver_id', 'constructor_id']
 BASELINE_INPUTS = ['champ_position']  # inputs of the pre-qualifying baseline, not model features
+FALLBACK_INPUTS = ['team_dnf_rate_last_season', 'is_season_start']  # season-opener fallbacks (backtest.prepare)
+INPUTS = BASELINE_INPUTS + FALLBACK_INPUTS
 
 TEAM_WINDOW = 5
 HALF_LIFE_DAYS = 730.0
@@ -124,6 +138,19 @@ def _quali_gaps(quali: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame({'race_id': quali['race_id'], 'driver_id': quali['driver_id'],
                          'quali_gap_pct': (best - pole) / pole * 100,
                          'quali_position': quali['position'].astype(float)})
+
+
+def openf1_quali_gaps(laps: pd.DataFrame, sessions: pd.DataFrame, entrants: pd.DataFrame) -> pd.DataFrame:
+    """Qualifying gap from OpenF1 laps of the weekend's Qualifying session, for a race whose Jolpica qualifying
+    has no lap times: each driver's fastest lap against the fastest, in percent."""
+    keys = sessions.loc[sessions['session_name'] == 'Qualifying', 'session_key']
+    laps = laps[laps['session_key'].isin(set(keys)) & laps['lap_duration'].notna()]
+    best = laps.groupby('driver_number')['lap_duration'].min()
+    if best.empty:
+        return pd.DataFrame({'driver_id': pd.Series(dtype=object), 'quali_gap_pct': pd.Series(dtype=float)})
+    gap = ((best - best.min()) / best.min() * 100).rename('quali_gap_pct').reset_index()
+    numbers = entrants[['driver_id', 'driver_number']].dropna().astype({'driver_number': float})
+    return numbers.merge(gap.astype({'driver_number': float}), on='driver_number')[['driver_id', 'quali_gap_pct']]
 
 
 STINT_COLUMNS = ['race_id', 'session_key', 'driver_number', 'stint_number', 'lap_start', 'lap_end']
@@ -403,6 +430,9 @@ def _features(history: History, race: dict[str, Any], entrants: pd.DataFrame) ->
         'track_sc_rate': _mean(sc_here['sc'].astype(float)),
         'track_grid_finish_corr': _shrunk_track_corr(history.track_corr, circuit),
     }
+    season_start = int(not (results['season'] == season).any())
+    last_season = started[started['season'] == season - 1]
+    last_season_dnf = _mean(1.0 - last_season['classified'].astype(float))
     champ = championship_order(results, history.sprints, season, list(entrants['driver_id']))
     share = points_share(results, history.sprints, season, list(entrants['driver_id']))
 
@@ -413,6 +443,7 @@ def _features(history: History, race: dict[str, Any], entrants: pd.DataFrame) ->
         team_era = started[(started['constructor_id'] == team) & (started['season'].map(era) == era(season))]
         team_era_dnf = _mean(1.0 - team_era['classified'].astype(float))
         team_season = team_era[team_era['season'] == season]
+        team_last = last_season[last_season['constructor_id'] == team]
         gaps = _last_in_era(quali_gap, team, season)
         q = quali_h2h[quali_h2h['driver_id'] == driver]
         r = race_h2h[race_h2h['driver_id'] == driver]
@@ -427,6 +458,10 @@ def _features(history: History, race: dict[str, Any], entrants: pd.DataFrame) ->
             'team_dnf_rate': team_era_dnf,
             'team_dnf_rate_season': _shrunk_rate(1.0 - team_season['classified'].astype(float), team_era_dnf),
             'team_race_minus_quali_pct': _mean(_last_in_era(history.race_minus_quali, team, season)),
+            # Last season's rate, shrunk the same way toward last season's all-team rate; crosses an era reset.
+            'team_dnf_rate_last_season': _shrunk_rate(1.0 - team_last['classified'].astype(float), last_season_dnf),
+            'is_season_start': season_start,
+            'is_rookie': int(season > DATA_START and mine.empty),
             'champ_position': champ[driver],
             'champ_points_share': share[driver],
             'driver_h2h_quali': _decayed_mean(q['won'], q['date'], before),
@@ -444,10 +479,13 @@ def _features(history: History, race: dict[str, Any], entrants: pd.DataFrame) ->
 
 
 def _compute(out: Path, race: dict[str, Any], stages: tuple[str, ...],
-             everything: History | None = None) -> dict[str, pd.DataFrame]:
+             everything: History | None = None, entrants: pd.DataFrame | None = None) -> dict[str, pd.DataFrame]:
+    """entrants: the race's entry list (driver_id, driver_number, constructor_id); read from the collector
+    output when not given. A race that has not happened yet, such as a dry run, passes its own."""
     with_grid = 'post_quali' in stages
     entry_columns = ['driver_id', 'driver_number', 'constructor_id'] + (['grid'] if with_grid else [])
-    entrants = _weekend(out, 'jolpica', 'results', race['race_id'], entry_columns)
+    if entrants is None:
+        entrants = _weekend(out, 'jolpica', 'results', race['race_id'], entry_columns)
     entrants = entrants.drop_duplicates('driver_id').sort_values('driver_id').reset_index(drop=True)
     history = History(out, race['date']) if everything is None else everything.until(race['date'])
     base = _features(history, race, entrants)
@@ -458,8 +496,8 @@ def _compute(out: Path, race: dict[str, Any], stages: tuple[str, ...],
     tables = {}
     for stage in stages:
         columns = stage_columns(stage)
-        columns = [c for c in columns if c not in BASELINE_INPUTS]
-        table = base[KEYS + BASELINE_INPUTS + [c for c in columns if c in base.columns]].copy()
+        columns = [c for c in columns if c not in INPUTS]
+        table = base[KEYS + INPUTS + [c for c in columns if c in base.columns]].copy()
         if stage == 'post_quali':
             table = table.merge(_weekend_long_runs(out, race, entrants, everything), on='constructor_id', how='left')
             table['grid_x_overtake'] = np.log(entrants['grid'].astype(float).where(
@@ -469,12 +507,17 @@ def _compute(out: Path, race: dict[str, Any], stages: tuple[str, ...],
             quali = _quali_gaps(_weekend(out, 'jolpica', 'qualifying', race['race_id'],
                                          ['race_id', 'driver_id', 'position', 'q1', 'q2', 'q3']))
             table['grid'] = grid.to_numpy()
+            if quali['quali_gap_pct'].isna().all():
+                # Jolpica sometimes has the qualifying order but no times (Miami 2025): use OpenF1's laps.
+                quali = openf1_quali_gaps(
+                    _weekend(out, 'openf1', 'laps', race['race_id'], ['session_key', 'driver_number', 'lap_duration']),
+                    _weekend(out, 'openf1', 'sessions', race['race_id'], ['session_key', 'session_name']), entrants)
             table = table.merge(quali[['driver_id', 'quali_gap_pct']], on='driver_id', how='left')
             table['quali_gap_pct'] = table['quali_gap_pct'].clip(upper=MAX_QUALI_GAP_PCT)
             table['front_row'] = np.where(table['grid'].isna(), np.nan, (table['grid'] <= 2).astype(float))
             table['pole_x_track_pole_win'] = np.where(
                 table['grid'].isna(), np.nan, (table['grid'] == 1) * table['track_pole_win_rate'])
-        tables[stage] = table[KEYS + BASELINE_INPUTS + columns]
+        tables[stage] = table[KEYS + INPUTS + columns]
     return tables
 
 
@@ -495,8 +538,8 @@ def _weekend_long_runs(out: Path, race: dict[str, Any], entrants: pd.DataFrame,
     return rows[['constructor_id', 'team_fp_longrun_delta_pct']].astype({'team_fp_longrun_delta_pct': float})
 
 
-def race_features(out: Path, race: dict[str, Any], stage: str) -> pd.DataFrame:
-    return _compute(out, race, (stage,))[stage]
+def race_features(out: Path, race: dict[str, Any], stage: str, entrants: pd.DataFrame | None = None) -> pd.DataFrame:
+    return _compute(out, race, (stage,), entrants=entrants)[stage]
 
 
 def feature_tables(out: Path, stages: tuple[str, ...] = STAGES) -> dict[str, pd.DataFrame]:
