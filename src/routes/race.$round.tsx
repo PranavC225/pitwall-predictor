@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, FlaskConical } from "lucide-react";
 import { z } from "zod";
 import { CircuitOutline } from "@/components/circuit-outline";
 import { FetchNewsButton } from "@/components/fetch-news-button";
+import { PythonCheck } from "@/components/python-check";
 import { NewsSource } from "@/components/news-source";
 import { OddsRow, type FactorChip, type NewsNote } from "@/components/odds-row";
 import { RouteError, RouteNotFound } from "@/components/route-states";
@@ -213,6 +214,8 @@ function RacePage() {
           ) : null}
         </div>
       </div>
+
+      <PythonCheck />
 
       <div className="mt-6 grid gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
         <aside className="grid content-start gap-4 sm:grid-cols-2 lg:grid-cols-1">
