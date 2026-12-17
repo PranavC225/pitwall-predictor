@@ -1,0 +1,325 @@
+# Pitwall 2027 — F1 Race Predictor Spec
+
+Written 9 December 2026; exported from the Claude Doc into this repo on 17 December 2026. From here on, this file is the spec: update it here.
+
+## Summary
+
+Pitwall 2027 predicts win and podium odds for every driver at each of the 24 Grands Prix of the 2027 F1 season, and updates them at three points in each race weekend. Lovable builds the prototype: visuals, connectors and the app shell. The real machine learning moves to Python with Claude Code once the screens and data contracts are stable.
+
+| Decision | Choice |
+| --- | --- |
+| Series | Formula 1, 2027 season |
+| First outputs | Win and podium odds, plus strategy and pace what-ifs |
+| Prediction timing | Updated at each stage: pre-season, race week, after qualifying |
+| Training data | 2026 at full weight, 2018–2025 down-weighted, driver experience as its own feature; free sources only (OpenF1, Jolpica), no F1TV subscription |
+| News | Shown beside each prediction; may nudge the odds within a cap, labelled and scored separately |
+| Python runtime | Apify Actors through Lovable's Apify connector (to verify); FastAPI on Render as fallback |
+| Success measure | Per-race scoreboard: model vs grid-order baseline vs betting odds |
+
+The 2027 calendar has 24 Grands Prix in 22 countries and 10 sprint weekends, from Bahrain (12–14 March) to Abu Dhabi (10–12 December). Portimão (20 June) and Istanbul (3 October) return after five years away; Barcelona and Zandvoort drop off. Monaco hosts its first sprint.
+
+## Scope
+
+v1 is a working prototype that looks finished but uses a simple scoring model, so the screens and data shapes can be judged before any real training.
+
+**v1 (Lovable MVP)**
+
+- Season overview: all 24 rounds, sprint badges, venue map, current favourite per race
+- Race page: win and podium odds per driver, a stage switcher, the change since the last stage, and the top reasons
+- Track view: circuit outline with corner numbers, drawn from telemetry position data
+- Weather panel: climate averages pre-season, live forecast in race week
+- News and upgrades feed per team, with any nudge it applied to the odds
+- Strategy lab: pick strategies, set rain and safety-car chances, see the odds move
+- Scoreboard: model vs grid baseline vs bookmakers, race by race
+
+**Later**
+
+- Full finishing order, DNF and safety-car probabilities
+- Sprint race predictions
+- Live in-race updates (OpenF1's real-time feed is paid)
+- News as a trained feature, once enough 2027 news has been archived and matched to results
+
+**Not doing**
+
+- Betting tips or staking advice: odds appear only as a benchmark
+- User accounts in v1: a single-owner app
+
+## Prediction stages
+
+Each race gets three predictions, and each one is stored and scored on its own, so the scoreboard shows how much every stage adds.
+
+| Stage | When it runs | New inputs | Output |
+| --- | --- | --- | --- |
+| Pre-season | After the Bahrain test (24–27 Feb 2027), refreshed after each round | 2026 team pace, driver ratings, experience, track traits, climate averages for the race date | Win and podium odds for all 24 races |
+| Race week | Monday of race week | 10-day weather forecast, form from the last three races, news and upgrade events | Updated odds, with the change since pre-season |
+| After qualifying | Saturday, after Grand Prix qualifying | Grid, gap to pole, practice long-run pace, sprint result on sprint weekends, final forecast | Final odds, locked for scoring |
+
+Odds are normalised per race, so the win odds across the field add up to 100% and the podium odds add up to 300%.
+
+## Data sources
+
+v1 runs on free sources that need no login: OpenF1 for laps, tyres, pit stops and weather from 2023 onward, and Jolpica for results back to 1950. FastF1 comes back only if an F1TV subscription is added later. Everything else plugs in through Lovable connectors. ("F1FastAPI" is read here as FastF1 for the data plus FastAPI for serving.)
+
+| Source | What it gives | Access | Used for |
+| --- | --- | --- | --- |
+| [FastF1](https://docs.fastf1.dev/) | Lap and sector times, tyres, pit stops, telemetry, track status, circuit corners, session weather | Python 3.10+, built-in cache; F1TV Access login since Oct 2026 | Pace, degradation and strategy features; track outlines |
+| [Jolpica F1 API](https://github.com/jolpica/jolpica-f1) | Results, qualifying, standings since 1950; Ergast-compatible | Free REST, no key; free tier is non-commercial | Career history, experience counts, track history |
+| [OpenF1](https://github.com/br-g/openf1) | Laps, telemetry, race control messages, weather from 2023 | Historical data free; real-time is paid | No-login fallback for laps and weather; cross-checks; browser-side fetches |
+| [TracingInsights 2026](https://github.com/TracingInsights/2026) | 2026 session data as JSON, updated after each session | Public GitHub repo | Quick bootstrap before the Python pipeline exists |
+| Google Maps Platform (Lovable connector) | Maps, geocoding, weather and air quality | Lovable connector | Venue map, race-week forecast |
+| Perplexity (Lovable connector) | Cited answers from the live web | Lovable connector | News feed and upgrade-event extraction |
+| Firecrawl (Lovable connector) | Page scraping and structured extraction | Lovable connector | Optional: team press releases |
+| Betting odds | Bookmaker win and podium prices | Not chosen yet | Benchmark on the scoreboard |
+
+Climate averages for pre-season come from session weather recorded at past races at the same track; the live forecast takes over in race week.
+
+## Reference repos
+
+OpenF1 is a data source Pitwall can call directly. The other two repos are for learning from only: neither has a licence, so their code can't be copied in.
+
+| Repo | What's in it | Licence | How Pitwall uses it |
+| --- | --- | --- | --- |
+| [mar-antaya/2027-f1-predictions](https://github.com/mar-antaya/2027-f1-predictions) | So far only a README: a forecast workflow, plus a planned FastF1 qualifying-order baseline | None chosen; reuse not granted | Adopt its rules: snapshot every input with its source and retrieval time, never read the target result, evaluate in a separate step. Its qualifying-order baseline is the same idea as our grid baseline. |
+| [br-g/openf1](https://github.com/br-g/openf1) | Source code of the OpenF1 API: laps, telemetry, race control and weather as JSON or CSV | CC BY-NC-SA 4.0 (non-commercial) | Free historical data from 2023 onward with no login. It becomes the fallback if the F1TV login is a problem. Keeps Pitwall non-commercial. |
+| [IAmTomShaw/f1-race-replay](https://github.com/IAmTomShaw/f1-race-replay) | A Python desktop app (Arcade, PySide6) that replays races from FastF1: car positions on track, safety car, tyre strategy, telemetry windows, and a Bayesian tyre-wear model | No licence file | Ideas only: the track drawn as a reference line from position data; safety-car periods from track-status code 4; the tyre model's structure (wear state, fuel effect, wrong-tyre penalties) as the starting design for our strategy simulator. Ask the author before reusing any code. |
+
+**FastF1 now needs an F1TV login.** The race-replay repo pointed to this, and it is the biggest change to the plan. Since [FastF1 v3.9.0](https://newreleases.io/project/github/theOehrly/Fast-F1/release/v3.9.0), loading data needs an F1TV Access plan or higher, because Formula 1 put its data APIs behind a login in October 2026. Login tokens usually expire after four days. FastF1's [authentication page](https://docs.fastf1.dev/api_reference/accounts_auth.html) still says only live timing needs a login, so check which sessions actually need it during setup.
+
+What this means for Pitwall:
+
+- Decision: no F1TV subscription for now. v1 builds on OpenF1 and Jolpica, which need no login.
+- If F1TV is added later, the Python job stores the credentials as secrets and signs in by itself, since it runs with nobody at the keyboard.
+- Every downloaded session is cached and stored, so each one is fetched only once.
+
+## Modelling approach
+
+The model scores each driver in each race, then turns the scores into win and podium probabilities for that race. v1 does this with a hand-weighted formula inside Lovable. v2, in Python, learns the weights with a gradient-boosted model or a Plackett–Luce ranking model, then runs a Monte Carlo race simulation for the what-ifs.
+
+| Feature group | Examples | History used |
+| --- | --- | --- |
+| Car pace (team) | Qualifying gap to pole in %, race-pace delta, trend over the last five races | 2026 only: the cars changed in 2026 |
+| Driver skill | Teammate head-to-heads in qualifying and races, wet-race record, positions gained | All eras, decayed by age |
+| Experience | Career starts (log-scaled), starts and podiums at this track, seasons in F1 | All eras |
+| Track | Street, high-speed or technical; overtaking difficulty; safety-car rate; pole-to-win conversion | All eras, per circuit |
+| Conditions | Rain chance, air and track temperature, wind | Depends on stage |
+| Reliability | Team DNF rate, power-unit maker | 2026 only |
+| This weekend | Grid, gap to pole, practice long runs, sprint result | Current weekend |
+| News nudge | Upgrades, grid penalties, driver changes | Current race only |
+
+**Era weighting.** Rows from 2026 carry full weight, 2022–2025 less, 2018–2021 least. Start with 1.0 / 0.3 / 0.1, then tune the weights on a walk-forward test over late-2026 races. Before 2023 only Jolpica results exist (no laps or weather), so older seasons feed only the driver-skill, experience and track features.
+
+**Experience.** Hamilton, Alonso, Verstappen and Hülkenberg bring long careers, but career length is tangled up with skill and car quality. The model keeps experience as its own feature so its effect can be measured, not assumed. The best test is the two returning tracks: only drivers who raced in 2020–2021 have F1 laps at Portimão and Istanbul, so a "has raced here" flag should matter most there.
+
+**News nudge.** An LLM reads Perplexity results and pulls out structured events: team, race, type (upgrade, penalty, reliability, driver change), size (small, medium, large), confidence and source link. Each event shifts that team's pace score by a bounded amount. The app shows base odds and news-adjusted odds side by side and scores both, which turns "does news help?" into something you can measure.
+
+**Strategy what-ifs.** The simulator models each driver's base pace, tyre wear per compound (from 2026 long runs at similar tracks), pit-lane time loss per track, and safety-car chance. It runs thousands of simulated races per strategy choice. v1 can fake this with a small precomputed grid of scenarios: one stop vs two, dry vs mixed.
+
+## Architecture
+
+Python computes the predictions; the Lovable app reads them. In v1 a heuristic edge function stands in for the Python side, with the same contract.
+
+```mermaid
+flowchart TB
+    app["Lovable app (React)<br/>Race page · Season · Strategy lab · News · Scoreboard"]
+    subgraph cloud["Lovable Cloud (built-in backend)"]
+        db["Database<br/>predictions, news, scores"]
+        fn["Server functions<br/>predict, simulate"]
+        jobs["Scheduled jobs<br/>start each stage run"]
+    end
+    px["Perplexity<br/>news feed, upgrade-event extraction"]
+    gm["Google Maps<br/>venue map, race-week forecast"]
+    ap["Apify<br/>runs Python Actors"]
+    subgraph py["Python model: Apify Actors in actors/"]
+        ingest["Ingest<br/>OpenF1 + Jolpica"] --> feat["Features<br/>pace, skill, track"] --> model["Model<br/>win + podium odds"] --> sim["Simulator<br/>strategy what-ifs"]
+    end
+    data["F1 data<br/>OpenF1 laps, tyres, weather (2023+) · Jolpica results since 1950 · no login"]
+
+    app -->|reads| db
+    app -->|calls simulate| fn
+    cloud -->|calls| px
+    cloud --> gm
+    cloud --> ap
+    ap -->|runs| py
+    data -->|pulls| ingest
+    py -->|writes predictions| db
+```
+
+The app only ever reads the database or calls the simulate endpoint. Whatever produces the predictions, first a heuristic edge function and later the Python model, can change without touching the screens. Apify was the one unverified piece; it passed on 17 December 2026, when Lovable's Apify connector ran the private Python Actor actors/openf1-laps.
+
+## App screens
+
+Six screens make up the prototype. The race page is the core one and should be built first.
+
+| Screen | What it shows | Reads from |
+| --- | --- | --- |
+| Season overview | 24-round calendar, sprint badges, venue map, favourite per race | races, circuits, predictions |
+| Race page | Track outline with corners; win and podium bars per driver; stage switcher; change since the last stage; top 3 reasons per driver; weather panel | predictions, prediction\_factors, weather |
+| Strategy lab | Strategy per driver or team, rain and safety-car sliders, odds updating live | simulate API |
+| News and upgrades | Per-team feed with extracted events and the odds each one moved | news\_events |
+| Driver and team pages | 2026 form, experience, history at each track, teammate head-to-head | drivers, teams, results |
+| Scoreboard | Per-race and running score for model, news-adjusted model, grid baseline and bookmakers | scores |
+
+Track outlines come from FastF1 position data turned into SVG, not from official F1 track artwork, which is copyrighted.
+
+## Evaluation
+
+The model passes v1 if it beats the grid-order baseline on Brier score over a walk-forward test of the 2026 season. Beating the bookmakers is the stretch goal.
+
+| Competitor | How its odds are made |
+| --- | --- |
+| Model (base) | Python model, no news |
+| Model (news-adjusted) | Same model plus capped news nudges |
+| Grid baseline | Historical win and podium rate for each grid slot, from Jolpica results |
+| Bookmakers | Implied probabilities from prices, with the margin removed so they add up to 100% |
+
+- **Metrics:** Brier score for win and for podium, log-loss, how often the favourite wins, and a calibration plot (do 20% predictions come true about 20% of the time?).
+- **Backtest:** train on everything up to round k−1 of 2026, predict round k, repeat. This mimics live use and avoids leaking future results.
+- **Live:** from the 2027 opener, the scoreboard updates after every race, with each of the three stages scored separately.
+
+## Data contracts
+
+Lovable and the Python side meet only at these tables and one simulation endpoint. If both sides keep to them, the heuristic model can be swapped for the real one without touching the UI.
+
+| Table | Key columns |
+| --- | --- |
+| circuits | id, name, country, lat, lng, length\_km, type, outline\_svg, corners\_json |
+| races | id, season, round, name, circuit\_id, race\_date, is\_sprint |
+| teams / drivers | id, name, team\_id, code, colour, career\_starts, first\_season |
+| predictions | race\_id, stage, driver\_id, variant (base or news), p\_win, p\_podium, model\_version, created\_at |
+| prediction\_factors | prediction\_id, factor, contribution |
+| news\_events | id, team\_id, race\_id, type, size, confidence, summary, source\_url, published\_at |
+| weather | race\_id, stage, rain\_prob, air\_temp\_c, track\_temp\_c, wind\_kph, source |
+| results | race\_id, driver\_id, grid, finish, status |
+| odds | race\_id, driver\_id, bookmaker, p\_win, p\_podium, captured\_at |
+| scores | race\_id, stage, competitor, brier\_win, brier\_podium, log\_loss |
+
+Each prediction run also records its inputs: an input\_snapshots table (race\_id, stage, source, retrieved\_at, storage\_path) points to a frozen copy of the data the run saw. A forecast can then be re-run and checked later, even after the sources change.
+
+Simulation endpoint (mocked as a Lovable edge function first, then a Python Actor or FastAPI):
+
+```json
+POST /simulate
+{
+  "race_id": "2027-01-bahrain",
+  "stage": "race_week",
+  "strategies": { "VER": "1-stop M-H", "NOR": "2-stop S-M-H" },
+  "rain_prob": 0.2,
+  "sc_prob": 0.4,
+  "n_sims": 5000
+}
+→ [{ "driver_id": "VER", "p_win": 0.31, "p_podium": 0.72 }, …]
+```
+
+The numbers in the example only show the format; they are not predictions.
+
+## Build plan
+
+The goal is to have the prototype running before the Bahrain test on 24 February 2027, so pre-season predictions can go live from that test. Status on 17 December 2026: steps 1–5 are done. The app works end to end (corrected calendar, scoring by stage, admin lock, live Perplexity news), and the gate passed: Lovable’s Apify connector runs the private Python Actor actors/openf1-laps and shows its OpenF1 lap table. Step 6, the Python ML work, is next.
+
+1. **Lovable: schema and seed data.** Create the tables above; seed the 2027 calendar and the current driver and team lineup.
+2. **Lovable: heuristic predictor.** An edge function that scores drivers from seeded factors and writes predictions for all three stages.
+3. **Lovable: screens.** Race page first, then season overview, scoreboard, news, strategy lab, driver and team pages.
+4. **Lovable: connectors.** Perplexity for news, Google Maps for the venue map and forecast, Apify for Python.
+5. **Gate: prove Python runs behind Lovable.** Deploy a hello-world Apify Actor that fetches one 2026 race's lap times from OpenF1, then call it from the app. If the connector can't run a custom Actor, switch to FastAPI on Render with the same `/simulate` contract.
+6. **Export to GitHub, continue in Claude Code.** Build the Python repo: ingestion (OpenF1 and Jolpica into Parquet), features, walk-forward backtest on 2026, model, simulator, and a job that writes predictions to the Lovable database.
+7. **Swap and go live.** Replace the heuristic with the real model, run the backtest scoreboard, then predict live from the Bahrain test onward.
+
+## Lovable starter prompt
+
+Paste this as the first message of a new Lovable project with the built-in backend (Cloud) turned on. It covers build plan steps 1–3; add connectors in follow-up prompts.
+
+```text
+Build "Pitwall 2027", an F1 race prediction app for the 2027 season.
+
+Backend (use the built-in backend / Cloud):
+- Tables: circuits, races, teams, drivers, predictions, prediction_factors, news_events, weather, results, odds, scores.
+- predictions: race_id, stage ('pre_season' | 'race_week' | 'post_quali'), driver_id, variant ('base' | 'news'), p_win, p_podium, model_version, created_at.
+- Seed the 2027 calendar: 24 rounds from Bahrain (12-14 Mar) to Abu Dhabi (10-12 Dec), with is_sprint for the 10 sprint weekends. Seed teams and drivers with placeholder data I can edit.
+- An edge function "predict" that scores each driver as a weighted sum of team_pace, driver_skill, experience, track_fit and weather_fit (seeded 0-1 values), applies a softmax per race, and writes p_win and p_podium for all three stages. Store each factor's contribution in prediction_factors.
+- An edge function "simulate" with this contract: input {race_id, stage, strategies: {driver_code: string}, rain_prob, sc_prob, n_sims}; output [{driver_id, p_win, p_podium}]. Mock it for now by perturbing the stored predictions.
+
+Screens:
+1. Race page (build first): circuit outline as SVG, a stage switcher, horizontal bars of win and podium odds per driver in team colours, arrows showing the change since the previous stage, the top 3 factors per driver, and a weather card.
+2. Season overview: 24-round calendar with sprint badges and the favourite per race.
+3. Strategy lab: choose a race, set strategies, rain and safety-car sliders; call "simulate" and animate the odds changing.
+4. Scoreboard: Brier score per race for model, grid baseline and bookmakers, plus a running total line chart.
+
+Style: dark pit-wall look, monospace numbers, team colours as the only strong colours. Desktop-first but responsive.
+```
+
+## Lovable prompts: round 2
+
+Paste these into Lovable one at a time, in this order, and check the app works between them. They fix the calendar, then get scoring and the news table ready before Perplexity is connected. The admin lock comes before Perplexity, so nobody else can spend your credits.
+
+**1. Fix the 2027 calendar**
+
+```text
+Fix the 2027 races table: rounds, dates (Fri–Sun) and is_sprint must match the official calendar. Then re-run predict.
+1 Bahrain 12–14 Mar (sprint) · 2 Saudi Arabia 19–21 Mar · 3 Australia 2–4 Apr (sprint) · 4 Japan 9–11 Apr (sprint) · 5 China 16–18 Apr · 6 Miami 30 Apr–2 May · 7 Canada 21–23 May (sprint) · 8 Monaco 4–6 Jun (sprint) · 9 Portugal 18–20 Jun · 10 Britain 2–4 Jul (sprint) · 11 Austria 9–11 Jul · 12 Belgium 23–25 Jul · 13 Hungary 30 Jul–1 Aug · 14 Italy 3–5 Sep (sprint) · 15 Spain (Madring) 10–12 Sep · 16 Azerbaijan 24–26 Sep · 17 Turkey 1–3 Oct · 18 Singapore 8–10 Oct · 19 USA 22–24 Oct · 20 Mexico City 29–31 Oct · 21 Brazil 5–7 Nov (sprint) · 22 Las Vegas 19–21 Nov · 23 Qatar 3–5 Dec (sprint) · 24 Abu Dhabi 10–12 Dec (sprint)
+Keep the sample weather, results and odds attached to the same Grands Prix after renumbering.
+```
+
+**2. Score every stage and the news variant**
+
+```text
+Change scoring so every prediction stage is scored, not only post_quali.
+- scores table: add stage (pre_season | race_week | post_quali), add 'news' as an allowed source (the news-adjusted model), add log_loss_win numeric. Unique key becomes (race_id, stage, source).
+- In runPredict: for each stage, score source 'model' (base variant) and 'news' (news variant). Grid and bookmaker baselines only exist after qualifying, so store them under stage post_quali only.
+- Put the log-loss maths in src/lib/model.ts next to brier(), clamping probabilities to [1e-6, 1-1e-6], and add unit tests for it and for one race scored across all stages.
+- Scoreboard page: add a stage switcher (default post_quali), show model, news, grid and bookmaker side by side, and a running-total Brier line chart with one line per source.
+```
+
+**3. Get the news table ready, with a cap**
+
+```text
+Prepare news_events for real news and cap its effect.
+- Add columns: type (upgrade | penalty | reliability | driver_change | other), size (small | medium | large), direction (up | down | none), confidence numeric 0–1 default 0.5, source_name text, source_url text. Add a unique constraint on (source_url, team_id).
+- In src/lib/model.ts: a news item's adjustment = size value (small 0.02, medium 0.05, large 0.08) × direction (up +1, down −1, none 0) × confidence. Defaults: upgrade up, penalty and reliability down; driver_change and other are set per item. Clamp the summed adjustment per driver per factor to ±0.10 (export NEWS_CAP). Add tests showing the cap holds.
+- Race page: a Base / With news toggle, and under each driver the news items that moved them, each with its source link.
+```
+
+**4. Lock the actions that write or cost money**
+
+```text
+Protect the predict server function, and any future fetchNews function, with an admin token.
+- Read ADMIN_TOKEN from Secrets on the server; reject calls without a matching token.
+- Hide the Run model button unless an admin token has been entered in a small Admin dialog (kept in sessionStorage for the tab).
+- simulate and POST /api/public/simulate stay public and read-only.
+```
+
+**5. Connect Perplexity for news**
+
+```text
+Connect the Perplexity connector and add a server function fetchNews({ race_id }) in src/lib/news.functions.ts (not an edge function), protected by the admin token.
+- For each team, ask Perplexity for F1 news from the last 7 days that could affect the upcoming race: car upgrades, grid penalties, reliability problems, driver changes. Ask for citations.
+- Use Lovable AI to turn each cited item into one news_events row: team, driver (optional), type, size, factor, confidence, headline, one-sentence summary, source_name, source_url, published_at. Size must be one of small | medium | large, and direction one of up | down | none (a strong replacement driver is up, a rookie stand-in is down, unclear is none); never let the AI choose a number.
+- Drop any item without a source URL. Skip rows whose (source_url, team_id) already exists.
+- Save with is_sample = false, then re-run predict for that race.
+- Race page: a Fetch news button (admin only) and a "News last fetched" time. Never fetch on page load.
+```
+
+## Open questions
+
+These decide the details, not the direction. Each one blocks a specific build step.
+
+- [ ] Revisit F1TV Access only if missing pre-2023 lap data or FastF1-only data turns out to hurt the model. (Decided for v1: free sources only.)
+- [ ] Where do bookmaker odds come from? Free historical F1 odds are hard to find, and without them the scoreboard is model vs grid only. (Blocks: scoreboard.)
+- [ ] How big may a news nudge be? A cap such as ±10% relative to a team's pace score keeps one rumour from overturning the model. (Blocks: news-adjusted odds.)
+- [ ] Does Lovable's Apify connector run a custom private Actor? Lovable's docs describe running Actors but don't say outright that custom ones work. (Blocks: step 5 gate.)
+- [ ] Is the app private, or a public link for friends? Public means Perplexity and Apify costs scale with visitors, so cache predictions and never call live APIs on page load.
+- [ ] Monthly budget for Perplexity, Apify and the backend? This sets how often news and predictions refresh.
+- [ ] Predict sprint races too, or only Grands Prix? Ten sprint weekends add ten more results to learn from.
+- [ ] Where does the 2027 driver lineup come from, and who updates it if seats change before Bahrain?
+
+## Sources
+
+- [Formula 1: 2027 calendar announcement](https://www.formula1.com/en/latest/article/formula-1-reveals-calendar-for-2027-season-with-10-sprint-events.5J8ePLyjRuMyWEIDNUKgY4)
+- [ESPN: 2027 calendar, Portugal and Türkiye return](https://www.espn.com/story/_/id/49955561)
+- [Khaleej Times: 2027 race dates](https://www.khaleejtimes.com/sports/f1/2027-f1-calendar-announced-as-abu-dhabi-keeps-final-race?amp=1)
+- [Lovable docs index: connectors, Cloud, edge functions](https://docs.lovable.dev/llms.txt)
+- [Lovable docs: Apify connector](https://docs.lovable.dev/integrations/apify.md)
+- [Lovable docs: Replicate connector](https://docs.lovable.dev/integrations/replicate.md)
+- [Apify SDK for Python](https://docs.apify.com/sdk/python/docs/overview.md)
+- [FastF1 documentation](https://www.mintlify.com/theOehrly/Fast-F1/introduction)
+- [Jolpica F1 API](https://github.com/jolpica/jolpica-f1)
+- [OpenF1 API](https://github.com/br-g/openf1)

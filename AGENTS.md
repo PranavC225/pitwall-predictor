@@ -31,6 +31,7 @@ use the editor.
 
 ## Pitwall 2027 rules
 
+- The product spec is `docs/SPEC.md`: scope, prediction stages, data sources, model design, data contracts and the build plan with its current status. Read it before planning new work, and update it when a decision changes. Why: it is the single record of what Pitwall is meant to be.
 - Server logic lives in `src/lib/*.functions.ts` (`predict`, `simulate`), not Supabase Edge Functions. Why: this stack does not deploy new edge functions.
 - All prediction maths is pure code in `src/lib/model.ts`; the mock simulator is `src/lib/simulate-core.ts`. Why: both are unit-tested in `src/test/model.test.ts` and reused by server code.
 - `simulate` keeps the contract `{race_id, stage, strategies, rain_prob, sc_prob, n_sims}` -> `[{driver_id, p_win, p_podium}]`, also served at `POST /api/public/simulate`. Why: a real simulator will replace the mock behind the same shape.
