@@ -1,0 +1,58 @@
+{
+    "$schema": "https://apify.com/schemas/v1/dataset.ide.json",
+    "actorSpecification": 1,
+    "fields": {
+        "type": "object",
+        "properties": {
+            "year": { "type": "integer" },
+            "country_name": { "type": ["string", "null"] },
+            "circuit_short_name": { "type": ["string", "null"] },
+            "session_name": { "type": ["string", "null"] },
+            "session_key": { "type": "integer" },
+            "meeting_key": { "type": ["integer", "null"] },
+            "session_date_start": { "type": ["string", "null"] },
+            "driver_number": { "type": "integer" },
+            "driver_code": { "type": ["string", "null"] },
+            "driver_name": { "type": ["string", "null"] },
+            "team_name": { "type": ["string", "null"] },
+            "laps_recorded": { "type": "integer" },
+            "timed_laps": { "type": "integer" },
+            "pit_out_laps": { "type": "integer" },
+            "best_lap_s": { "type": ["number", "null"] },
+            "median_lap_s": { "type": ["number", "null"] }
+        },
+        "required": ["year", "session_key", "driver_number", "laps_recorded", "timed_laps", "pit_out_laps"]
+    },
+    "views": {
+        "overview": {
+            "title": "Lap summary",
+            "transformation": {
+                "fields": [
+                    "driver_code",
+                    "team_name",
+                    "laps_recorded",
+                    "timed_laps",
+                    "best_lap_s",
+                    "median_lap_s",
+                    "circuit_short_name",
+                    "session_name",
+                    "year"
+                ]
+            },
+            "display": {
+                "component": "table",
+                "properties": {
+                    "driver_code": { "label": "Driver", "format": "text" },
+                    "team_name": { "label": "Team", "format": "text" },
+                    "laps_recorded": { "label": "Laps", "format": "number" },
+                    "timed_laps": { "label": "Timed laps", "format": "number" },
+                    "best_lap_s": { "label": "Best lap (s)", "format": "number" },
+                    "median_lap_s": { "label": "Median lap (s)", "format": "number" },
+                    "circuit_short_name": { "label": "Circuit", "format": "text" },
+                    "session_name": { "label": "Session", "format": "text" },
+                    "year": { "label": "Season", "format": "number" }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,15 @@
+{
+    "$schema": "https://apify.com/schemas/v1/actor.ide.json",
+    "actorSpecification": 1,
+    "name": "pitwall-openf1-laps",
+    "title": "Pitwall: OpenF1 lap times",
+    "description": "Fetches every lap of one Formula 1 session from OpenF1 and returns one summary row per driver.",
+    "version": "0.1",
+    "buildTag": "latest",
+    "inputSchema": "./input_schema.json",
+    "outputSchema": "./output_schema.json",
+    "storages": {
+        "dataset": "./dataset_schema.json"
+    },
+    "dockerfile": "../Dockerfile"
+}

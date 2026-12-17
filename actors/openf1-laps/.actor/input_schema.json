@@ -1,0 +1,38 @@
+{
+    "$schema": "https://apify.com/schemas/v1/input.ide.json",
+    "title": "OpenF1 session to summarise",
+    "type": "object",
+    "schemaVersion": 1,
+    "properties": {
+        "year": {
+            "title": "Season",
+            "type": "integer",
+            "description": "Season of the session. OpenF1's free historical data starts in 2023.",
+            "editor": "number",
+            "minimum": 2023,
+            "default": 2026
+        },
+        "country_name": {
+            "title": "Country",
+            "type": "string",
+            "description": "Country of the Grand Prix, as OpenF1 names it, for example Japan, Italy or United States.",
+            "editor": "textfield",
+            "prefill": "Japan"
+        },
+        "circuit_short_name": {
+            "title": "Circuit (only if the country hosts more than one race)",
+            "type": "string",
+            "description": "OpenF1's short circuit name, for example Miami, Austin or Las Vegas. Leave empty unless the run asks for it.",
+            "editor": "textfield"
+        },
+        "session_name": {
+            "title": "Session",
+            "type": "string",
+            "description": "Which session of the weekend to summarise.",
+            "editor": "select",
+            "enum": ["Race", "Sprint", "Qualifying", "Sprint Qualifying", "Practice 1", "Practice 2", "Practice 3"],
+            "default": "Race"
+        }
+    },
+    "required": ["country_name"]
+}
