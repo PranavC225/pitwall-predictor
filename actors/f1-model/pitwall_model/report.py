@@ -3,6 +3,7 @@ every round's single score on the test season."""
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -45,6 +46,8 @@ def round_entry(round_name: str, scored_on: str, commit: str, note: str, dev: di
     return {
         'round': round_name, 'scored_on': scored_on, 'commit': commit, 'note': note,
         'features': features.ROUNDS[round_name],
+        'settings': asdict(backtest.SETTINGS[round_name]),
+        'test_temperature': {stage: p.attrs.get('temperature') for stage, p in test.items()},
         'dev': {stage: _summary_records(p) for stage, p in dev.items()},
         'test': {stage: _summary_records(p) for stage, p in test.items()},
         'test_races': {stage: int(p['race_id'].nunique()) for stage, p in test.items()},
@@ -146,6 +149,92 @@ def _test_section(rounds: list[dict[str, Any]]) -> list[str]:
     return lines
 
 
+def _settings_text(settings: backtest.Settings) -> str:
+    podium = {'rescale': 'podium model rescaled to sum to 3 (capped at 1)',
+              'logit': 'podium model, log-odds shifted per race to sum to 3',
+              'harville': f'Harville from the win odds, λ = {settings.lam:g}'}[settings.podium]
+    recency = ('off' if settings.half_life_days is None else f'half-life {settings.half_life_days:g} days')
+    return f"podium odds: {podium}; recency weighting: {recency}; calibration: {'on' if settings.calibrate else 'off'}"
+
+
+def _podium_stats(predictions: pd.DataFrame, name: str) -> dict[str, Any]:
+    p, y = predictions[f'p_podium_{name}'], predictions['podium']
+    sums = predictions.groupby('race_id')[f'p_podium_{name}'].sum()
+    scores = backtest.per_race_scores(predictions, name)
+    return {'max': float(p.max()), 'median': float(p.median()), '99th pct': float(p.quantile(0.99)),
+            'rows ≥ 0.999': int((p >= 0.999).sum()), 'rows ≤ 1e-6': int((p <= 1e-6).sum()),
+            'podiums given < 1%': int(((p < 0.01) & (y == 1)).sum()),
+            'sum per race': f'{sums.min():.3f}–{sums.max():.3f}',
+            'Brier podium': float(scores['brier_podium'].mean()), 'log-loss podium': float(scores['log_loss_podium'].mean())}
+
+
+def _podium_section(dev: dict[str, pd.DataFrame]) -> list[str]:
+    """How the logistic regression's podium odds are made, before and after round r2's change of method."""
+    names = list(features.ROUNDS)
+    previous = names[names.index(features.CURRENT_ROUND) - 1]
+    rows, raw_rows = [], []
+    for stage in features.STAGES:
+        predictions = dev[stage]
+        for name, round_name in (('model_prev', previous), ('model', features.CURRENT_ROUND)):
+            if f'p_podium_{name}' not in predictions:
+                continue
+            method = backtest.SETTINGS[round_name].podium
+            rows.append({'stage': stage, 'round': round_name, 'method': method, **_podium_stats(predictions, name)})
+            raw = f'raw_podium_{name}'
+            if raw in predictions:
+                sums = predictions.groupby('race_id')[raw].sum()
+                capped = predictions[f'p_podium_{name}'] >= backtest.PODIUM_BOUNDS[1] - 1e-9
+                misses = capped & (predictions['podium'] == 0)
+                if method != 'rescale':
+                    capped = misses = pd.Series(False, index=predictions.index)
+                odd = sums[(sums < 1) | (sums > 4.5)].round(2)
+                raw_rows.append({'stage': stage, 'round': round_name, 'method': method, 'raw max': float(predictions[raw].max()),
+                                 'raw sum per race (min / median / max)':
+                                     f'{sums.min():.2f} / {sums.median():.2f} / {sums.max():.2f}',
+                                 'raw < 0.001': f'{(predictions[raw] < 1e-3).mean():.0%}',
+                                 'set to 1 by the method': f'{int(capped.sum())} rows, {int(misses.sum())} missed',
+                                 'races with raw sum < 1 or > 4.5':
+                                     ', '.join(f'{r} ({s:g})' for r, s in odd.items()) or 'none'})
+    lines = ['## Podium odds', '',
+             'Rounds r0 and r1 fitted a separate podium logistic regression and rescaled its odds per race to sum '
+             'to 3, capped at 1 and floored at the driver\'s win odds. The raw podium odds do not sum to 3, and '
+             'in a race where the model is off scale they are scaled by up to ~100×. The cap then gives some '
+             'drivers a certain podium. A capped driver who misses the podium costs −log(1e-6) ≈ 13.8 in '
+             'log-loss. At `post_quali` five such rows held 19% of r1\'s podium log-loss: without their cost it '
+             'falls from 0.261 to 0.211, under the grid\'s 0.234. So the cap, not the podium signal, caused the gap. '
+             'Few podium finishers sat in the low tail: 4 of 248 rows with raw odds under 0.001 '
+             '(5% of the log-loss).', '',
+             'Two replacements were tried on dev (see the tuning table). **Log-odds shift (chosen):** the podium '
+             'model is kept, and per race one constant is added to every driver\'s log-odds so the odds sum to 3, '
+             'each at least the driver\'s win odds. Nothing is capped, the model\'s order survives and every '
+             'value stays strictly inside (0, 1). **Harville (Plackett–Luce)** from the win odds, with a discount '
+             'λ for second and third place: better podium log-loss than the rescale, worse podium Brier, since it '
+             'throws away the podium model\'s own signal. `tests/test_backtest.py` checks that every podium '
+             'probability of every competitor at every stage lies in (0, 1) and that each race sums to 3. The '
+             'baselines keep their own podium rates.', '',
+             'At `post_quali` three races are off scale in the raw podium model (raw sum < 1 or > 4.5); two are in the first weeks '
+             'of 2023. A likely cause, not yet checked: OpenF1 features first appear in a test race while almost no '
+             'training row has them, so the missing-value indicators rest on a handful of rows. A candidate for r3; '
+             'not changed in r2.', '',
+             'Raw odds of the podium model (dev):', '', md_table(pd.DataFrame(raw_rows), 4), '',
+             'Final podium odds of the logistic regression (dev):', '', md_table(pd.DataFrame(rows), 4), '']
+    return lines
+
+
+def _tuning_section(tuning: dict[str, Any] | None) -> list[str]:
+    if not tuning:
+        return []
+    rows = [{'step': s['step'], 'features': s['features'], **{COLUMNS[m]: s['pooled'][m] for m in
+            ('brier_win', 'brier_podium', 'log_loss_win', 'log_loss_podium')}} for s in tuning['steps']]
+    chosen = backtest.Settings(**tuning['chosen'])
+    return [f'## Tuning round {features.CURRENT_ROUND} on the development set', '',
+            'Each setting was tried in turn with the logistic regression on 2023–2025, scores pooled over the '
+            f'three stages (mean of the stage means). Rule, fixed before the runs: {tuning["rule"]}. Every value '
+            'tried is listed. Calibration is scored prequentially: each race uses a temperature fitted only on '
+            f'earlier dev races, none for the first {backtest.CALIBRATION_MIN_RACES}.', '',
+            md_table(pd.DataFrame(rows), 5), '', f'Chosen: {_settings_text(chosen)}.', '']
+
+
 def _calibration_section(dev: dict[str, pd.DataFrame], rounds: list[dict[str, Any]]) -> list[str]:
     lines = ['## Calibration of the logistic regression', '',
              'Predictions binned by probability: n is drivers in the bin, `observed` the share that won or made '
@@ -191,7 +280,7 @@ def _statuses(out: Path) -> str:
 
 
 def render(tables: dict[str, pd.DataFrame], dev: dict[str, pd.DataFrame], rounds: list[dict[str, Any]],
-           out: Path) -> str:
+           out: Path, tuning: dict[str, Any] | None = None) -> str:
     facts = _grid_facts(out)
     new = [c for s in features.STAGES for c in features.FEATURES[s]
            if c not in features.ROUNDS['r0'][s]]
@@ -209,7 +298,10 @@ def render(tables: dict[str, pd.DataFrame], dev: dict[str, pd.DataFrame], rounds
         '- **Test season:** 2026, scored once at the end of each feature round with '
         '`python -m pitwall_model test --round <round> --commit <sha>`. The command refuses a round that '
         '`reports/rounds.json` already holds, so a round cannot be rescored after a look at 2026.',
-        '- **Default model:** the L2 logistic regression. LightGBM runs as a comparison only.',
+        '- **Default model:** the L2 logistic regression. LightGBM runs as a comparison only, with the same '
+        'features and settings.',
+        f'- **Round {features.CURRENT_ROUND} settings:** {_settings_text(backtest.SETTINGS[features.CURRENT_ROUND])}. '
+        'A round is its features plus these settings; "previous round" runs with its own settings.',
         f'- **Feature rounds:** `r0` is the first backtest\'s feature set; `{features.CURRENT_ROUND}` adds '
         + ', '.join(f'`{c}`' for c in new) + '.',
         '- **Competitors at every stage:** the logistic regression, LightGBM, uniform odds (1/N win, 3/N podium) '
@@ -218,13 +310,15 @@ def render(tables: dict[str, pd.DataFrame], dev: dict[str, pd.DataFrame], rounds
         'turned into odds the same way: each championship position\'s historical win and podium rate.',
         '- **Scores** match `src/lib/model.ts`: Brier is the mean squared error over the drivers of one race, '
         'log-loss is binary and clamped to [1e-6, 1 − 1e-6]; tables show the mean over races. Odds are '
-        'normalised per race: win odds sum to 1; podium odds sum to 3, are capped at 1 and never fall below '
-        'the same driver\'s win odds.',
+        'normalised per race: win odds sum to 1; podium odds sum to 3, lie inside (0, 1) and never fall '
+        'below the same driver\'s win odds (see Podium odds for how).',
         '',
     ]
     lines += _rounds_section(rounds)
     lines += _dev_section(dev)
     lines += _test_section(rounds)
+    lines += _podium_section(dev)
+    lines += _tuning_section(tuning)
     lines += _calibration_section(dev, rounds)
     lines += [
         '## Feature coverage',
@@ -254,6 +348,20 @@ def render(tables: dict[str, pd.DataFrame], dev: dict[str, pd.DataFrame], rounds
         f'rate as if from {features.SEASON_DNF_PRIOR_STARTS:g} starts. Unknown before its first start of the '
         'season.',
         '',
+        '## Round r2',
+        '',
+        '- `champ_points_share` (`pre_season`, `race_week`): the driver\'s share of all race and sprint points '
+        'scored so far this season; before the first race, last season\'s share. Unknown for a driver with no '
+        'race in that season. `champ_position`, the baseline\'s input, is a feature at the same stages. After '
+        'qualifying the grid takes their place, so `post_quali` keeps r1\'s features.',
+        '- **Podium odds** by a per-race log-odds shift of the podium model (see Podium odds).',
+        '- **Recency weighting:** training rows are weighted by era weight × 0.5^(age / half-life), age in days '
+        'before the race being predicted. A half-life of a year halves last season\'s rows against this '
+        'season\'s.',
+        '- **Calibration** (tried, not adopted): one temperature a per stage, p_win ∝ p_win^a, fitted by win '
+        'log-loss, scored prequentially on dev. It made win Brier and log-loss worse, so r2 runs without it. '
+        'Had it been adopted, the test season would use one temperature fitted on all dev predictions.',
+        '',
         '## Choices and caveats',
         '',
         f'- **Grid source.** The grid comes from Jolpica `results.grid`, which holds penalties and the sprint-set '
@@ -264,7 +372,7 @@ def render(tables: dict[str, pd.DataFrame], dev: dict[str, pd.DataFrame], rounds
         '- **Championship order** counts race and sprint points from earlier races of the season. Ties go to '
         'more wins, then more second places, and so on, then to last season\'s order. Before a season\'s '
         'first race the order is last season\'s final order; drivers with no points and no last season go to '
-        'the back. It is a baseline input only, not a model feature.',
+        'the back. From r2 it is also a model feature before qualifying.',
         '- **Era weights** 1.0 / 0.3 / 0.1, relative to the season of the race being predicted.',
         '- **Team pace and reliability** use only the team\'s races in the current regulation era (2018–21, '
         '2022–25, 2026). Renamed constructors start a new history.',

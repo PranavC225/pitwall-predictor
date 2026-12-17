@@ -125,7 +125,9 @@ def test_post_quali_adds_grid_and_gap_with_pit_lane_start_at_the_back(out):
 
 def test_stage_feature_sets_nest():
     pre, week, post = (set(features.FEATURES[s]) for s in STAGES)
-    assert pre < week < post
+    assert pre < week
+    # The championship features are a pre-qualifying signal; after qualifying the grid takes their place.
+    assert week - set(features.CHAMP) < post
     assert 'driver_last3_finish' in week - pre
     assert {'grid', 'quali_gap_pct'} <= post - week
 
@@ -197,6 +199,8 @@ def test_round_1_track_team_and_reliability_features(out):
 def test_round_features_extend_the_previous_round():
     for stage in STAGES:
         assert set(features.ROUNDS['r0'][stage]) < set(features.ROUNDS['r1'][stage])
+        assert set(features.ROUNDS['r1'][stage]) <= set(features.ROUNDS['r2'][stage])
+    assert set(features.CHAMP) <= set(features.ROUNDS['r2']['pre_season'])
     assert features.FEATURES == features.ROUNDS[features.CURRENT_ROUND]
 
 
@@ -224,3 +228,20 @@ def test_championship_position_is_in_every_stage_table(out):
     for stage in STAGES:
         table = features_of(out, '2025-03-alpha', stage)
         assert sorted(table['champ_position']) == [1, 2, 3, 4]
+
+
+def test_points_share_is_this_seasons_share_and_last_seasons_before_round_1(out):
+    mid = features_of(out, '2025-03-alpha', 'pre_season').set_index('driver_id')
+    assert mid['champ_points_share'].sum() == pytest.approx(1.0)
+    assert (mid['champ_points_share'] >= 0).all()
+    order = mid.sort_values('champ_position').index
+    assert list(mid.loc[order, 'champ_points_share']) == sorted(mid['champ_points_share'], reverse=True)
+    opener = features_of(out, '2026-01-beta', 'pre_season').set_index('driver_id')
+    assert opener['champ_points_share'].sum() == pytest.approx(1.0)  # last season's shares
+    assert features_of(out, '2022-01-alpha', 'pre_season')['champ_points_share'].isna().all()  # no history
+
+
+def test_no_column_appears_twice(out):
+    for stage in STAGES:
+        table = features_of(out, '2025-03-alpha', stage)
+        assert not table.columns.duplicated().any()

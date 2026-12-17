@@ -1,0 +1,371 @@
+{
+ "rule": "the podium method is the replacement with the lowest pooled podium Brier (the rescale is retired); after it, adopt a setting only if the pooled dev mean per-race Brier is not higher for win or podium and lower for at least one",
+ "chosen": {
+  "podium": "logit",
+  "lam": 1.0,
+  "half_life_days": 1460.0,
+  "calibrate": false
+ },
+ "steps": [
+  {
+   "step": "r1 as scored (rescaled podium, retired)",
+   "features": "r1",
+   "settings": {
+    "podium": "rescale",
+    "lam": 1.0,
+    "half_life_days": null,
+    "calibrate": false
+   },
+   "stages": {
+    "pre_season": {
+     "brier_win": 0.03239354078731375,
+     "brier_podium": 0.08277409273188686,
+     "log_loss_win": 0.11342979640406002,
+     "log_loss_podium": 0.2722434551859717
+    },
+    "race_week": {
+     "brier_win": 0.03159249893660765,
+     "brier_podium": 0.08189199883388412,
+     "log_loss_win": 0.10916344477337302,
+     "log_loss_podium": 0.275424388745314
+    },
+    "post_quali": {
+     "brier_win": 0.026192820520591426,
+     "brier_podium": 0.0661377150281203,
+     "log_loss_win": 0.08686426293209747,
+     "log_loss_podium": 0.260781149781054
+    }
+   },
+   "pooled": {
+    "brier_win": 0.03005962008150427,
+    "brier_podium": 0.07693460219796376,
+    "log_loss_win": 0.1031525013698435,
+    "log_loss_podium": 0.2694829979041132
+   }
+  },
+  {
+   "step": "r1 with log-odds shift of the podium model",
+   "features": "r1",
+   "settings": {
+    "podium": "logit",
+    "lam": 1.0,
+    "half_life_days": null,
+    "calibrate": false
+   },
+   "stages": {
+    "pre_season": {
+     "brier_win": 0.03239354078731375,
+     "brier_podium": 0.08279725779016199,
+     "log_loss_win": 0.11342979640406002,
+     "log_loss_podium": 0.2667739992335035
+    },
+    "race_week": {
+     "brier_win": 0.03159249893660765,
+     "brier_podium": 0.08193961550170367,
+     "log_loss_win": 0.10916344477337302,
+     "log_loss_podium": 0.2662950013583878
+    },
+    "post_quali": {
+     "brier_win": 0.026192820520591426,
+     "brier_podium": 0.0643620997666695,
+     "log_loss_win": 0.08686426293209747,
+     "log_loss_podium": 0.21753055380054828
+    }
+   },
+   "pooled": {
+    "brier_win": 0.03005962008150427,
+    "brier_podium": 0.07636632435284506,
+    "log_loss_win": 0.1031525013698435,
+    "log_loss_podium": 0.2501998514641465
+   }
+  },
+  {
+   "step": "r1 with Harville podium, lambda 1",
+   "features": "r1",
+   "settings": {
+    "podium": "harville",
+    "lam": 1.0,
+    "half_life_days": null,
+    "calibrate": false
+   },
+   "stages": {
+    "pre_season": {
+     "brier_win": 0.03239354078731375,
+     "brier_podium": 0.08575727352823406,
+     "log_loss_win": 0.11342979640406002,
+     "log_loss_podium": 0.2788769244965819
+    },
+    "race_week": {
+     "brier_win": 0.03159249893660765,
+     "brier_podium": 0.08498523892660152,
+     "log_loss_win": 0.10916344477337302,
+     "log_loss_podium": 0.2801116613275699
+    },
+    "post_quali": {
+     "brier_win": 0.026192820520591426,
+     "brier_podium": 0.0680760071041607,
+     "log_loss_win": 0.08686426293209747,
+     "log_loss_podium": 0.23430456702498412
+    }
+   },
+   "pooled": {
+    "brier_win": 0.03005962008150427,
+    "brier_podium": 0.07960617318633209,
+    "log_loss_win": 0.1031525013698435,
+    "log_loss_podium": 0.26443105094971203
+   }
+  },
+  {
+   "step": "r1 with Harville podium, lambda 0.85",
+   "features": "r1",
+   "settings": {
+    "podium": "harville",
+    "lam": 0.85,
+    "half_life_days": null,
+    "calibrate": false
+   },
+   "stages": {
+    "pre_season": {
+     "brier_win": 0.03239354078731375,
+     "brier_podium": 0.0847755769543656,
+     "log_loss_win": 0.11342979640406002,
+     "log_loss_podium": 0.2722767725232625
+    },
+    "race_week": {
+     "brier_win": 0.03159249893660765,
+     "brier_podium": 0.08368400381959613,
+     "log_loss_win": 0.10916344477337302,
+     "log_loss_podium": 0.2713851585607271
+    },
+    "post_quali": {
+     "brier_win": 0.026192820520591426,
+     "brier_podium": 0.0675188048800592,
+     "log_loss_win": 0.08686426293209747,
+     "log_loss_podium": 0.22660648340928605
+    }
+   },
+   "pooled": {
+    "brier_win": 0.03005962008150427,
+    "brier_podium": 0.07865946188467364,
+    "log_loss_win": 0.1031525013698435,
+    "log_loss_podium": 0.2567561381644252
+   }
+  },
+  {
+   "step": "r1 with Harville podium, lambda 0.7",
+   "features": "r1",
+   "settings": {
+    "podium": "harville",
+    "lam": 0.7,
+    "half_life_days": null,
+    "calibrate": false
+   },
+   "stages": {
+    "pre_season": {
+     "brier_win": 0.03239354078731375,
+     "brier_podium": 0.08419335744816843,
+     "log_loss_win": 0.11342979640406002,
+     "log_loss_podium": 0.26882220520783146
+    },
+    "race_week": {
+     "brier_win": 0.03159249893660765,
+     "brier_podium": 0.0827696459913719,
+     "log_loss_win": 0.10916344477337302,
+     "log_loss_podium": 0.2659126388398784
+    },
+    "post_quali": {
+     "brier_win": 0.026192820520591426,
+     "brier_podium": 0.06737099853849444,
+     "log_loss_win": 0.08686426293209747,
+     "log_loss_podium": 0.22273592395119
+    }
+   },
+   "pooled": {
+    "brier_win": 0.03005962008150427,
+    "brier_podium": 0.07811133399267826,
+    "log_loss_win": 0.1031525013698435,
+    "log_loss_podium": 0.2524902559996333
+   }
+  },
+  {
+   "step": "r2 features",
+   "features": "r2",
+   "settings": {
+    "podium": "logit",
+    "lam": 1.0,
+    "half_life_days": null,
+    "calibrate": false
+   },
+   "stages": {
+    "pre_season": {
+     "brier_win": 0.03209505180114136,
+     "brier_podium": 0.08103210944737275,
+     "log_loss_win": 0.11148117196361723,
+     "log_loss_podium": 0.26129933070055394
+    },
+    "race_week": {
+     "brier_win": 0.03172498775775761,
+     "brier_podium": 0.08103084318950175,
+     "log_loss_win": 0.10966688398034624,
+     "log_loss_podium": 0.2621066983448914
+    },
+    "post_quali": {
+     "brier_win": 0.026192820520591426,
+     "brier_podium": 0.0643620997666695,
+     "log_loss_win": 0.08686426293209747,
+     "log_loss_podium": 0.21753055380054828
+    }
+   },
+   "pooled": {
+    "brier_win": 0.030004286693163466,
+    "brier_podium": 0.075475017467848,
+    "log_loss_win": 0.10267077295868698,
+    "log_loss_podium": 0.24697886094866459
+   }
+  },
+  {
+   "step": "r2 + recency half-life 1460 days",
+   "features": "r2",
+   "settings": {
+    "podium": "logit",
+    "lam": 1.0,
+    "half_life_days": 1460.0,
+    "calibrate": false
+   },
+   "stages": {
+    "pre_season": {
+     "brier_win": 0.032027130210701006,
+     "brier_podium": 0.08088534550519669,
+     "log_loss_win": 0.11155884398198626,
+     "log_loss_podium": 0.2608057217736155
+    },
+    "race_week": {
+     "brier_win": 0.031697589503346286,
+     "brier_podium": 0.08096020972138568,
+     "log_loss_win": 0.10984839630021408,
+     "log_loss_podium": 0.261889416045875
+    },
+    "post_quali": {
+     "brier_win": 0.026214190411484102,
+     "brier_podium": 0.064432878968851,
+     "log_loss_win": 0.08719094677145225,
+     "log_loss_podium": 0.21713313881714752
+    }
+   },
+   "pooled": {
+    "brier_win": 0.029979636708510466,
+    "brier_podium": 0.07542614473181113,
+    "log_loss_win": 0.10286606235121754,
+    "log_loss_podium": 0.246609425545546
+   }
+  },
+  {
+   "step": "r2 + recency half-life 730 days",
+   "features": "r2",
+   "settings": {
+    "podium": "logit",
+    "lam": 1.0,
+    "half_life_days": 730.0,
+    "calibrate": false
+   },
+   "stages": {
+    "pre_season": {
+     "brier_win": 0.03194675656601684,
+     "brier_podium": 0.08080366629945844,
+     "log_loss_win": 0.1115932516300663,
+     "log_loss_podium": 0.26063818992832827
+    },
+    "race_week": {
+     "brier_win": 0.0316413825226089,
+     "brier_podium": 0.08093007418498623,
+     "log_loss_win": 0.10994180141459557,
+     "log_loss_podium": 0.2618288897442778
+    },
+    "post_quali": {
+     "brier_win": 0.026277428309700215,
+     "brier_podium": 0.06456970241797079,
+     "log_loss_win": 0.0876311698524487,
+     "log_loss_podium": 0.21707196019870204
+    }
+   },
+   "pooled": {
+    "brier_win": 0.029955189132775315,
+    "brier_podium": 0.07543448096747181,
+    "log_loss_win": 0.1030554076323702,
+    "log_loss_podium": 0.24651301329043604
+   }
+  },
+  {
+   "step": "r2 + recency half-life 365 days",
+   "features": "r2",
+   "settings": {
+    "podium": "logit",
+    "lam": 1.0,
+    "half_life_days": 365.0,
+    "calibrate": false
+   },
+   "stages": {
+    "pre_season": {
+     "brier_win": 0.031798003585566365,
+     "brier_podium": 0.08076607297016195,
+     "log_loss_win": 0.11156323965785901,
+     "log_loss_podium": 0.26080752349325714
+    },
+    "race_week": {
+     "brier_win": 0.031536826457140905,
+     "brier_podium": 0.08096147956424021,
+     "log_loss_win": 0.11001510998093104,
+     "log_loss_podium": 0.26217412668552925
+    },
+    "post_quali": {
+     "brier_win": 0.02639738407903685,
+     "brier_podium": 0.06492848547722432,
+     "log_loss_win": 0.08848682950776247,
+     "log_loss_podium": 0.2176091658893498
+    }
+   },
+   "pooled": {
+    "brier_win": 0.029910738040581374,
+    "brier_podium": 0.07555201267054217,
+    "log_loss_win": 0.1033550597155175,
+    "log_loss_podium": 0.24686360535604543
+   }
+  },
+  {
+   "step": "r2 + per-race temperature (prequential)",
+   "features": "r2",
+   "settings": {
+    "podium": "logit",
+    "lam": 1.0,
+    "half_life_days": 1460.0,
+    "calibrate": true
+   },
+   "stages": {
+    "pre_season": {
+     "brier_win": 0.032130338897561464,
+     "brier_podium": 0.08090337208883344,
+     "log_loss_win": 0.11415480417609168,
+     "log_loss_podium": 0.2610084567060201
+    },
+    "race_week": {
+     "brier_win": 0.031832497666051826,
+     "brier_podium": 0.08097240715508562,
+     "log_loss_win": 0.11253004840343135,
+     "log_loss_podium": 0.2620592221652303
+    },
+    "post_quali": {
+     "brier_win": 0.026427143387242672,
+     "brier_podium": 0.0647131640597742,
+     "log_loss_win": 0.08885234978487497,
+     "log_loss_podium": 0.21806052075449558
+    }
+   },
+   "pooled": {
+    "brier_win": 0.030129993316951986,
+    "brier_podium": 0.07552964776789775,
+    "log_loss_win": 0.10517906745479932,
+    "log_loss_podium": 0.24704273320858197
+   }
+  }
+ ]
+}
