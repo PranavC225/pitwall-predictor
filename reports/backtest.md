@@ -27,10 +27,14 @@ One line per feature round and stage: the logistic regression against the stage'
 | r2 | pre_season | Championship-order | 0.0320 / 0.0359 | 0.0809 / 0.0865 | 0.0370 / 0.0364 | 0.0824 / 0.0876 | 2026-12-17 (1ca6f82) |
 | r2 | race_week | Championship-order | 0.0317 / 0.0359 | 0.0810 / 0.0865 | 0.0369 / 0.0364 | 0.0822 / 0.0876 | 2026-12-17 (1ca6f82) |
 | r2 | post_quali | Grid | 0.0262 / 0.0310 | 0.0643 / 0.0681 | 0.0252 / 0.0256 | 0.0684 / 0.0681 | 2026-12-17 (1ca6f82) |
+| r3 | pre_season | Championship-order | 0.0320 / 0.0359 | 0.0808 / 0.0865 | 0.0371 / 0.0364 | 0.0825 / 0.0876 | 2026-12-17 (7d38484) |
+| r3 | race_week | Championship-order | 0.0316 / 0.0359 | 0.0809 / 0.0865 | 0.0369 / 0.0364 | 0.0823 / 0.0876 | 2026-12-17 (7d38484) |
+| r3 | post_quali | Grid | 0.0261 / 0.0310 | 0.0643 / 0.0681 | 0.0252 / 0.0256 | 0.0684 / 0.0681 | 2026-12-17 (7d38484) |
 
 - **r0**: r0 is the first backtest's feature set. Its 2026 score was first seen on 2026-12-17, before this protocol; this line re-scores it with the new baselines and metrics.
 - **r1**: r1 adds overtaking difficulty, its grid interaction, race-minus-qualifying pace, practice long-run pace and current-season reliability. Tuned on dev only: three versions of the long-run pace were tried (uncapped, compound-matched, capped at 7%); the capped one scored best on dev and was kept.
 - **r2**: r2 changes three things at once, so its 2026 move mixes them: podium odds by a per-race log-odds shift of the podium model (replacing the capped rescale), championship position and points share as features before qualifying, and within-season recency (earlier seasons x 0.97^k). Tuned on dev only; every value tried is in reports/tuning_r2.json. Not in that file: a first tune run was stopped after Harville lambda 1 and 0.85 had scored, because Harville lost on podium Brier and the log-odds shift was then added as a candidate; the podium method rule became lowest pooled podium Brier because the rescale was retired by decision (the general rule would have kept it); and a calendar-age decay (half-life 1460 days, adopted at first) was replaced by the within-season weighting the round asked for, before any 2026 score. Calibration (per-stage temperature, prequential on dev) made win scores worse and is off.
+- **r3**: r3 adds season-start handling: is_rookie with fixed rookie defaults, last season's DNF rate at an opener (is_season_start drives it and is not a model feature), and the OpenF1 qualifying gap when Jolpica has no times. It keeps r2's settings; no tuning. Tried on dev and not kept: is_season_start as a feature (opener checks failing 19 of 48 against 13) and a coverage guard against the 2023 OpenF1 cold start (pooled dev win Brier 0.02997 -> 0.03037). The Miami fix also changes r2's own dev rows at 2025-06-miami post_quali; everything else reproduces r2 exactly.
 
 ## Development set: 2023–2025, round r3
 
@@ -132,14 +136,14 @@ By season:
 | 2024 | 24 | 0.0356 | 0.0353 | 0.0707 | 0.0697 |
 | 2025 | 24 | 0.0275 | 0.0274 | 0.0555 | 0.0582 |
 
-## Test season 2026, round r2 (scored once on 2026-12-17)
+## Test season 2026, round r3 (scored once on 2026-12-17)
 
 ### Test · pre_season
 
 | competitor | Brier win | Brier podium | log-loss win | log-loss podium | calib. error win | calib. error podium | favourite: given → won | races |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Logistic regression | 0.0370 | 0.0824 | 0.1245 | 0.2445 | 0.0120 | 0.0443 | 37% → 35% | 23 |
-| LightGBM (comparison) | 0.0359 | 0.0789 | 0.1213 | 0.2391 | 0.0179 | 0.0385 | 49% → 35% | 23 |
+| Logistic regression | 0.0371 | 0.0825 | 0.1245 | 0.2444 | 0.0119 | 0.0419 | 37% → 35% | 23 |
+| LightGBM (comparison) | 0.0359 | 0.0793 | 0.1207 | 0.2400 | 0.0179 | 0.0310 | 49% → 35% | 23 |
 | Championship-order baseline | 0.0364 | 0.0876 | 0.1253 | 0.2677 | 0.0189 | 0.0555 | 45% → 35% | 23 |
 | Uniform 1/N | 0.0434 | 0.1178 | 0.1849 | 0.3983 | 0.0000 | 0.0000 | 5% → 5% | 23 |
 
@@ -147,8 +151,8 @@ By season:
 
 | competitor | Brier win | Brier podium | log-loss win | log-loss podium | calib. error win | calib. error podium | favourite: given → won | races |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Logistic regression | 0.0369 | 0.0822 | 0.1233 | 0.2440 | 0.0101 | 0.0359 | 38% → 30% | 23 |
-| LightGBM (comparison) | 0.0344 | 0.0794 | 0.1155 | 0.2409 | 0.0123 | 0.0284 | 49% → 35% | 23 |
+| Logistic regression | 0.0369 | 0.0823 | 0.1234 | 0.2439 | 0.0105 | 0.0360 | 38% → 30% | 23 |
+| LightGBM (comparison) | 0.0349 | 0.0802 | 0.1170 | 0.2426 | 0.0151 | 0.0251 | 49% → 35% | 23 |
 | Championship-order baseline | 0.0364 | 0.0876 | 0.1253 | 0.2677 | 0.0189 | 0.0555 | 45% → 35% | 23 |
 | Uniform 1/N | 0.0434 | 0.1178 | 0.1849 | 0.3983 | 0.0000 | 0.0000 | 5% → 5% | 23 |
 
@@ -156,8 +160,8 @@ By season:
 
 | competitor | Brier win | Brier podium | log-loss win | log-loss podium | calib. error win | calib. error podium | favourite: given → won | races |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Logistic regression | 0.0252 | 0.0684 | 0.0855 | 0.2117 | 0.0113 | 0.0161 | 52% → 61% | 23 |
-| LightGBM (comparison) | 0.0240 | 0.0638 | 0.0795 | 0.1959 | 0.0125 | 0.0202 | 58% → 57% | 23 |
+| Logistic regression | 0.0252 | 0.0684 | 0.0854 | 0.2118 | 0.0113 | 0.0166 | 52% → 61% | 23 |
+| LightGBM (comparison) | 0.0232 | 0.0636 | 0.0768 | 0.1947 | 0.0122 | 0.0214 | 58% → 61% | 23 |
 | Grid baseline | 0.0256 | 0.0681 | 0.0980 | 0.2219 | 0.0129 | 0.0276 | 51% → 65% | 23 |
 | Uniform 1/N | 0.0434 | 0.1178 | 0.1849 | 0.3983 | 0.0000 | 0.0000 | 5% → 5% | 23 |
 
@@ -324,82 +328,82 @@ Predictions binned by probability: n is drivers in the bin, `observed` the share
 | (0.7, 0.9] | 80 | 0.807 | 0.812 |
 | (0.9, 1.0] | 26 | 0.948 | 0.808 |
 
-**Test 2026, round r2 · pre_season · win**
+**Test 2026, round r3 · pre_season · win**
 
 | bin | n | mean_predicted | observed |
 | --- | --- | --- | --- |
-| (-0.001, 0.02] | 327 | 0.003 | 0.000 |
-| (0.02, 0.05] | 51 | 0.037 | 0.020 |
+| (-0.001, 0.02] | 329 | 0.003 | 0.000 |
+| (0.02, 0.05] | 49 | 0.038 | 0.020 |
 | (0.05, 0.1] | 54 | 0.071 | 0.111 |
 | (0.1, 0.2] | 44 | 0.140 | 0.159 |
 | (0.2, 0.35] | 19 | 0.285 | 0.263 |
-| (0.35, 0.5] | 8 | 0.402 | 0.375 |
-| (0.5, 0.7] | 3 | 0.547 | 0.333 |
+| (0.35, 0.5] | 8 | 0.400 | 0.375 |
+| (0.5, 0.7] | 3 | 0.546 | 0.333 |
 
-**Test 2026, round r2 · pre_season · podium**
+**Test 2026, round r3 · pre_season · podium**
 
 | bin | n | mean_predicted | observed |
 | --- | --- | --- | --- |
-| (-0.001, 0.02] | 263 | 0.006 | 0.000 |
+| (-0.001, 0.02] | 264 | 0.006 | 0.000 |
 | (0.02, 0.05] | 57 | 0.030 | 0.000 |
-| (0.05, 0.1] | 12 | 0.072 | 0.250 |
-| (0.1, 0.2] | 30 | 0.154 | 0.200 |
-| (0.2, 0.35] | 61 | 0.262 | 0.377 |
-| (0.35, 0.5] | 35 | 0.402 | 0.229 |
+| (0.05, 0.1] | 11 | 0.072 | 0.273 |
+| (0.1, 0.2] | 29 | 0.153 | 0.207 |
+| (0.2, 0.35] | 61 | 0.260 | 0.361 |
+| (0.35, 0.5] | 36 | 0.402 | 0.250 |
 | (0.5, 0.7] | 38 | 0.587 | 0.605 |
-| (0.7, 0.9] | 10 | 0.782 | 0.600 |
+| (0.7, 0.9] | 10 | 0.781 | 0.600 |
 
-**Test 2026, round r2 · race_week · win**
+**Test 2026, round r3 · race_week · win**
 
 | bin | n | mean_predicted | observed |
 | --- | --- | --- | --- |
 | (-0.001, 0.02] | 333 | 0.003 | 0.000 |
-| (0.02, 0.05] | 44 | 0.037 | 0.045 |
-| (0.05, 0.1] | 55 | 0.068 | 0.091 |
-| (0.1, 0.2] | 41 | 0.137 | 0.122 |
-| (0.2, 0.35] | 22 | 0.276 | 0.318 |
+| (0.02, 0.05] | 43 | 0.037 | 0.047 |
+| (0.05, 0.1] | 55 | 0.067 | 0.091 |
+| (0.1, 0.2] | 42 | 0.137 | 0.119 |
+| (0.2, 0.35] | 22 | 0.275 | 0.318 |
 | (0.35, 0.5] | 8 | 0.413 | 0.375 |
 | (0.5, 0.7] | 3 | 0.584 | 0.333 |
 
-**Test 2026, round r2 · race_week · podium**
+**Test 2026, round r3 · race_week · podium**
 
 | bin | n | mean_predicted | observed |
 | --- | --- | --- | --- |
-| (-0.001, 0.02] | 267 | 0.006 | 0.000 |
-| (0.02, 0.05] | 53 | 0.030 | 0.000 |
-| (0.05, 0.1] | 14 | 0.073 | 0.214 |
-| (0.1, 0.2] | 25 | 0.160 | 0.320 |
-| (0.2, 0.35] | 64 | 0.260 | 0.297 |
-| (0.35, 0.5] | 38 | 0.417 | 0.289 |
+| (-0.001, 0.02] | 270 | 0.006 | 0.000 |
+| (0.02, 0.05] | 51 | 0.030 | 0.000 |
+| (0.05, 0.1] | 11 | 0.070 | 0.273 |
+| (0.1, 0.2] | 28 | 0.158 | 0.286 |
+| (0.2, 0.35] | 63 | 0.261 | 0.302 |
+| (0.35, 0.5] | 38 | 0.418 | 0.289 |
 | (0.5, 0.7] | 36 | 0.590 | 0.611 |
-| (0.7, 0.9] | 9 | 0.790 | 0.667 |
+| (0.7, 0.9] | 9 | 0.789 | 0.667 |
 
-**Test 2026, round r2 · post_quali · win**
+**Test 2026, round r3 · post_quali · win**
 
 | bin | n | mean_predicted | observed |
 | --- | --- | --- | --- |
-| (-0.001, 0.02] | 368 | 0.003 | 0.000 |
-| (0.02, 0.05] | 55 | 0.033 | 0.036 |
+| (-0.001, 0.02] | 367 | 0.003 | 0.000 |
+| (0.02, 0.05] | 56 | 0.033 | 0.036 |
 | (0.05, 0.1] | 33 | 0.070 | 0.030 |
 | (0.1, 0.2] | 14 | 0.146 | 0.143 |
-| (0.2, 0.35] | 12 | 0.276 | 0.333 |
-| (0.35, 0.5] | 10 | 0.428 | 0.600 |
-| (0.5, 0.7] | 13 | 0.562 | 0.538 |
+| (0.2, 0.35] | 12 | 0.275 | 0.333 |
+| (0.35, 0.5] | 10 | 0.429 | 0.600 |
+| (0.5, 0.7] | 13 | 0.564 | 0.538 |
 | (0.7, 0.9] | 1 | 0.743 | 1.000 |
 
-**Test 2026, round r2 · post_quali · podium**
+**Test 2026, round r3 · post_quali · podium**
 
 | bin | n | mean_predicted | observed |
 | --- | --- | --- | --- |
-| (-0.001, 0.02] | 287 | 0.004 | 0.000 |
-| (0.02, 0.05] | 42 | 0.031 | 0.048 |
-| (0.05, 0.1] | 14 | 0.070 | 0.143 |
-| (0.1, 0.2] | 39 | 0.147 | 0.128 |
-| (0.2, 0.35] | 44 | 0.266 | 0.318 |
+| (-0.001, 0.02] | 288 | 0.004 | 0.000 |
+| (0.02, 0.05] | 41 | 0.031 | 0.049 |
+| (0.05, 0.1] | 13 | 0.068 | 0.154 |
+| (0.1, 0.2] | 40 | 0.146 | 0.125 |
+| (0.2, 0.35] | 44 | 0.267 | 0.318 |
 | (0.35, 0.5] | 34 | 0.417 | 0.412 |
 | (0.5, 0.7] | 18 | 0.631 | 0.556 |
 | (0.7, 0.9] | 27 | 0.799 | 0.778 |
-| (0.9, 1.0] | 1 | 0.914 | 1.000 |
+| (0.9, 1.0] | 1 | 0.913 | 1.000 |
 
 ## Feature coverage
 
