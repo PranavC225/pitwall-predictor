@@ -270,3 +270,82 @@ describe("sample news gives way to real news", () => {
     expect(sumNewsAdjustments(newsForRace([sample, real], "r1")).team_pace).toBeCloseTo(0.02, 10);
   });
 });
+
+import { applyNewsLogOdds, isModelVersion, newsLogOddsShift, shiftLogOddsToSum } from "@/lib/model";
+
+describe("news on the Python model's odds (log-odds)", () => {
+  const base = [
+    { driver_id: "a", p_win: 0.4, p_podium: 0.85 },
+    { driver_id: "b", p_win: 0.3, p_podium: 0.8 },
+    { driver_id: "c", p_win: 0.15, p_podium: 0.6 },
+    { driver_id: "d", p_win: 0.1, p_podium: 0.45 },
+    { driver_id: "e", p_win: 0.05, p_podium: 0.3 },
+  ];
+  const sum = (v: number[]) => v.reduce((a, b) => a + b, 0);
+  const item = (direction: string, size = "large", factor = "team_pace") => ({
+    direction,
+    size,
+    confidence: 1,
+    factor,
+  });
+
+  it("returns the base odds unchanged when no driver has news", () => {
+    expect(applyNewsLogOdds(base, new Map())).toEqual(base);
+    expect(applyNewsLogOdds(base, new Map([["a", 0]]))).toEqual(base);
+  });
+
+  it("renormalises each race: win sums to 1, podium to 3", () => {
+    const out = applyNewsLogOdds(
+      base,
+      new Map([
+        ["c", 0.1],
+        ["a", -0.1],
+      ]),
+    );
+    expect(sum(out.map((o) => o.p_win))).toBeCloseTo(1, 9);
+    expect(sum(out.map((o) => o.p_podium))).toBeCloseTo(3, 9);
+    for (const o of out) {
+      expect(o.p_win).toBeGreaterThan(0);
+      expect(o.p_podium).toBeLessThan(1);
+    }
+    const [a, b, c] = out;
+    expect(c!.p_win).toBeGreaterThan(0.15);
+    expect(c!.p_podium).toBeGreaterThan(0.6);
+    expect(a!.p_win).toBeLessThan(0.4);
+    // A driver with no news keeps their odds ratio to another driver with no news.
+    const ratio = (x: { p_win: number }) => x.p_win / (1 - x.p_win);
+    expect(ratio(b!) / ratio(out[3]!)).toBeCloseTo(0.3 / 0.7 / (0.1 / 0.9), 9);
+  });
+
+  it("adds the shift to the log-odds before renormalising", () => {
+    const out = applyNewsLogOdds(base, new Map([["e", 0.1]]));
+    const odds = (p: number) => p / (1 - p);
+    // Relative to an untouched driver, e's win odds grow by exactly exp(0.1).
+    const before = odds(0.05) / odds(0.3);
+    const after = odds(out[4]!.p_win) / odds(out[1]!.p_win);
+    expect(after / before).toBeCloseTo(Math.exp(0.1), 9);
+  });
+
+  it("the shift is the capped per-factor news sum, so the cap still holds", () => {
+    const many = Array.from({ length: 6 }, () => item("up"));
+    expect(newsLogOddsShift(many)).toBeCloseTo(NEWS_CAP, 12);
+    expect(newsLogOddsShift(many.map(() => item("down")))).toBeCloseTo(-NEWS_CAP, 12);
+    expect(newsLogOddsShift([item("up", "small"), item("none", "large")])).toBeCloseTo(0.02, 12);
+    expect(
+      newsLogOddsShift([...many, ...many.map(() => item("up", "large", "driver_skill"))]),
+    ).toBeCloseTo(2 * NEWS_CAP, 12);
+    expect(newsLogOddsShift([item("up", "large", "not_a_factor")])).toBe(0);
+  });
+
+  it("shiftLogOddsToSum hits the target and keeps the order", () => {
+    const out = shiftLogOddsToSum([2, 0, -1, -3], 1);
+    expect(sum(out)).toBeCloseTo(1, 9);
+    expect(out[0]!).toBeGreaterThan(out[1]!);
+  });
+
+  it("recognises predictions the Python model sent", () => {
+    expect(isModelVersion("pitwall-model/r3@7d38484")).toBe(true);
+    expect(isModelVersion("pitwall-linear-0.1")).toBe(false);
+    expect(isModelVersion(null)).toBe(false);
+  });
+});

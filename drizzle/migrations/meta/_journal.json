@@ -43,6 +43,13 @@
       "when": 1797440093222,
       "tag": "0005_races_2027_official_calendar",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797551485387,
+      "tag": "0006_predictions_model_ingest",
+      "breakpoints": true
     }
   ]
 }

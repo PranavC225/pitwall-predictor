@@ -140,6 +140,9 @@ export interface PredictionRow {
   driver_id: string;
   p_win: number;
   p_podium: number;
+  model_version: string;
+  generated_at: string | null;
+  created_at: string;
 }
 export interface FactorLite {
   prediction_id: string;
@@ -147,6 +150,8 @@ export interface FactorLite {
   value: number;
   weight: number;
   contribution: number;
+  raw_value: number | null;
+  field_mean: number | null;
 }
 export interface WeatherRow {
   session: string;
@@ -194,7 +199,9 @@ async function fetchFactors(raceId: string): Promise<FactorLite[]> {
   for (let from = 0; ; from += page) {
     const { data, error } = await supabase
       .from("prediction_factors")
-      .select("id,prediction_id,factor,value,weight,contribution,predictions!inner(race_id)")
+      .select(
+        "id,prediction_id,factor,value,weight,contribution,raw_value,field_mean,predictions!inner(race_id)",
+      )
       .eq("predictions.race_id", raceId)
       .order("id")
       .range(from, from + page - 1);
@@ -206,6 +213,8 @@ async function fetchFactors(raceId: string): Promise<FactorLite[]> {
         value: f.value,
         weight: f.weight,
         contribution: f.contribution,
+        raw_value: f.raw_value,
+        field_mean: f.field_mean,
       });
     }
     if (data.length < page) break;
@@ -230,7 +239,7 @@ export const raceQuery = (round: number) =>
       const [preds, factors, weather, news, grid] = await Promise.all([
         supabase
           .from("predictions")
-          .select("id,stage,variant,driver_id,p_win,p_podium")
+          .select("id,stage,variant,driver_id,p_win,p_podium,model_version,generated_at,created_at")
           .eq("race_id", race.id),
         fetchFactors(race.id),
         supabase

@@ -103,6 +103,8 @@ function Bar({
 export interface FactorChip {
   label: string;
   delta: number;
+  /** The number to show; defaults to the delta in points (x100, one decimal). */
+  text?: string | undefined;
   title: string;
 }
 
@@ -200,8 +202,7 @@ export function OddsRow({
               <span
                 className={cn("num", c.delta >= 0 ? "text-foreground" : "text-muted-foreground")}
               >
-                {c.delta >= 0 ? "+" : "−"}
-                {Math.abs(c.delta * 100).toFixed(1)}
+                {c.text ?? `${c.delta >= 0 ? "+" : "−"}${Math.abs(c.delta * 100).toFixed(1)}`}
               </span>
             </li>
           ))}

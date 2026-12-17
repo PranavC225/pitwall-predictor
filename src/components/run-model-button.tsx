@@ -28,7 +28,10 @@ export function RunModelButton({ label = "Re-run model" }: { label?: string }) {
       }
       await queryClient.invalidateQueries();
       toast.success(
-        `Model updated: ${res.summary.predictions} predictions across ${res.summary.races} races`,
+        `Model updated: ${res.summary.predictions} predictions across ${res.summary.races} races` +
+          (res.summary.model_stages > 0
+            ? `; ${res.summary.model_stages} race stages kept from the Python model`
+            : ""),
       );
     },
     onError: () => toast.error("The model run failed. Please try again."),

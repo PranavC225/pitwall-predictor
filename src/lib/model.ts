@@ -392,3 +392,74 @@ export function scoreRace(input: ScoreRaceInput): RaceScore[] {
   pushRows("post_quali", "bookmaker", input.odds ?? []);
   return out;
 }
+
+/** Predictions sent by the Python model carry a model_version with this prefix. */
+export const MODEL_VERSION_PREFIX = "pitwall-model/";
+export function isModelVersion(v: string | null | undefined): boolean {
+  return typeof v === "string" && v.startsWith(MODEL_VERSION_PREFIX);
+}
+
+const PROB_MIN = 1e-12;
+const logit = (p: number) => {
+  const c = Math.min(1 - PROB_MIN, Math.max(PROB_MIN, p));
+  return Math.log(c / (1 - c));
+};
+const sigmoid = (x: number) => 1 / (1 + Math.exp(-x));
+
+/**
+ * Renormalises in log-odds: adds the same constant to every log-odds so the probabilities
+ * sum to `target`. Every result stays strictly between 0 and 1.
+ */
+export function shiftLogOddsToSum(logOdds: number[], target: number): number[] {
+  if (logOdds.length === 0) return [];
+  if (target >= logOdds.length) return logOdds.map(() => 1);
+  let lo = -80;
+  let hi = 80;
+  for (let i = 0; i < 100; i++) {
+    const mid = (lo + hi) / 2;
+    const sum = logOdds.reduce((a, l) => a + sigmoid(l + mid), 0);
+    if (sum < target) lo = mid;
+    else hi = mid;
+  }
+  const c = (lo + hi) / 2;
+  return logOdds.map((l) => sigmoid(l + c));
+}
+
+/**
+ * One driver's news shift for the Python model, in log-odds: the per-factor sums,
+ * each already capped at +/-NEWS_CAP by sumNewsAdjustments, added together.
+ */
+export function newsLogOddsShift(items: NewsItem[]): number {
+  let total = 0;
+  for (const v of Object.values(sumNewsAdjustments(items))) total += v ?? 0;
+  return total;
+}
+
+export interface OddsRowLite {
+  driver_id: string;
+  p_win: number;
+  p_podium: number;
+}
+
+/**
+ * News variant of a model prediction: each driver's shift is added to the log-odds of their
+ * base win and podium odds, then the race is renormalised so win sums to 1 and podium to 3.
+ * With no shift at all, the base odds come back unchanged.
+ */
+export function applyNewsLogOdds(base: OddsRowLite[], shifts: Map<string, number>): OddsRowLite[] {
+  const shift = base.map((b) => shifts.get(b.driver_id) ?? 0);
+  if (shift.every((s) => s === 0)) return base.map((b) => ({ ...b }));
+  const win = shiftLogOddsToSum(
+    base.map((b, i) => logit(b.p_win) + (shift[i] ?? 0)),
+    1,
+  );
+  const podium = shiftLogOddsToSum(
+    base.map((b, i) => logit(b.p_podium) + (shift[i] ?? 0)),
+    3,
+  );
+  return base.map((b, i) => ({
+    driver_id: b.driver_id,
+    p_win: win[i] ?? 0,
+    p_podium: podium[i] ?? 0,
+  }));
+}

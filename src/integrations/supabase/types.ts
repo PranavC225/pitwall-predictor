@@ -244,8 +244,10 @@ export type Database = {
         Row: {
           contribution: number
           factor: string
+          field_mean: number | null
           id: string
           prediction_id: string
+          raw_value: number | null
           value: number
           weight: number
         }
@@ -253,16 +255,20 @@ export type Database = {
         Insert: {
           contribution: number
           factor: string
+          field_mean?: number | null
           id?: string
           prediction_id: string
+          raw_value?: number | null
           value: number
           weight: number
         }
         Update: {
           contribution?: number
           factor?: string
+          field_mean?: number | null
           id?: string
           prediction_id?: string
+          raw_value?: number | null
           value?: number
           weight?: number
         }
@@ -280,6 +286,7 @@ export type Database = {
         Row: {
           created_at: string
           driver_id: string
+          generated_at: string | null
           id: string
           model_version: string
           p_podium: number
@@ -292,6 +299,7 @@ export type Database = {
         Insert: {
           created_at?: string
           driver_id: string
+          generated_at?: string | null
           id?: string
           model_version: string
           p_podium: number
@@ -303,6 +311,7 @@ export type Database = {
         Update: {
           created_at?: string
           driver_id?: string
+          generated_at?: string | null
           id?: string
           model_version?: string
           p_podium?: number
@@ -579,7 +588,16 @@ export type Database = {
       }
     }
     Functions: {
-      [_ in never]: never
+      ingest_predictions: {
+        Args: {
+          p_drivers: Json
+          p_generated_at: string
+          p_model_version: string
+          p_race_id: string
+          p_stage: string
+        }
+        Returns: Json
+      }
     }
     Enums: {
       [_ in never]: never

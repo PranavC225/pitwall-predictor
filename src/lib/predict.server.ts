@@ -1,7 +1,11 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import {
   MODEL_VERSION,
+  applyNewsLogOdds,
+  isModelVersion,
+  MODEL_VERSION_PREFIX,
   newsApplies,
+  newsLogOddsShift,
   newsForRace,
   sumNewsAdjustments,
   predictRace,
@@ -38,9 +42,44 @@ async function insertChunked<T>(
   }
 }
 
+interface ModelBaseRow {
+  race_id: string;
+  stage: string;
+  driver_id: string;
+  p_win: number;
+  p_podium: number;
+  model_version: string;
+  generated_at: string | null;
+}
+
+/** Base predictions the Python model sent for these races. runPredict reads them, never writes them. */
+async function loadModelBase(raceIds: string[]): Promise<ModelBaseRow[]> {
+  const out: ModelBaseRow[] = [];
+  const page = 1000;
+  for (let from = 0; ; from += page) {
+    const { data, error } = await supabaseAdmin
+      .from("predictions")
+      .select("id,race_id,stage,driver_id,p_win,p_podium,model_version,generated_at")
+      .in("race_id", raceIds)
+      .eq("variant", "base")
+      .like("model_version", `${MODEL_VERSION_PREFIX}%`)
+      .order("id")
+      .range(from, from + page - 1);
+    if (error) {
+      console.error("[predict] load model predictions failed", error.message);
+      throw new Error("Could not load model predictions");
+    }
+    for (const r of data) if (isModelVersion(r.model_version)) out.push(r);
+    if (data.length < page) break;
+  }
+  return out;
+}
+
 export interface PredictSummary {
   model_version: string;
   races: number;
+  /** Race stages whose base odds came from the Python model and were left untouched. */
+  model_stages: number;
   predictions: number;
   factors: number;
   scored_races: number;
@@ -97,6 +136,7 @@ export async function runPredict(raceId?: string): Promise<PredictSummary> {
     p_win: number;
     p_podium: number;
     model_version: string;
+    generated_at: string | null;
   }[] = [];
   const factorRows: {
     prediction_id: string;
@@ -104,6 +144,7 @@ export async function runPredict(raceId?: string): Promise<PredictSummary> {
     value: number;
     weight: number;
     contribution: number;
+    field_mean: number;
   }[] = [];
   const scoreRows: {
     race_id: string;
@@ -116,6 +157,14 @@ export async function runPredict(raceId?: string): Promise<PredictSummary> {
     computed_at: string;
   }[] = [];
   const now = new Date().toISOString();
+
+  const modelByStage = new Map<string, ModelBaseRow[]>();
+  for (const r of await loadModelBase(races.map((x) => x.id))) {
+    const k = `${r.race_id}|${r.stage}`;
+    const list = modelByStage.get(k) ?? [];
+    list.push(r);
+    modelByStage.set(k, list);
+  }
 
   for (const race of races) {
     const circuit = circuitById.get(race.circuit_id);
@@ -135,6 +184,41 @@ export async function runPredict(raceId?: string): Promise<PredictSummary> {
       const stageNews = raceNews.filter(
         (n) => (isStage(n.stage) ? STAGES.indexOf(n.stage) : 1) <= stageIdx,
       );
+
+      // The Python model owns this stage's base odds: keep them as stored and only
+      // derive the news variant from them, in log-odds.
+      const modelRows = modelByStage.get(`${race.id}|${stage}`);
+      const first = modelRows?.[0];
+      if (modelRows && first) {
+        const shifts = new Map<string, number>();
+        for (const r of modelRows) {
+          const items = stageNews.filter((n) =>
+            newsApplies(n, r.driver_id, teamOfDriver.get(r.driver_id)),
+          );
+          if (items.length > 0) shifts.set(r.driver_id, newsLogOddsShift(items));
+        }
+        for (const r of modelRows)
+          racePredictions.push({
+            stage,
+            variant: "base",
+            driver_id: r.driver_id,
+            p_win: r.p_win,
+            p_podium: r.p_podium,
+          });
+        for (const r of applyNewsLogOdds(modelRows, shifts)) {
+          racePredictions.push({ stage, variant: "news", ...r });
+          predictionRows.push({
+            id: crypto.randomUUID(),
+            race_id: race.id,
+            stage,
+            variant: "news",
+            ...r,
+            model_version: first.model_version,
+            generated_at: first.generated_at,
+          });
+        }
+        return;
+      }
       for (const d of inputs) {
         const items = stageNews.filter((n) => newsApplies(n, d.id, teamOfDriver.get(d.id)));
         if (items.length > 0) adjustments.set(d.id, sumNewsAdjustments(items));
@@ -145,6 +229,10 @@ export async function runPredict(raceId?: string): Promise<PredictSummary> {
           ...(variant === "news" ? { adjustments } : {}),
           ...(stage === "post_quali" && grid.size > 0 ? { grid } : {}),
         });
+        const fieldMean = new Map<string, number>();
+        for (const p of preds)
+          for (const f of p.factors)
+            fieldMean.set(f.factor, (fieldMean.get(f.factor) ?? 0) + f.contribution / preds.length);
         for (const p of preds) {
           racePredictions.push({
             stage,
@@ -163,8 +251,14 @@ export async function runPredict(raceId?: string): Promise<PredictSummary> {
             p_win: p.p_win,
             p_podium: p.p_podium,
             model_version: MODEL_VERSION,
+            generated_at: now,
           });
-          for (const f of p.factors) factorRows.push({ prediction_id: id, ...f });
+          for (const f of p.factors)
+            factorRows.push({
+              prediction_id: id,
+              ...f,
+              field_mean: fieldMean.get(f.factor) ?? 0,
+            });
         }
       }
     });
@@ -179,9 +273,22 @@ export async function runPredict(raceId?: string): Promise<PredictSummary> {
   }
 
   const raceIds = races.map((r) => r.id);
-  const del = await db.from("predictions").delete().in("race_id", raceIds);
-  if (del.error) {
-    console.error("[predict] clear failed", del.error.message);
+  // Never touch the Python model's base odds: clear every news variant (rebuilt above)
+  // and only those base rows that are not the model's.
+  const delNews = await db
+    .from("predictions")
+    .delete()
+    .in("race_id", raceIds)
+    .eq("variant", "news");
+  const delBase = await db
+    .from("predictions")
+    .delete()
+    .in("race_id", raceIds)
+    .eq("variant", "base")
+    .not("model_version", "like", `${MODEL_VERSION_PREFIX}%`);
+  const delError = delNews.error ?? delBase.error;
+  if (delError) {
+    console.error("[predict] clear failed", delError.message);
     throw new Error("Could not clear old predictions");
   }
   await insertChunked(
@@ -205,6 +312,10 @@ export async function runPredict(raceId?: string): Promise<PredictSummary> {
   return {
     model_version: MODEL_VERSION,
     races: races.length,
+    model_stages: races.reduce(
+      (n, r) => n + STAGES.filter((st) => modelByStage.has(`${r.id}|${st}`)).length,
+      0,
+    ),
     predictions: predictionRows.length,
     factors: factorRows.length,
     scored_races: new Set(scoreRows.map((s) => s.race_id)).size,

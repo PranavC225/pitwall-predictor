@@ -11,9 +11,19 @@ import { RouteError, RouteNotFound } from "@/components/route-states";
 import { RunModelButton } from "@/components/run-model-button";
 import { Button } from "@/components/ui/button";
 import { WeatherCard } from "@/components/weather-card";
-import { dateRange, FACTOR_LABEL, pad2, pct, STAGE_LABEL, utcDateTime } from "@/lib/format";
+import {
+  dateRange,
+  FACTOR_LABEL,
+  FACTOR_UNIT,
+  factorLabel,
+  pad2,
+  pct,
+  STAGE_LABEL,
+  utcDateTime,
+} from "@/lib/format";
 import {
   isFactor,
+  isModelVersion,
   isStage,
   isVariant,
   NEWS_CAP,
@@ -100,28 +110,42 @@ function RacePage() {
       .map((p) => [p.driver_id, p]),
   );
 
-  const currentIds = new Set(current.map((p) => p.id));
   const factorsByPrediction = new Map<string, typeof factors>();
-  const sums = new Map<string, { total: number; n: number }>();
   for (const f of factors) {
-    if (!currentIds.has(f.prediction_id)) continue;
     const list = factorsByPrediction.get(f.prediction_id) ?? [];
     list.push(f);
     factorsByPrediction.set(f.prediction_id, list);
-    const s = sums.get(f.factor) ?? { total: 0, n: 0 };
-    s.total += f.contribution;
-    s.n += 1;
-    sums.set(f.factor, s);
   }
-  const chipsFor = (predictionId: string): FactorChip[] =>
-    (factorsByPrediction.get(predictionId) ?? [])
+  // The Python model's factors are stored once, on the base odds; "With news" shows the same ones.
+  const baseIdByDriver = new Map(
+    predictions
+      .filter((p) => p.stage === stage && p.variant === "base")
+      .map((p) => [p.driver_id, p.id]),
+  );
+  const fromModel = isModelVersion(current[0]?.model_version);
+  const chipsFor = (p: (typeof current)[number]): FactorChip[] =>
+    (
+      factorsByPrediction.get(p.id) ??
+      factorsByPrediction.get(baseIdByDriver.get(p.driver_id) ?? "") ??
+      []
+    )
       .map((f) => {
-        const s = sums.get(f.factor);
-        const mean = s && s.n > 0 ? s.total / s.n : 0;
+        const mean = f.field_mean ?? 0;
+        const delta = f.contribution - mean;
+        if (!fromModel)
+          return {
+            label: factorLabel(f.factor),
+            delta,
+            title: `Rating ${f.value.toFixed(2)} × weight ${f.weight.toFixed(2)} = ${f.contribution.toFixed(3)} (field average ${mean.toFixed(3)})`,
+          };
+        const unit = FACTOR_UNIT[f.factor];
+        const raw =
+          f.raw_value === null ? "unknown, filled in" : String(Number(f.raw_value.toFixed(4)));
         return {
-          label: FACTOR_LABEL[f.factor] ?? f.factor,
-          delta: f.contribution - mean,
-          title: `Rating ${f.value.toFixed(2)} × weight ${f.weight.toFixed(2)} = ${f.contribution.toFixed(3)} (field average ${mean.toFixed(3)})`,
+          label: factorLabel(f.factor),
+          delta,
+          text: `${delta >= 0 ? "+" : "−"}${Math.abs(delta).toFixed(2)}`,
+          title: `Value ${raw}${unit ? ` (${unit})` : ""}. Adds ${f.contribution.toFixed(3)} to the log-odds of winning; field average ${mean.toFixed(3)}.`,
         };
       })
       .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta))
@@ -130,6 +154,9 @@ function RacePage() {
   const rows = [...current].sort((a, b) => b.p_win - a.p_win);
   const maxWin = Math.max(0.01, ...rows.map((r) => r.p_win));
   const favourite = rows[0] ? driverById.get(rows[0].driver_id) : undefined;
+  const producedBy = rows[0]
+    ? { version: rows[0].model_version, at: rows[0].generated_at ?? rows[0].created_at }
+    : null;
   const hasPrev = cal.races.some((r) => r.round === round - 1);
   const hasNext = cal.races.some((r) => r.round === round + 1);
   const stageNews = news.filter(
@@ -361,11 +388,20 @@ function RacePage() {
               {prevStage
                 ? `Arrows: change in points since ${STAGE_LABEL[prevStage]}.`
                 : "First stage: no earlier odds to compare."}{" "}
-              Chips: top 3 factors vs the field average.
+              Chips: top 3 factors vs the field average
+              {fromModel ? ", in log-odds of winning." : "."}
               {variant === "news" ? " News that moved a driver is listed under their row." : ""}
             </p>
           </div>
-          {stage === "post_quali" && !hasGrid && rows.length > 0 && (
+          {producedBy && (
+            <p className="mt-1 px-1 text-xs text-muted-foreground" data-testid="model-version">
+              Model: <span className="num text-foreground">{producedBy.version}</span>
+              {fromModel ? "" : " (built-in placeholder model)"} · generated{" "}
+              <span className="num text-foreground">{utcDateTime(producedBy.at)}</span>
+              {fromModel && variant === "news" ? " · news applied by the app" : ""}
+            </p>
+          )}
+          {stage === "post_quali" && !hasGrid && !fromModel && rows.length > 0 && (
             <p className="mt-2 rounded-[2px] border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
               No qualifying result stored yet. Post-quali currently uses race-week inputs with a
               tighter spread and updates once a grid is added.
@@ -401,7 +437,7 @@ function RacePage() {
                     dWin={prev ? p.p_win - prev.p_win : null}
                     dPodium={prev ? p.p_podium - prev.p_podium : null}
                     deltaLabel={prevStage ? `since ${STAGE_LABEL[prevStage]}` : ""}
-                    chips={chipsFor(p.id)}
+                    chips={chipsFor(p)}
                     news={moved?.notes}
                     newsCapped={moved?.capped}
                   />
