@@ -302,3 +302,20 @@ def test_dry_run_predicts_an_opener_with_a_rookie(tmp_path):
     assert rookie['is_rookie'] == 1 and (result['is_season_start'] == 1).all()
     for column in set(features.ROOKIE_DEFAULTS) & set(result.columns):
         assert rookie[column] == features.ROOKIE_DEFAULTS[column]
+
+
+def test_dry_run_takes_its_line_up_from_a_csv(tmp_path):
+    from pitwall_model import __main__ as cli
+
+    out = synthetic.write(tmp_path / 'collector')
+    lineup = tmp_path / 'lineup.csv'
+    lineup.write_text('team,team_colour,driver_code,full_name,driver_number,driver_id,constructor_id\n'
+                      'Red,#FF0000,D1,Driver One,1,d1,red\nRed,#FF0000,D2,Driver Two,2,d2,red\n'
+                      'Blue,#0000FF,D3,Driver Three,3,d3,blue\nGreen,#00FF00,NEW,New Driver,9,new_driver,green\n')
+    entrants = cli.lineup_entrants(lineup)
+    assert list(entrants.columns) == ['driver_id', 'driver_number', 'constructor_id']
+    race = {'race_id': '2027-01-alpha', 'season': 2027, 'round': 1, 'date': '2027-03-14', 'circuit_id': 'alpha'}
+    result = cli.dry_run(out, features.feature_tables(out), features.labels(out), race, entrants)
+    assert set(result['driver_id']) == {'d1', 'd2', 'd3', 'new_driver'}
+    assert result.set_index('driver_id').loc['new_driver', 'is_rookie'] == 1
+    assert result['p_podium'].sum() == pytest.approx(3.0)

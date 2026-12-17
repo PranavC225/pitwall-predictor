@@ -25,11 +25,12 @@ All commands run in Docker, from this folder. The `dev` service mounts `../f1-co
 
 ```bash
 docker compose build dev
-docker compose run --rm dev pytest                        # 56 tests on a synthetic collector output, plus 48 season-opener checks on the real data
+docker compose run --rm dev pytest                        # 57 tests on a synthetic collector output, plus 48 season-opener checks on the real data
 docker compose run --rm dev python -m pitwall_model --rebuild   # features (about 3 min), dev backtest, report
 docker compose run --rm dev python -m pitwall_model       # reuses data/features
 docker compose run --rm dev python -m pitwall_model tune  # choose the current round's settings on dev only; writes reports/tuning_<round>.json
 docker compose run --rm dev python -m pitwall_model dryrun  # 2027 opener sanity check: top 5 with a placeholder line-up; writes nothing
+docker compose run --rm dev python -m pitwall_model dryrun --lineup lineup_2027.csv  # the same with the 2027 line-up
 # Once per feature round, after its features are committed: score 2026 and log it in reports/rounds.json.
 # It refuses a round that is already logged.
 docker compose run --rm dev python -m pitwall_model test --round r1 --commit "$(git rev-parse --short HEAD)"
