@@ -61,7 +61,7 @@ Stage values:
 - `pre_season`, `race_week` and `post_quali` mark prediction runs.
 - `history` marks collected history (input\_snapshots from `actors/f1-collector`). It is never a prediction stage.
 
-Features and the walk-forward backtest select history by race date, not by stage. Features for round k read only races run before round k's race date, through `history.read_before` in the collector package. A test checks that no data from round k or later is read.
+Features and the walk-forward backtest select history by race date, not by stage. Features for round k read only races run before round k's race date, through `history.read_before` in the collector package. A test checks that no data from round k or later is read. Both `pre_season` and `race_week` are therefore cut at the race date, and in the backtest they differ only in their feature sets: `race_week` adds recent form, because there is no archived forecast or news to replay.
 
 ## Data sources
 
@@ -113,9 +113,9 @@ The model scores each driver in each race, then turns the scores into win and po
 | This weekend | Grid, gap to pole, practice long runs, sprint result | Current weekend |
 | News nudge | Upgrades, grid penalties, driver changes | Current race only |
 
-**Era weighting.** Rows from 2026 carry full weight, 2022–2025 less, 2018–2021 least. Start with 1.0 / 0.3 / 0.1, then tune the weights on a walk-forward test over late-2026 races. Before 2023 only Jolpica results exist (no laps or weather), so older seasons feed only the driver-skill, experience and track features.
+**Era weighting.** Rows from 2026 carry full weight, 2022–2025 less, 2018–2021 least. Start with 1.0 / 0.3 / 0.1, then tune the weights on a walk-forward test over late-2026 races. The weights are relative to the season being predicted: 1.0 for its regulation era, 0.3 for the era before, 0.1 for the one before that. So for a 2025 race, 2022–2025 rows weigh 1.0 and 2018–2021 rows 0.3. Before 2023 only Jolpica results exist (no laps or weather), so older seasons feed only the driver-skill, experience and track features.
 
-**Experience.** Hamilton, Alonso, Verstappen and Hülkenberg bring long careers, but career length is tangled up with skill and car quality. The model keeps experience as its own feature so its effect can be measured, not assumed. The best test is the two returning tracks: only drivers who raced in 2020–2021 have F1 laps at Portimão and Istanbul, so a "has raced here" flag should matter most there.
+**Experience.** Hamilton, Alonso, Verstappen and Hülkenberg bring long careers, but career length is tangled up with skill and car quality. The model keeps experience as its own feature so its effect can be measured, not assumed. The best test is the two returning tracks: only drivers who raced in 2020–2021 have F1 laps at Portimão and Istanbul, so a "has raced here" flag should matter most there. Pitwall's history starts in 2018, so career starts and starts at a track count only from 2018: veterans are undercounted, which biases the measured effect.
 
 **History gaps at 2027 tracks.** Checked against the collected sources on 17 December 2026; the circuit map is `actors/f1-collector/circuits_map.csv`.
 
@@ -182,7 +182,7 @@ The model passes v1 if it beats the grid-order baseline on Brier score over a wa
 | --- | --- |
 | Model (base) | Python model, no news |
 | Model (news-adjusted) | Same model plus capped news nudges |
-| Grid baseline | Historical win and podium rate for each grid slot, from Jolpica results |
+| Grid baseline | Historical win and podium rate for each grid slot, from Jolpica results. The slot is the actual starting grid (`results.grid`, which includes penalties and the sprint-set grids of 2021–2022), not the qualifying order; grid 0 (pit-lane start) counts as the back of the grid |
 | Bookmakers | Implied probabilities from prices, with the margin removed so they add up to 100% |
 
 - **Metrics:** Brier score for win and for podium, log-loss, how often the favourite wins, and a calibration plot (do 20% predictions come true about 20% of the time?).
@@ -236,7 +236,7 @@ The numbers in the example only show the format; they are not predictions.
 
 ## Build plan
 
-The goal is to have the prototype running before the Bahrain test on 24 February 2027, so pre-season predictions can go live from that test. Status on 17 December 2026: steps 1–5 are done. The app works end to end (corrected calendar, scoring by stage, admin lock, live Perplexity news), and the gate passed: Lovable’s Apify connector runs the private Python Actor actors/openf1-laps and shows its OpenF1 lap table. Step 6, the Python ML work, has started: ingestion is built (`actors/f1-collector`, see Data contracts); features, backtest, model, simulator and the prediction writer are next.
+The goal is to have the prototype running before the Bahrain test on 24 February 2027, so pre-season predictions can go live from that test. Status on 17 December 2026: steps 1–5 are done. The app works end to end (corrected calendar, scoring by stage, admin lock, live Perplexity news), and the gate passed: Lovable’s Apify connector runs the private Python Actor actors/openf1-laps and shows its OpenF1 lap table. Step 6, the Python ML work, has started: ingestion is built (`actors/f1-collector`, see Data contracts), and so are features and the walk-forward backtest (`actors/f1-model`, results in `reports/backtest.md`); the model, simulator and the prediction writer are next.
 
 1. **Lovable: schema and seed data.** Create the tables above; seed the 2027 calendar and the current driver and team lineup.
 2. **Lovable: heuristic predictor.** An edge function that scores drivers from seeded factors and writes predictions for all three stages.
