@@ -1,0 +1,172 @@
+"""Jolpica (Ergast-compatible) results, qualifying and sprints, one race weekend at a time."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from httpx2 import AsyncClient
+
+from .http import Fetcher
+from .snapshots import SnapshotWriter
+
+BASE_URL = 'https://api.jolpi.ca/ergast/f1'
+USER_AGENT = 'pitwall-f1-collector/0.1'
+FIRST_SEASON = 2018
+SPRINT_FROM = 2021
+PAGE_LIMIT = 100  # Jolpica's maximum page size
+
+# Snapshot file prefix -> (list key inside each race, output table)
+RESULT_LISTS = {
+    'results': ('Results', 'results'),
+    'qualifying': ('QualifyingResults', 'qualifying'),
+    'sprint': ('SprintResults', 'sprint_results'),
+}
+
+
+class JolpicaError(Exception):
+    """A weekend Jolpica cannot give us yet."""
+
+
+def make_client() -> AsyncClient:
+    """Creates the HTTP client. Tests replace this to serve recorded responses."""
+    return AsyncClient(base_url=BASE_URL, timeout=30.0, headers={'User-Agent': USER_AGENT})
+
+
+def race_id(season: int, round: int, circuit_id: str) -> str:
+    return f'{season}-{round:02d}-{circuit_id}'
+
+
+def _races(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    return payload['MRData']['RaceTable']['Races']
+
+
+async def _fetch_pages(fetcher: Fetcher, writer: SnapshotWriter, path: str, name: str) -> int:
+    """Saves every page as {name}-p0, -p1, ... and returns how many rows Jolpica reports."""
+    offset, page = 0, 0
+    while True:
+        fetched = await fetcher.get(path, {'limit': PAGE_LIMIT, 'offset': offset})
+        if fetched.status != 200:
+            raise JolpicaError(f'Jolpica answered HTTP {fetched.status} for {path}')
+        writer.save(f'{name}-p{page}', fetched)
+        total = int(fetched.json()['MRData']['total'])
+        offset += PAGE_LIMIT
+        page += 1
+        if offset >= total:
+            return total
+
+
+async def fetch_weekend(fetcher: Fetcher, writer: SnapshotWriter, season: int, round: int) -> dict[str, Any]:
+    """Snapshots one weekend's race info and result lists; returns the race row."""
+    fetched = await fetcher.get(f'/{season}/{round}.json', {})
+    races = _races(fetched.json()) if fetched.status == 200 else []
+    if not races:
+        raise JolpicaError(f'Jolpica has no round {round} in {season}.')
+    writer.save('race', fetched)
+    race = parse_race(races[0])
+
+    if await _fetch_pages(fetcher, writer, f'/{season}/{round}/results.json', 'results') == 0:
+        raise JolpicaError(f'Jolpica has no results yet for {race["race_id"]}.')
+    await _fetch_pages(fetcher, writer, f'/{season}/{round}/qualifying.json', 'qualifying')
+    if race['is_sprint']:
+        await _fetch_pages(fetcher, writer, f'/{season}/{round}/sprint.json', 'sprint')
+    return race
+
+
+async def season_races(fetcher: Fetcher, season: int) -> list[dict[str, Any]]:
+    """The season's schedule (not snapshotted: it only decides which weekends to collect)."""
+    fetched = await fetcher.get(f'/{season}.json', {'limit': PAGE_LIMIT})
+    return _races(fetched.json()) if fetched.status == 200 else []
+
+
+def _int(value: Any) -> int | None:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _float(value: Any) -> float | None:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def parse_race(race: dict[str, Any]) -> dict[str, Any]:
+    season, rnd = int(race['season']), int(race['round'])
+    circuit = race['Circuit']
+    location = circuit.get('Location', {})
+    return {
+        'race_id': race_id(season, rnd, circuit['circuitId']),
+        'season': season,
+        'round': rnd,
+        'race_name': race.get('raceName'),
+        'circuit_id': circuit['circuitId'],
+        'circuit_name': circuit.get('circuitName'),
+        'locality': location.get('locality'),
+        'country': location.get('country'),
+        'lat': _float(location.get('lat')),
+        'lng': _float(location.get('long')),
+        'date': race.get('date'),
+        'time': race.get('time'),
+        'is_sprint': season >= SPRINT_FROM and 'Sprint' in race,
+    }
+
+
+def _who(row: dict[str, Any]) -> dict[str, Any]:
+    driver = row.get('Driver', {})
+    return {
+        'driver_id': driver.get('driverId'),
+        'driver_code': driver.get('code'),
+        'driver_number': _int(row.get('number')),
+        'constructor_id': row.get('Constructor', {}).get('constructorId'),
+    }
+
+
+def _result_row(row: dict[str, Any]) -> dict[str, Any]:
+    fastest = row.get('FastestLap', {})
+    return {
+        **_who(row),
+        'grid': _int(row.get('grid')),
+        'position': _int(row.get('position')),
+        'position_text': row.get('positionText'),
+        'points': _float(row.get('points')),
+        'laps': _int(row.get('laps')),
+        'status': row.get('status'),
+        'time_millis': _int(row.get('Time', {}).get('millis')),
+        'time_text': row.get('Time', {}).get('time'),
+        'fastest_lap_rank': _int(fastest.get('rank')),
+        'fastest_lap_lap': _int(fastest.get('lap')),
+        'fastest_lap_time': fastest.get('Time', {}).get('time'),
+    }
+
+
+def _qualifying_row(row: dict[str, Any]) -> dict[str, Any]:
+    return {
+        **_who(row),
+        'position': _int(row.get('position')),
+        'q1': row.get('Q1'),
+        'q2': row.get('Q2'),
+        'q3': row.get('Q3'),
+    }
+
+
+def _pages(data: dict[str, Any], prefix: str) -> list[dict[str, Any]]:
+    names = [n for n in data if n.startswith(f'{prefix}-p')]
+    return [data[n] for n in sorted(names, key=lambda n: int(n.rsplit('-p', 1)[1]))]
+
+
+def tables_from_snapshot(data: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
+    """Pure: snapshot contents -> table rows. A race split across pages is joined back in page order."""
+    race = parse_race(_races(data['race'])[0])
+    keys = {k: race[k] for k in ('race_id', 'season', 'round')}
+    tables: dict[str, list[dict[str, Any]]] = {'races': [race]}
+    for prefix, (list_key, table) in RESULT_LISTS.items():
+        parse = _qualifying_row if prefix == 'qualifying' else _result_row
+        tables[table] = [
+            {**keys, **parse(row)}
+            for page in _pages(data, prefix)
+            for page_race in _races(page)
+            for row in page_race.get(list_key, [])
+        ]
+    return tables

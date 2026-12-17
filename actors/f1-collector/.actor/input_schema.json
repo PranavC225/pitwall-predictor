@@ -1,0 +1,31 @@
+{
+    "$schema": "https://apify.com/schemas/v1/input.ide.json",
+    "title": "Race weekends to collect",
+    "type": "object",
+    "schemaVersion": 1,
+    "properties": {
+        "season": {
+            "title": "Season",
+            "type": "integer",
+            "description": "2018 or later. Jolpica results for every season; OpenF1 laps, stints, pit stops and weather from 2023.",
+            "editor": "number",
+            "minimum": 2018,
+            "prefill": 2026
+        },
+        "round": {
+            "title": "Round",
+            "type": "integer",
+            "description": "One round of the season. Leave empty to collect every race already run that season.",
+            "editor": "number",
+            "minimum": 1,
+            "prefill": 3
+        },
+        "refresh": {
+            "title": "Fetch again",
+            "type": "boolean",
+            "description": "Take a new snapshot even if one exists. Each Apify run starts with empty storage, so this matters only locally.",
+            "default": false
+        }
+    },
+    "required": ["season"]
+}

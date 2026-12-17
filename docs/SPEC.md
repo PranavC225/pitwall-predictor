@@ -195,6 +195,14 @@ Lovable and the Python side meet only at these tables and one simulation endpoin
 
 Each prediction run also records its inputs: an input\_snapshots table (race\_id, stage, source, retrieved\_at, storage\_path) points to a frozen copy of the data the run saw. A forecast can then be re-run and checked later, even after the sources change.
 
+Ingestion (`actors/f1-collector`, built 17 December 2026) implements this as files.
+
+- Each weekend's raw Jolpica and OpenF1 responses go to `snapshots/{source}/{season}/{round}/{started_at}/`, with a sha256 manifest.
+- Parquet tables are built from those snapshots only.
+- One input\_snapshots row per weekend and source is written as Parquet in the columns above. The table itself is not in the database yet.
+- Historical collection uses stage `history`.
+- `race_id` there is `{season}-{round}-{jolpica circuitId}` (for example `2026-03-suzuka`). Ingestion data joins on season and round, not on the app's circuit slugs.
+
 Simulation endpoint (mocked as a Lovable edge function first, then a Python Actor or FastAPI):
 
 ```json
@@ -214,7 +222,7 @@ The numbers in the example only show the format; they are not predictions.
 
 ## Build plan
 
-The goal is to have the prototype running before the Bahrain test on 24 February 2027, so pre-season predictions can go live from that test. Status on 17 December 2026: steps 1–5 are done. The app works end to end (corrected calendar, scoring by stage, admin lock, live Perplexity news), and the gate passed: Lovable’s Apify connector runs the private Python Actor actors/openf1-laps and shows its OpenF1 lap table. Step 6, the Python ML work, is next.
+The goal is to have the prototype running before the Bahrain test on 24 February 2027, so pre-season predictions can go live from that test. Status on 17 December 2026: steps 1–5 are done. The app works end to end (corrected calendar, scoring by stage, admin lock, live Perplexity news), and the gate passed: Lovable’s Apify connector runs the private Python Actor actors/openf1-laps and shows its OpenF1 lap table. Step 6, the Python ML work, has started: ingestion is built (`actors/f1-collector`, see Data contracts); features, backtest, model, simulator and the prediction writer are next.
 
 1. **Lovable: schema and seed data.** Create the tables above; seed the 2027 calendar and the current driver and team lineup.
 2. **Lovable: heuristic predictor.** An edge function that scores drivers from seeded factors and writes predictions for all three stages.

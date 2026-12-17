@@ -1,0 +1,11 @@
+{
+    "$schema": "https://apify.com/schemas/v1/actor.ide.json",
+    "actorSpecification": 1,
+    "name": "pitwall-f1-collector",
+    "title": "Pitwall: F1 data collector",
+    "description": "Snapshots race weekends from Jolpica (2018+) and OpenF1 (2023+) and builds Parquet tables from the snapshots.",
+    "version": "0.1",
+    "buildTag": "latest",
+    "inputSchema": "./input_schema.json",
+    "dockerfile": "../Dockerfile"
+}

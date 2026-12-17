@@ -1,0 +1,13 @@
+services:
+  dev:
+    build:
+      context: .
+      target: dev
+    # Host user, so files written into the bind mount are not owned by root.
+    user: "${UID:-1000}:${GID:-1000}"
+    working_dir: /work
+    volumes:
+      - .:/work
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+    command: pytest
