@@ -56,6 +56,13 @@ Each race gets three predictions, and each one is stored and scored on its own, 
 
 Odds are normalised per race, so the win odds across the field add up to 100% and the podium odds add up to 300%.
 
+Stage values:
+
+- `pre_season`, `race_week` and `post_quali` mark prediction runs.
+- `history` marks collected history (input\_snapshots from `actors/f1-collector`). It is never a prediction stage.
+
+Features and the walk-forward backtest select history by race date, not by stage. Features for round k read only races run before round k's race date, through `history.read_before` in the collector package. A test checks that no data from round k or later is read.
+
 ## Data sources
 
 v1 runs on free sources that need no login: OpenF1 for laps, tyres, pit stops and weather from 2023 onward, and Jolpica for results back to 1950. FastF1 comes back only if an F1TV subscription is added later. Everything else plugs in through Lovable connectors. ("F1FastAPI" is read here as FastF1 for the data plus FastAPI for serving.)
@@ -109,6 +116,12 @@ The model scores each driver in each race, then turns the scores into win and po
 **Era weighting.** Rows from 2026 carry full weight, 2022–2025 less, 2018–2021 least. Start with 1.0 / 0.3 / 0.1, then tune the weights on a walk-forward test over late-2026 races. Before 2023 only Jolpica results exist (no laps or weather), so older seasons feed only the driver-skill, experience and track features.
 
 **Experience.** Hamilton, Alonso, Verstappen and Hülkenberg bring long careers, but career length is tangled up with skill and car quality. The model keeps experience as its own feature so its effect can be measured, not assumed. The best test is the two returning tracks: only drivers who raced in 2020–2021 have F1 laps at Portimão and Istanbul, so a "has raced here" flag should matter most there.
+
+**History gaps at 2027 tracks.** Checked against the collected sources on 17 December 2026; the circuit map is `actors/f1-collector/circuits_map.csv`.
+
+- **Portimão and Istanbul:** Jolpica results for 2020–2021 only. Both are before OpenF1, so there are no laps, stints or weather there. Pace and degradation features for these two tracks must come from similar tracks.
+- **Madring:** one race of history (2026), in both sources.
+- **Every other 2027 track:** OpenF1 data from 2023 or 2024 onward, and Jolpica results back to 2018.
 
 **News nudge.** An LLM reads Perplexity results and pulls out structured events: team, race, type (upgrade, penalty, reliability, driver change), size (small, medium, large), confidence and source link. Each event shifts that team's pace score by a bounded amount. The app shows base odds and news-adjusted odds side by side and scores both, which turns "does news help?" into something you can measure.
 
@@ -201,6 +214,7 @@ Ingestion (`actors/f1-collector`, built 17 December 2026) implements this as fil
 - Parquet tables are built from those snapshots only.
 - One input\_snapshots row per weekend and source is written as Parquet in the columns above. The table itself is not in the database yet.
 - Historical collection uses stage `history`.
+- A weekend with no rows for a table records it as `missing` in `parquet/coverage`, with no Parquet file: unknown, never zero (for example 2023 Bahrain pit stops). Sprint results on a weekend without a sprint are `not_applicable`.
 - `race_id` there is `{season}-{round}-{jolpica circuitId}` (for example `2026-03-suzuka`). Ingestion data joins on season and round, not on the app's circuit slugs.
 
 Simulation endpoint (mocked as a Lovable edge function first, then a Python Actor or FastAPI):

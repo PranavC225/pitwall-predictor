@@ -4,6 +4,7 @@ Output under `out`:
     snapshots/...                                         see snapshots.py
     parquet/{jolpica|openf1}/{table}/{season}-{round:02d}.parquet
     parquet/input_snapshots/{source}/{season}-{round:02d}.parquet   one row: the snapshot the tables came from
+    parquet/coverage/{source}/{season}-{round:02d}.parquet          one row per table: present, missing or not_applicable
 """
 
 from __future__ import annotations
@@ -14,6 +15,8 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 from typing import Any
+
+import pyarrow as pa
 
 from . import jolpica, openf1
 from .http import Fetcher
@@ -27,16 +30,22 @@ from .snapshots import (
 )
 from .tables import write_parquet
 
-# Jolpica allows about 500 requests an hour without a key; OpenF1's free tier allows a few a second.
+# Jolpica allows about 500 requests an hour without a key; OpenF1's unofficial free limit is 30 a minute.
 JOLPICA_INTERVAL = 8.0
-OPENF1_INTERVAL = 0.5
+OPENF1_INTERVAL = 2.0
+
+# One row per weekend, source and table. status: present | missing (unknown, not zero) | not_applicable.
+COVERAGE_SCHEMA = pa.schema([
+    ('race_id', pa.string()), ('season', pa.int64()), ('round', pa.int64()), ('source', pa.string()),
+    ('table', pa.string()), ('status', pa.string()), ('rows', pa.int64()),
+])
 
 
 @dataclass
 class SourceReport:
     snapshot: str  # storage_path of the snapshot the tables were built from
     fetched: bool  # False when an earlier snapshot was reused
-    tables: dict[str, int]  # rows per table
+    tables: dict[str, int | None]  # rows per table; None when the source had nothing (unknown)
 
 
 @dataclass
@@ -67,18 +76,30 @@ def _check_season(season: int) -> None:
         raise ValueError(f'Seasons from {jolpica.FIRST_SEASON} onward only (Jolpica history used by Pitwall).')
 
 
-def _write(out: Path, source: str, season: int, round: int, tables: dict[str, list[dict[str, Any]]],
-           folder: Path) -> dict[str, int]:
-    part = f'{season}-{round:02d}.parquet'
-    counts = {
-        name: write_parquet(
-            rows,
-            out / 'parquet' / source / name / part,
-            schema=jolpica.SCHEMAS.get(name) if source == 'jolpica' else None,
-            int_columns=openf1.INT_COLUMNS,
-        )
-        for name, rows in tables.items()
-    }
+def _write(out: Path, source: str, race: dict[str, Any], tables: dict[str, list[dict[str, Any]]],
+           folder: Path) -> dict[str, int | None]:
+    """Writes each non-empty table and the weekend's coverage rows; returns rows per table, None if missing.
+
+    An empty table writes no file and is recorded as missing (unknown: never read it as zero rows),
+    except sprint results on a weekend without a sprint, which are a real zero.
+    """
+    part = f'{race["season"]}-{race["round"]:02d}.parquet'
+    counts: dict[str, int | None] = {}
+    coverage = []
+    for name, rows in tables.items():
+        path = out / 'parquet' / source / name / part
+        if rows:
+            schema = jolpica.SCHEMAS.get(name) if source == 'jolpica' else None
+            counts[name] = write_parquet(rows, path, schema=schema, int_columns=openf1.INT_COLUMNS)
+            status = 'present'
+        else:
+            path.unlink(missing_ok=True)
+            no_sprint = source == 'jolpica' and name == 'sprint_results' and not race['is_sprint']
+            counts[name] = 0 if no_sprint else None
+            status = 'not_applicable' if no_sprint else 'missing'
+        coverage.append({'race_id': race['race_id'], 'season': race['season'], 'round': race['round'],
+                         'source': source, 'table': name, 'status': status, 'rows': counts[name]})
+    write_parquet(coverage, out / 'parquet' / 'coverage' / source / part, schema=COVERAGE_SCHEMA)
     write_parquet(
         [snapshot_row(out, folder)], out / 'parquet' / 'input_snapshots' / source / part, schema=SNAPSHOT_ROW_SCHEMA
     )
@@ -92,14 +113,14 @@ def _build(out: Path, season: int, round: int, folders: dict[str, Path], fetched
     report.sources['jolpica'] = SourceReport(
         folders['jolpica'].relative_to(out).as_posix(),
         'jolpica' in fetched,
-        _write(out, 'jolpica', season, round, jolpica_tables, folders['jolpica']),
+        _write(out, 'jolpica', race, jolpica_tables, folders['jolpica']),
     )
     if 'openf1' in folders:
         tables = openf1.tables_from_snapshot(load_snapshot(folders['openf1']), race)
         report.sources['openf1'] = SourceReport(
             folders['openf1'].relative_to(out).as_posix(),
             'openf1' in fetched,
-            _write(out, 'openf1', season, round, tables, folders['openf1']),
+            _write(out, 'openf1', race, tables, folders['openf1']),
         )
     return report
 

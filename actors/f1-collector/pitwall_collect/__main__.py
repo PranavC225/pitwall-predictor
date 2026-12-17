@@ -18,7 +18,7 @@ from .main import main
 def _print(report: WeekendReport) -> None:
     for source, s in report.sources.items():
         state = 'fetched' if s.fetched else 'reused'
-        tables = ', '.join(f'{name} {n}' for name, n in s.tables.items())
+        tables = ', '.join(f'{name} {"?" if n is None else n}' for name, n in s.tables.items())
         print(f'{report.race_id} {source:8} {state:7} {s.snapshot} | {tables}')
 
 
