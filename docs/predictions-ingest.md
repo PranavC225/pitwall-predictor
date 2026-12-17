@@ -76,6 +76,42 @@ The numbers only show the format; they are not predictions. A real request lists
 }
 ```
 
+## Factor names and labels
+
+Every `factor` the model can send (feature round r3), with a short label for the race page. The model also sends `missing:<feature>` for the flag it adds when a feature is unknown; label it as the feature's label followed by "unknown", e.g. `missing:quali_gap_pct` is "Qualifying gap to pole unknown". A name not in this table means the model changed; the app should show the raw name and log it.
+
+| Factor | Label | Unit | Stages |
+| --- | --- | --- | --- |
+| `team_quali_gap_pct` | Team qualifying gap | % behind the fastest team, last 5 races | all |
+| `team_race_pace_delta_pct` | Team race pace gap | % behind the fastest team, last 5 races | all |
+| `team_pit_lane_s` | Team pit-lane time | seconds per stop, last 5 races | all |
+| `team_dnf_rate` | Team retirement rate | share of starts, this regulation era | all |
+| `team_dnf_rate_season` | Team retirement rate this season | share of starts; last season's at an opener | all |
+| `team_race_minus_quali_pct` | Race pace against qualifying pace | percentage points; positive = slower in races | all |
+| `driver_h2h_quali` | Qualifying record against teammate | share of sessions ahead | all |
+| `driver_h2h_race` | Race record against teammate | share of races ahead | all |
+| `driver_positions_gained` | Places gained in races | places, grid to finish | all |
+| `driver_log_starts_since_2018` | Race experience | log(1 + starts since 2018) | all |
+| `driver_starts_here_since_2018` | Starts at this circuit | starts since 2018 | all |
+| `driver_has_raced_here` | Has raced here before | 1 or 0 | all |
+| `driver_seasons_since_2018` | Seasons in F1 | seasons since 2018 | all |
+| `is_rookie` | Rookie | 1 or 0 | all |
+| `track_pole_win_rate` | Pole wins often here | share of races won from pole | all |
+| `track_positions_changed` | Places change a lot here | mean places changed per driver | all |
+| `track_grid_finish_corr` | Hard to overtake here | grid-to-finish rank correlation | all |
+| `track_dnf_rate` | Retirements common here | share of starters | all |
+| `track_sc_rate` | Safety cars common here | share of races | all |
+| `champ_position` | Championship position | position before the race | pre_season, race_week |
+| `champ_points_share` | Share of championship points | share of all points so far | pre_season, race_week |
+| `driver_last3_finish` | Recent finishes | mean finish, last 3 races | race_week, post_quali |
+| `team_gap_trend` | Team qualifying trend | change in gap per race; negative = closing in | race_week, post_quali |
+| `grid` | Grid position | position; pit-lane start = back | post_quali |
+| `quali_gap_pct` | Qualifying gap to pole | % behind pole | post_quali |
+| `front_row` | Starts on the front row | 1 or 0 | post_quali |
+| `pole_x_track_pole_win` | On pole where pole often wins | pole × pole win rate here | post_quali |
+| `grid_x_overtake` | Grid position where overtaking is hard | log(grid) × overtaking difficulty | post_quali |
+| `team_fp_longrun_delta_pct` | Practice long-run pace | % behind the fastest team this weekend | post_quali |
+
 ## Validation rules
 
 The app accepts a request only if every rule holds. On any failure it stores nothing and returns every failed rule.
@@ -112,4 +148,4 @@ These need app changes, made in Lovable; nothing here edits the app or its migra
   - Team colours differ from the 2026 data in `lineup_2027.csv`.
 - **The heuristic predictor overwrites predictions.** "predict" (`src/lib/predict.server.ts`) deletes and rewrites every prediction for the races it runs on. Once the model writes predictions, it must not overwrite them, for example by skipping rows whose `model_version` starts with `pitwall-model/`.
 - **Race-page chips need `field_mean`.** The chips compute each factor's field average from the stored factors. With only the top 5 per driver stored, that average is wrong. The app needs a `field_mean` column on `prediction_factors`, or it should store `contribution − field_mean` at ingest.
-- **Factor labels:** `FACTOR_LABEL` in `src/routes/race.$round.tsx` needs labels for the model's feature names. Unknown names show raw.
+- **Factor labels:** `FACTOR_LABEL` in `src/routes/race.$round.tsx` needs the labels from "Factor names and labels". Unknown names show raw.

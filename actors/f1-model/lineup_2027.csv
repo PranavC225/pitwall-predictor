@@ -1,23 +1,23 @@
-team,team_colour,driver_code,full_name,driver_number,driver_id,constructor_id
-Alpine,#00A1E8,COL,Franco Colapinto,43,colapinto,alpine
-Alpine,#00A1E8,GAS,Pierre Gasly,10,gasly,alpine
-Aston Martin,#229971,ALO,Fernando Alonso,14,alonso,aston_martin
-Aston Martin,#229971,STR,Lance Stroll,18,stroll,aston_martin
-Audi,#F50537,BOR,Gabriel Bortoleto,5,bortoleto,audi
-Audi,#F50537,HUL,Nico Hulkenberg,27,hulkenberg,audi
-Cadillac,#909090,BOT,Valtteri Bottas,77,bottas,cadillac
-Cadillac,#909090,PER,Sergio Perez,11,perez,cadillac
-Ferrari,#ED1131,HAM,Lewis Hamilton,44,hamilton,ferrari
-Ferrari,#ED1131,LEC,Charles Leclerc,16,leclerc,ferrari
-Haas F1 Team,#9C9FA2,BEA,Oliver Bearman,87,bearman,haas
-Haas F1 Team,#9C9FA2,CAM,Rafael Camara,51,rafael_camara,haas
-McLaren,#F47600,NOR,Lando Norris,1,norris,mclaren
-McLaren,#F47600,PIA,Oscar Piastri,81,piastri,mclaren
-Mercedes,#00D7B6,ANT,Kimi Antonelli,12,antonelli,mercedes
-Mercedes,#00D7B6,RUS,George Russell,63,russell,mercedes
-Racing Bulls,#6C98FF,LAW,Liam Lawson,30,lawson,rb
-Racing Bulls,#6C98FF,LIN,Arvid Lindblad,41,arvid_lindblad,rb
-Red Bull Racing,#4781D7,HAD,Isack Hadjar,6,hadjar,red_bull
-Red Bull Racing,#4781D7,VER,Max Verstappen,3,max_verstappen,red_bull
-Williams,#1868DB,ALB,Alexander Albon,23,albon,williams
-Williams,#1868DB,SAI,Carlos Sainz,55,sainz,williams
+team,team_colour,driver_code,full_name,driver_number,driver_id,constructor_id,notes
+Alpine,#00A1E8,COL,Franco Colapinto,43,colapinto,alpine,"driver_number provisional: 2026 number, 2027 not confirmed"
+Alpine,#00A1E8,GAS,Pierre Gasly,10,gasly,alpine,"driver_number provisional: 2026 number, 2027 not confirmed"
+Aston Martin,#229971,ALO,Fernando Alonso,14,alonso,aston_martin,"driver_number provisional: 2026 number, 2027 not confirmed"
+Aston Martin,#229971,STR,Lance Stroll,18,stroll,aston_martin,"driver_number provisional: 2026 number, 2027 not confirmed"
+Audi,#F50537,BOR,Gabriel Bortoleto,5,bortoleto,audi,"driver_number provisional: 2026 number, 2027 not confirmed"
+Audi,#F50537,HUL,Nico Hulkenberg,27,hulkenberg,audi,"driver_number provisional: 2026 number, 2027 not confirmed"
+Cadillac,#909090,BOT,Valtteri Bottas,77,bottas,cadillac,"driver_number provisional: 2026 number, 2027 not confirmed"
+Cadillac,#909090,PER,Sergio Perez,11,perez,cadillac,"driver_number provisional: 2026 number, 2027 not confirmed"
+Ferrari,#ED1131,HAM,Lewis Hamilton,44,hamilton,ferrari,"driver_number provisional: 2026 number, 2027 not confirmed"
+Ferrari,#ED1131,LEC,Charles Leclerc,16,leclerc,ferrari,"driver_number provisional: 2026 number, 2027 not confirmed"
+Haas F1 Team,#9C9FA2,BEA,Oliver Bearman,87,bearman,haas,"driver_number provisional: 2026 number, 2027 not confirmed"
+Haas F1 Team,#9C9FA2,CAM,Rafael Camara,51,rafael_camara,haas,"driver_number provisional: 2026 number, 2027 not confirmed"
+McLaren,#F47600,NOR,Lando Norris,1,norris,mclaren,"driver_number provisional: 2026 number, 2027 not confirmed"
+McLaren,#F47600,PIA,Oscar Piastri,81,piastri,mclaren,"driver_number provisional: 2026 number, 2027 not confirmed"
+Mercedes,#00D7B6,ANT,Kimi Antonelli,12,antonelli,mercedes,"driver_number provisional: 2026 number, 2027 not confirmed"
+Mercedes,#00D7B6,RUS,George Russell,63,russell,mercedes,"driver_number provisional: 2026 number, 2027 not confirmed"
+Racing Bulls,#6C98FF,LAW,Liam Lawson,30,lawson,rb,"driver_number provisional: 2026 number, 2027 not confirmed"
+Racing Bulls,#6C98FF,LIN,Arvid Lindblad,41,arvid_lindblad,rb,"driver_number provisional: 2026 number, 2027 not confirmed"
+Red Bull Racing,#4781D7,HAD,Isack Hadjar,6,hadjar,red_bull,"driver_number provisional: 2026 number, 2027 not confirmed"
+Red Bull Racing,#4781D7,VER,Max Verstappen,3,max_verstappen,red_bull,"driver_number provisional: 2026 number, 2027 not confirmed"
+Williams,#1868DB,ALB,Alexander Albon,23,albon,williams,"driver_number provisional: 2026 number, 2027 not confirmed"
+Williams,#1868DB,SAI,Carlos Sainz,55,sainz,williams,"driver_number provisional: 2026 number, 2027 not confirmed"
