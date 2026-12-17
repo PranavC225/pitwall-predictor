@@ -29,9 +29,12 @@ def features_of(out: Path, race_id: str, stage: str) -> pd.DataFrame:
     return race_features(out, race(out, race_id), stage).sort_values('driver_id').reset_index(drop=True)
 
 
+PRACTICE_TABLES = {'openf1/sessions', 'openf1/laps', 'openf1/stints'}
+
+
 def truncated_copy(src: Path, dst: Path, k: dict, keep_qualifying: bool) -> Path:
-    """Deletes everything from round k onward except round k's calendar row, entry list and, if asked, its
-    qualifying and grid: the inputs a prediction for round k may use."""
+    """Deletes everything from round k onward except round k's calendar row and entry list and, if asked
+    (post_quali), its qualifying, grid and practice-session rows: the inputs a prediction for round k may use."""
     shutil.copytree(src, dst)
     dates = {f'{s}-{r:02d}': d for s, r, _, d in synthetic.RACES}
     for path in (dst / 'parquet').glob('*/*/*.parquet'):
@@ -44,6 +47,11 @@ def truncated_copy(src: Path, dst: Path, k: dict, keep_qualifying: bool) -> Path
         elif table == 'jolpica/results':
             keep = ENTRY_COLUMNS + (['grid'] if keep_qualifying else [])
             write_parquet(pq.read_table(path, columns=keep).to_pylist(), path, int_columns=synthetic.INTS)
+        elif keep_qualifying and table in PRACTICE_TABLES:
+            sessions = pq.read_table(path.parent.parent / 'sessions' / path.name).to_pylist()
+            practice = {s['session_key'] for s in sessions if s['session_name'].startswith('Practice')}
+            rows = [r for r in pq.read_table(path).to_pylist() if r['session_key'] in practice]
+            write_parquet(rows, path, int_columns=synthetic.INTS)
         elif not (table == 'jolpica/qualifying' and keep_qualifying):
             path.unlink()
     return dst
@@ -139,3 +147,80 @@ def test_one_row_per_driver_per_race(out):
     table = features.feature_table(out, 'race_week')
     assert len(table) == 4 * len(synthetic.RACES)
     assert not table.duplicated(['race_id', 'driver_id']).any()
+
+
+def test_scrambled_non_practice_laps_of_round_k_change_no_feature(out, tmp_path):
+    copy = tmp_path / 'laps'
+    shutil.copytree(out, copy)
+    race_key = {s['session_key'] for s in pq.read_table(copy / 'parquet/openf1/sessions/2026-02.parquet').to_pylist()
+                if s['session_name'] == 'Race'}
+    for table in ('laps', 'stints'):
+        path = copy / 'parquet' / 'openf1' / table / '2026-02.parquet'
+        rows = pq.read_table(path).to_pylist()
+        for row in rows:
+            if row['session_key'] in race_key:
+                if table == 'laps':
+                    row['lap_duration'] = 200.0 - row['lap_duration']
+                else:
+                    row['lap_end'] = 2
+        write_parquet(rows, path, int_columns=synthetic.INTS)
+    for stage in STAGES:
+        pd.testing.assert_frame_equal(features_of(out, '2026-02-alpha', stage), features_of(copy, '2026-02-alpha', stage))
+
+
+def test_practice_long_run_pace_is_a_team_delta_from_this_weekend(out):
+    post = features_of(out, '2025-03-alpha', 'post_quali').set_index('driver_id')
+    delta = post['team_fp_longrun_delta_pct']
+    assert delta['d1'] == delta['d2'] == 0.0
+    assert delta['d3'] == pytest.approx(0.6 / 91.5 * 100, abs=0.15)
+    # Practice data is a post_quali input only.
+    assert 'team_fp_longrun_delta_pct' not in features_of(out, '2025-03-alpha', 'race_week')
+    # No OpenF1 data before 2023: unknown.
+    assert features_of(out, '2022-01-alpha', 'post_quali')['team_fp_longrun_delta_pct'].isna().all()
+
+
+def test_round_1_track_team_and_reliability_features(out):
+    first = features_of(out, '2025-01-alpha', 'post_quali')  # only 2022 alpha before: one race at the circuit
+    assert first['track_grid_finish_corr'].between(-1, 1).all()
+    assert features_of(out, '2025-02-beta', 'post_quali')['track_grid_finish_corr'].isna().all()  # new circuit
+    later = features_of(out, '2025-03-alpha', 'post_quali')
+    assert np.allclose(later['grid_x_overtake'], np.log(later['grid']) * later['track_grid_finish_corr'])
+    assert features_of(out, '2025-02-beta', 'post_quali')['grid_x_overtake'].isna().all()
+    # Race pace minus qualifying pace needs earlier OpenF1 races in the era.
+    assert features_of(out, '2025-01-alpha', 'pre_season')['team_race_minus_quali_pct'].isna().all()
+    assert features_of(out, '2025-03-alpha', 'pre_season')['team_race_minus_quali_pct'].notna().all()
+    # Current-season reliability: unknown at a season's first race.
+    assert features_of(out, '2026-01-beta', 'pre_season')['team_dnf_rate_season'].isna().all()
+    assert features_of(out, '2025-03-alpha', 'pre_season')['team_dnf_rate_season'].between(0, 1).all()
+
+
+def test_round_features_extend_the_previous_round():
+    for stage in STAGES:
+        assert set(features.ROUNDS['r0'][stage]) < set(features.ROUNDS['r1'][stage])
+    assert features.FEATURES == features.ROUNDS[features.CURRENT_ROUND]
+
+
+def test_championship_order_counts_sprints_and_breaks_ties():
+    results = pd.DataFrame({
+        'season': [2025] * 6 + [2024] * 3,
+        'driver_id': ['a', 'b', 'c', 'a', 'b', 'c', 'c', 'b', 'a'],
+        'position': [1.0, 2.0, 3.0, 3.0, 1.0, 2.0, 1.0, 2.0, 3.0],
+        'points': [25.0, 18.0, 15.0, 15.0, 25.0, 18.0, 25.0, 18.0, 15.0],
+    })
+    sprints = pd.DataFrame({'season': [2025], 'driver_id': ['c'], 'points': [8.0]})
+    # 2025: a 40, b 43, c 41 (33 + 8 sprint); a rookie with nothing goes to the back.
+    order = features.championship_order(results, sprints, 2025, ['a', 'b', 'c', 'rookie'])
+    assert order == {'b': 1, 'c': 2, 'a': 3, 'rookie': 4}
+    # Equal points: more wins first.
+    tied = pd.DataFrame({'season': [2025] * 4, 'driver_id': ['a', 'b', 'a', 'b'],
+                         'position': [1.0, 2.0, 3.0, 2.0], 'points': [25.0, 18.0, 15.0, 22.0]})
+    assert features.championship_order(tied, sprints.iloc[0:0], 2025, ['b', 'a']) == {'a': 1, 'b': 2}
+    # No race yet this season: last season's order.
+    assert features.championship_order(results[results.season == 2024], sprints.iloc[0:0], 2025,
+                                       ['a', 'b', 'c']) == {'c': 1, 'b': 2, 'a': 3}
+
+
+def test_championship_position_is_in_every_stage_table(out):
+    for stage in STAGES:
+        table = features_of(out, '2025-03-alpha', stage)
+        assert sorted(table['champ_position']) == [1, 2, 3, 4]

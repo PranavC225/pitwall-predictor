@@ -35,14 +35,31 @@ BASE = [
 ]
 FORM = ['driver_last3_finish', 'team_gap_trend']
 QUALI = ['grid', 'quali_gap_pct', 'front_row', 'pole_x_track_pole_win']
-FEATURES = {'pre_season': BASE, 'race_week': BASE + FORM, 'post_quali': BASE + FORM + QUALI}
+# Feature round 1: aimed at beating the grid after qualifying.
+BASE_R1 = ['track_grid_finish_corr', 'team_race_minus_quali_pct', 'team_dnf_rate_season']
+QUALI_R1 = ['grid_x_overtake', 'team_fp_longrun_delta_pct']
+
+# Each feature round is a named list per stage; every round's columns are built into one table.
+ROUNDS = {
+    'r0': {'pre_season': BASE, 'race_week': BASE + FORM, 'post_quali': BASE + FORM + QUALI},
+    'r1': {'pre_season': BASE + BASE_R1, 'race_week': BASE + BASE_R1 + FORM,
+           'post_quali': BASE + BASE_R1 + FORM + QUALI + QUALI_R1},
+}
+CURRENT_ROUND = 'r1'
+FEATURES = ROUNDS[CURRENT_ROUND]
 KEYS = ['race_id', 'season', 'round', 'date', 'circuit_id', 'driver_id', 'constructor_id']
+BASELINE_INPUTS = ['champ_position']  # inputs of the pre-qualifying baseline, not model features
 
 TEAM_WINDOW = 5
 HALF_LIFE_DAYS = 730.0
 MAX_PIT_LANE_S = 60.0
 MAX_QUALI_GAP_PCT = 7.0  # the 107% rule: a bigger gap means no clean lap, not slower pace
-NOT_A_START ={'Did not start', 'Did not qualify', 'Did not prequalify', 'Withdrew'}
+TRACK_PRIOR_RACES = 3.0  # overtaking difficulty shrinks toward the all-circuit mean as if from 3 races
+SEASON_DNF_PRIOR_STARTS = 4.0  # current-season DNF rate shrinks toward the era rate as if from 4 starts
+LONG_RUN_MIN_LAPS = 5
+LONG_RUN_TOLERANCE = 1.04  # laps more than 4% over the run's median are traffic or cool-down laps
+PRACTICE = {'Practice 1', 'Practice 2', 'Practice 3'}
+NOT_A_START = {'Did not start', 'Did not qualify', 'Did not prequalify', 'Withdrew'}
 
 
 def era(season: int) -> int:
@@ -74,9 +91,10 @@ def list_races(out: Path) -> pd.DataFrame:
     return races.sort_values(['date', 'race_id']).reset_index(drop=True)
 
 
-def _weekend(out: Path, table: str, race_id: str, columns: list[str]) -> pd.DataFrame:
-    """Only the named columns of one race's rows: the entry list, grid or qualifying, never its results."""
-    folder = read_folder(out / 'parquet' / 'jolpica' / table)
+def _weekend(out: Path, source: str, table: str, race_id: str, columns: list[str]) -> pd.DataFrame:
+    """Only the named columns of one race's rows: the entry list, grid, qualifying or practice laps, never its
+    results."""
+    folder = read_folder(out / 'parquet' / source / table)
     if folder is None:
         return pd.DataFrame(columns=columns)
     return _pandas(folder.filter(pc.equal(folder.column('race_id'), race_id)), columns)
@@ -104,6 +122,79 @@ def _quali_gaps(quali: pd.DataFrame) -> pd.DataFrame:
                          'quali_position': quali['position'].astype(float)})
 
 
+STINT_COLUMNS = ['race_id', 'session_key', 'driver_number', 'stint_number', 'lap_start', 'lap_end']
+
+
+def practice_long_runs(laps: pd.DataFrame, stints: pd.DataFrame, sessions: pd.DataFrame,
+                       entrants: pd.DataFrame) -> pd.DataFrame:
+    """Per race and team: long-run pace in practice, as % slower than the fastest team, averaged over sessions.
+
+    A long run is a tyre stint with at least LONG_RUN_MIN_LAPS clean laps: out-laps, in-laps and laps more than
+    4% over the stint median are dropped. A driver's value is his fastest long run in the session, a team's the
+    faster of its drivers. Cars not on the race entry list (practice stand-ins) are left out.
+    """
+    columns = ['race_id', 'constructor_id', 'team_fp_longrun_delta_pct']
+    practice = set(sessions.loc[sessions['session_name'].isin(PRACTICE), 'session_key'])
+    laps = laps[laps['session_key'].isin(practice) & laps['lap_duration'].notna()].copy()
+    stints = stints[stints['session_key'].isin(practice)]
+    if laps.empty or stints.empty:
+        return pd.DataFrame(columns=columns)
+    laps['driver_number'] = laps['driver_number'].astype(float)
+    pit_out = laps['is_pit_out_lap'].astype('boolean').fillna(False).astype(bool)
+    in_laps = laps.loc[pit_out, ['session_key', 'driver_number', 'lap_number']].assign(
+        lap_number=lambda f: f['lap_number'] - 1, in_lap=True)
+    laps = laps[~pit_out].merge(in_laps, on=['session_key', 'driver_number', 'lap_number'], how='left')
+    laps = laps[laps['in_lap'].isna()]
+    stints = stints.astype({'driver_number': float})
+    runs = laps.merge(stints[['session_key', 'driver_number', 'stint_number', 'lap_start', 'lap_end']],
+                      on=['session_key', 'driver_number'])
+    runs = runs[(runs['lap_number'] > runs['lap_start']) & (runs['lap_number'] < runs['lap_end'])]
+    key = ['race_id', 'session_key', 'driver_number', 'stint_number']
+    runs = runs[runs['lap_duration'] <= LONG_RUN_TOLERANCE * runs.groupby(key)['lap_duration'].transform('median')]
+    per_run = runs.groupby(key)['lap_duration'].agg(['size', 'median']).reset_index()
+    per_run = per_run[per_run['size'] >= LONG_RUN_MIN_LAPS]
+    driver = per_run.groupby(['race_id', 'session_key', 'driver_number'])['median'].min().reset_index()
+    teams = entrants[['race_id', 'driver_number', 'constructor_id']].dropna().astype({'driver_number': float})
+    team = driver.merge(teams, on=['race_id', 'driver_number'])
+    team = team.groupby(['race_id', 'session_key', 'constructor_id'])['median'].min().reset_index()
+    best = team.groupby('session_key')['median'].transform('min')
+    team['delta'] = (team['median'] - best) / best * 100
+    # Capped like the qualifying gap: a bigger gap means a broken run, not pace.
+    result = team.groupby(['race_id', 'constructor_id'])['delta'].mean().clip(upper=MAX_QUALI_GAP_PCT).reset_index()
+    return result.rename(columns={'delta': 'team_fp_longrun_delta_pct'})
+
+
+def _standings(results: pd.DataFrame, sprints: pd.DataFrame) -> pd.DataFrame:
+    points = results.groupby('driver_id')['points'].sum().add(
+        sprints.groupby('driver_id')['points'].sum(), fill_value=0.0)
+    finishes = results.dropna(subset=['position'])
+    countback = pd.crosstab(finishes['driver_id'], finishes['position'].astype(int))
+    return countback.reindex(points.index, fill_value=0).assign(points=points)
+
+
+def championship_order(results: pd.DataFrame, sprints: pd.DataFrame, season: int,
+                       entrants: list[str]) -> dict[str, int]:
+    """Drivers' championship order among the entrants, from earlier races of the season (race and sprint
+    points); ties go to more wins, then more seconds, and so on, then to last season's order. Before the first
+    race of a season, last season's order. Drivers with no points and no last season go to the back."""
+    current = _standings(results[results['season'] == season], sprints[sprints['season'] == season])
+    last = _standings(results[results['season'] == season - 1], sprints[sprints['season'] == season - 1])
+    last_rank = {d: i for i, d in enumerate(_order(last))}
+
+    def key(driver: str) -> tuple[Any, ...]:
+        row = current.loc[driver] if driver in current.index else None
+        points = float(row['points']) if row is not None else 0.0
+        countback = tuple(-int(row.get(p, 0)) for p in range(1, 31)) if row is not None else (0,) * 30
+        return (-points, *countback, last_rank.get(driver, len(last_rank)), driver)
+
+    return {driver: i + 1 for i, driver in enumerate(sorted(entrants, key=key))}
+
+
+def _order(standings: pd.DataFrame) -> list[str]:
+    columns = [c for c in range(1, 31) if c in standings.columns]
+    return list(standings.sort_values(['points', *columns], ascending=False).index)
+
+
 class History:
     """Everything known before one race date, read through read_before."""
 
@@ -113,39 +204,60 @@ class History:
 
         races = read('jolpica', 'races', ['race_id', 'season', 'circuit_id', 'date'])
         results = read('jolpica', 'results', ['race_id', 'driver_id', 'driver_number', 'constructor_id', 'grid',
-                                              'position', 'status'])
+                                              'position', 'points', 'status'])
         quali = read('jolpica', 'qualifying', ['race_id', 'driver_id', 'position', 'q1', 'q2', 'q3'])
+        sprints = read('jolpica', 'sprint_results', ['race_id', 'driver_id', 'points'])
         sessions = read('openf1', 'sessions', ['race_id', 'session_key', 'session_name'])
         laps = read('openf1', 'laps', ['race_id', 'session_key', 'driver_number', 'lap_number', 'lap_duration',
                                        'is_pit_out_lap'])
+        stints = read('openf1', 'stints', STINT_COLUMNS)
         pit = read('openf1', 'pit', ['race_id', 'session_key', 'driver_number', 'lap_number', 'lane_duration',
                                      'pit_duration'])
         race_control = read('openf1', 'race_control', ['race_id', 'session_key', 'message'])
 
         results = results.merge(races, on='race_id', how='inner')
-        for column in ('grid', 'position', 'driver_number'):
+        for column in ('grid', 'position', 'driver_number', 'points'):
             results[column] = results[column].astype(float)
         results['started'] = ~results['status'].isin(NOT_A_START)
         status = results['status'].astype(object).fillna('').astype(str)
         results['classified'] = (status == 'Finished') | (status == 'Lapped') | status.str.startswith('+')
         self.results = results.merge(_quali_gaps(quali), on=['race_id', 'driver_id'], how='left')
+        self.sprints = sprints.merge(races, on='race_id', how='inner').astype({'points': float})
 
         # Per-race aggregates: each uses only its own race's rows, so cutting them by date later is the same
         # as computing them from a read_before at that date.
         race_sessions = set(sessions.loc[sessions['session_name'] == 'Race', 'session_key'])
+        self.longrun = practice_long_runs(laps, stints, sessions, self.results)  # a weekend input, never cut
         laps, pit = self._race_rows(laps, race_sessions), self._race_rows(pit, race_sessions)
         self.quali_gap = self._team_quali_gap()
         self.pace = self._race_pace(laps, pit)
         self.pit_lane = self._pit_lane(pit)
         self.sc = self._safety_car_races(race_control[race_control['session_key'].isin(race_sessions)], races)
+        self.track_corr = self._grid_finish_corr()
+        both = self.pace.merge(self.quali_gap, on=['race_id', 'constructor_id', 'date', 'season'],
+                               suffixes=('_pace', '_quali'))
+        self.race_minus_quali = both.assign(value=both['value_pace'] - both['value_quali'])
 
     def until(self, before: str) -> History:
         """The same history cut to races before a date."""
         cut = object.__new__(History)
-        for name in ('results', 'quali_gap', 'pace', 'pit_lane', 'sc'):
+        for name in ('results', 'sprints', 'quali_gap', 'pace', 'pit_lane', 'sc', 'track_corr', 'race_minus_quali'):
             frame = getattr(self, name)
             setattr(cut, name, frame[frame['date'] < before])
         return cut
+
+    def _grid_finish_corr(self) -> pd.DataFrame:
+        """Per race: Spearman correlation of grid slot and finishing position among classified starters.
+        Near 1 means the race finished in grid order: overtaking was hard."""
+        rows = self.results[self.results['started'] & self.results['classified'] & (self.results['grid'] > 0)]
+        rows = rows.dropna(subset=['grid', 'position'])
+        if rows.empty:
+            return pd.DataFrame(columns=['race_id', 'value', 'circuit_id', 'date', 'season'])
+        ranked = rows.assign(g=rows.groupby('race_id')['grid'].rank(), p=rows.groupby('race_id')['position'].rank())
+        values = ranked.groupby('race_id')[['g', 'p']].apply(
+            lambda r: r['g'].corr(r['p']) if len(r) >= 3 else np.nan).rename('value').reset_index()
+        meta = self.results[['race_id', 'circuit_id', 'date', 'season']].drop_duplicates('race_id')
+        return values.merge(meta, on='race_id').dropna(subset=['value'])
 
     @staticmethod
     def _race_rows(table: pd.DataFrame, race_sessions: set[Any]) -> pd.DataFrame:
@@ -226,6 +338,30 @@ def _teammate_wins(results: pd.DataFrame, column: str) -> pd.DataFrame:
     return rows.assign(won=(rows[column] == best).astype(float))
 
 
+def _shrunk_track_corr(per_race: pd.DataFrame, circuit: str) -> float:
+    """Mean grid-finish correlation at the circuit, shrunk toward the all-circuit mean; NaN with no race here."""
+    here = per_race.loc[per_race['circuit_id'] == circuit, 'value']
+    if here.empty:
+        return np.nan
+    n = float(len(here))
+    return float((n * here.mean() + TRACK_PRIOR_RACES * per_race['value'].mean()) / (n + TRACK_PRIOR_RACES))
+
+
+def _shrunk_rate(outcomes: pd.Series, prior: float) -> float:
+    """This season's DNF rate, shrunk toward the era rate; NaN before the team's first start of the season."""
+    if outcomes.empty or np.isnan(prior):
+        return np.nan
+    return float((outcomes.sum() + SEASON_DNF_PRIOR_STARTS * prior) / (len(outcomes) + SEASON_DNF_PRIOR_STARTS))
+
+
+def stage_columns(stage: str) -> list[str]:
+    """Every round's features for a stage, in order: the feature table holds them all."""
+    columns: list[str] = []
+    for features in ROUNDS.values():
+        columns += [c for c in features[stage] if c not in columns]
+    return columns
+
+
 def _features(history: History, race: dict[str, Any], entrants: pd.DataFrame) -> pd.DataFrame:
     before, season, circuit = race['date'], int(race['season']), race['circuit_id']
     results = history.results
@@ -248,13 +384,17 @@ def _features(history: History, race: dict[str, Any], entrants: pd.DataFrame) ->
             (changed['grid'] - changed['position']).abs().groupby(changed['race_id']).mean()),
         'track_dnf_rate': _mean(1.0 - here_started['classified'].astype(float)),
         'track_sc_rate': _mean(sc_here['sc'].astype(float)),
+        'track_grid_finish_corr': _shrunk_track_corr(history.track_corr, circuit),
     }
+    champ = championship_order(results, history.sprints, season, list(entrants['driver_id']))
 
     rows = []
     for entrant in entrants.itertuples(index=False):
         driver, team = entrant.driver_id, entrant.constructor_id
         mine = started[started['driver_id'] == driver]
         team_era = started[(started['constructor_id'] == team) & (started['season'].map(era) == era(season))]
+        team_era_dnf = _mean(1.0 - team_era['classified'].astype(float))
+        team_season = team_era[team_era['season'] == season]
         gaps = _last_in_era(quali_gap, team, season)
         q = quali_h2h[quali_h2h['driver_id'] == driver]
         r = race_h2h[race_h2h['driver_id'] == driver]
@@ -266,7 +406,10 @@ def _features(history: History, race: dict[str, Any], entrants: pd.DataFrame) ->
             'team_quali_gap_pct': _mean(gaps),
             'team_race_pace_delta_pct': _mean(_last_in_era(pace, team, season)),
             'team_pit_lane_s': _mean(_last_in_era(pit, team, season)),
-            'team_dnf_rate': _mean(1.0 - team_era['classified'].astype(float)),
+            'team_dnf_rate': team_era_dnf,
+            'team_dnf_rate_season': _shrunk_rate(1.0 - team_season['classified'].astype(float), team_era_dnf),
+            'team_race_minus_quali_pct': _mean(_last_in_era(history.race_minus_quali, team, season)),
+            'champ_position': champ[driver],
             'driver_h2h_quali': _decayed_mean(q['won'], q['date'], before),
             'driver_h2h_race': _decayed_mean(r['won'], r['date'], before),
             'driver_positions_gained': _decayed_mean(g['value'], g['date'], before),
@@ -285,7 +428,7 @@ def _compute(out: Path, race: dict[str, Any], stages: tuple[str, ...],
              everything: History | None = None) -> dict[str, pd.DataFrame]:
     with_grid = 'post_quali' in stages
     entry_columns = ['driver_id', 'driver_number', 'constructor_id'] + (['grid'] if with_grid else [])
-    entrants = _weekend(out, 'results', race['race_id'], entry_columns)
+    entrants = _weekend(out, 'jolpica', 'results', race['race_id'], entry_columns)
     entrants = entrants.drop_duplicates('driver_id').sort_values('driver_id').reset_index(drop=True)
     history = History(out, race['date']) if everything is None else everything.until(race['date'])
     base = _features(history, race, entrants)
@@ -295,11 +438,15 @@ def _compute(out: Path, race: dict[str, Any], stages: tuple[str, ...],
 
     tables = {}
     for stage in stages:
-        table = base[KEYS + [c for c in FEATURES[stage] if c in base.columns]].copy()
+        columns = stage_columns(stage)
+        table = base[KEYS + BASELINE_INPUTS + [c for c in columns if c in base.columns]].copy()
         if stage == 'post_quali':
+            table = table.merge(_weekend_long_runs(out, race, entrants, everything), on='constructor_id', how='left')
+            table['grid_x_overtake'] = np.log(entrants['grid'].astype(float).where(
+                entrants['grid'] != 0, float(len(entrants))).to_numpy()) * table['track_grid_finish_corr']
             grid = entrants['grid'].astype(float)
             grid = grid.where(grid != 0, float(len(entrants)))  # 0 = pit-lane start: back of the grid
-            quali = _quali_gaps(_weekend(out, 'qualifying', race['race_id'],
+            quali = _quali_gaps(_weekend(out, 'jolpica', 'qualifying', race['race_id'],
                                          ['race_id', 'driver_id', 'position', 'q1', 'q2', 'q3']))
             table['grid'] = grid.to_numpy()
             table = table.merge(quali[['driver_id', 'quali_gap_pct']], on='driver_id', how='left')
@@ -307,8 +454,25 @@ def _compute(out: Path, race: dict[str, Any], stages: tuple[str, ...],
             table['front_row'] = np.where(table['grid'].isna(), np.nan, (table['grid'] <= 2).astype(float))
             table['pole_x_track_pole_win'] = np.where(
                 table['grid'].isna(), np.nan, (table['grid'] == 1) * table['track_pole_win_rate'])
-        tables[stage] = table[KEYS + FEATURES[stage]]
+        tables[stage] = table[KEYS + BASELINE_INPUTS + columns]
     return tables
+
+
+def _weekend_long_runs(out: Path, race: dict[str, Any], entrants: pd.DataFrame,
+                       everything: History | None) -> pd.DataFrame:
+    """This weekend's practice long runs, a post_quali input: from the one batch read, or read for this race."""
+    if everything is not None:
+        rows = everything.longrun[everything.longrun['race_id'] == race['race_id']]
+    else:
+        def weekend(table: str, columns: list[str]) -> pd.DataFrame:
+            return _weekend(out, 'openf1', table, race['race_id'], columns)
+
+        rows = practice_long_runs(
+            weekend('laps', ['race_id', 'session_key', 'driver_number', 'lap_number', 'lap_duration',
+                             'is_pit_out_lap']),
+            weekend('stints', STINT_COLUMNS), weekend('sessions', ['race_id', 'session_key', 'session_name']),
+            entrants.assign(race_id=race['race_id']))
+    return rows[['constructor_id', 'team_fp_longrun_delta_pct']].astype({'team_fp_longrun_delta_pct': float})
 
 
 def race_features(out: Path, race: dict[str, Any], stage: str) -> pd.DataFrame:
