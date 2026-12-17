@@ -19,6 +19,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from pitwall_collect.history import read_folder
+
 from . import backtest, features, report
 
 DEV_SEASONS = [2023, 2024, 2025]
@@ -73,6 +75,27 @@ def run(tables: dict[str, pd.DataFrame], labels: pd.DataFrame, seasons: list[int
         print(f'{round_name} {stage} {seasons[0]}-{seasons[-1]}: {runs[stage].race_id.nunique()} races '
               f'in {time.monotonic() - started:.0f} s')
     return runs
+
+
+def opener_sums(tables: dict[str, pd.DataFrame], labels: pd.DataFrame, rounds: list[str],
+                seasons: list[int] = list(range(2019, 2027))) -> pd.DataFrame:
+    """The logistic regression's raw win and podium odds summed over each season opener, before any rescaling:
+    one row per round, stage, target and opener."""
+    rows: list[dict[str, Any]] = []
+    for stage in features.STAGES:
+        table = tables[stage]
+        openers = table.loc[table.groupby('season')['date'].transform('min') == table['date'], 'race_id'].unique()
+        specs = {}
+        for round_name in rounds:
+            def recording(train, test, columns, target, weights, round_name=round_name):  # type: ignore[no-untyped-def]
+                p = backtest.logistic(train, test, columns, target, weights)
+                rows.append({'round': round_name, 'stage': stage, 'target': target,
+                             'race_id': test['race_id'].iloc[0], 'sum': float(p.sum())})
+                return p
+            specs[round_name] = backtest.Spec(recording, features.ROUNDS[round_name][stage],
+                                              backtest.SETTINGS[round_name])
+        backtest.walk_forward(table, labels, stage, seasons, specs, races=list(openers))
+    return pd.DataFrame(rows)
 
 
 TUNING = {'lam': [1.0, 0.85, 0.7], 'season_decay': [None, 0.97, 0.94, 0.9]}
@@ -137,9 +160,58 @@ def tune(tables: dict[str, pd.DataFrame], labels: pd.DataFrame, out: Path) -> No
     print('chosen', best_settings)
 
 
+OPENER_2027 = {'race_id': '2027-01-bahrain', 'season': 2027, 'round': 1, 'date': '2027-03-07',
+               'circuit_id': 'bahrain'}  # placeholder date: the 2027 calendar is not in the data
+
+
+def placeholder_entrants(out: Path, rookie: str = 'rookie_placeholder') -> pd.DataFrame:
+    """The last race's entry list, with the seat of the driver who scored fewest points that season given to a
+    driver with no history: a stand-in 2027 line-up for the dry run."""
+    races = features.list_races(out)
+    results = features._pandas(read_folder(out / 'parquet' / 'jolpica' / 'results'),
+                               ['race_id', 'season', 'driver_id', 'driver_number', 'constructor_id', 'points'])
+    last = races[races['race_id'].isin(set(results['race_id']))].sort_values('date').iloc[-1]
+    entrants = results[results['race_id'] == last['race_id']].drop_duplicates('driver_id')
+    points = results[results['season'] == last['season']].groupby('driver_id')['points'].sum()
+    seat = min(entrants['driver_id'], key=lambda d: (points.get(d, 0.0), d))
+    entrants = entrants[['driver_id', 'driver_number', 'constructor_id']].reset_index(drop=True)
+    entrants.loc[entrants['driver_id'] == seat, ['driver_id', 'driver_number']] = [rookie, 99]
+    return entrants.sort_values('driver_id').reset_index(drop=True)
+
+
+def dry_run(out: Path, tables: dict[str, pd.DataFrame], labels: pd.DataFrame, race: dict[str, Any],
+            entrants: pd.DataFrame, stage: str = 'pre_season') -> pd.DataFrame:
+    """Odds for a race that has not happened: its features from all history before it, a model trained on every
+    labelled race before it. Writes nothing."""
+    table = features.race_features(out, race, stage, entrants=entrants)
+    data = tables[stage].merge(labels[['race_id', 'driver_id', 'win', 'podium']], on=['race_id', 'driver_id'])
+    train = data[data['date'] < race['date']].dropna(subset=['win'])
+    weights = train['season'].map(lambda s: backtest.era_weight(int(s), int(race['season']))).to_numpy(dtype=float)
+    settings = backtest.SETTINGS[features.CURRENT_ROUND]
+    spec = backtest.Spec(backtest.logistic, features.ROUNDS[features.CURRENT_ROUND][stage], settings)
+    p_win, p_podium, _ = backtest.fit_predict(train, table, spec, weights)
+    return backtest.prepare(table, settings).assign(p_win=p_win, p_podium=p_podium)
+
+
+def print_dry_run(result: pd.DataFrame, columns: list[str]) -> None:
+    for target in ('win', 'podium'):
+        top = result.sort_values(f'p_{target}', ascending=False).head(5)
+        print(f'top 5, {target}: ' + ', '.join(f"{r.driver_id} ({r.constructor_id}) {getattr(r, 'p_' + target):.1%}"
+                                                for r in top.itertuples()))
+    ranked = result.sort_values('p_win', ascending=False).reset_index(drop=True)
+    for row in ranked[ranked['is_rookie'] == 1].itertuples():
+        print(f'rookie {row.driver_id} ({row.constructor_id}): win {row.p_win:.1%}, podium {row.p_podium:.1%}, '
+              f'rank {row.Index + 1} of {len(ranked)}')
+    print(f"sums: win {result['p_win'].sum():.3f}, podium {result['p_podium'].sum():.3f}; "
+          f"season start flag {int(result['is_season_start'].min())}-{int(result['is_season_start'].max())}")
+    missing = result[columns].isna().sum()
+    print('features left to the imputer: ' + (', '.join(f'{c} ({n})' for c, n in missing[missing > 0].items())
+                                              or 'none'))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog='pitwall_model')
-    parser.add_argument('command', nargs='?', choices=['dev', 'test', 'tune'], default='dev')
+    parser.add_argument('command', nargs='?', choices=['dev', 'test', 'tune', 'dryrun'], default='dev')
     parser.add_argument('--round', default=features.CURRENT_ROUND, choices=list(features.ROUNDS))
     parser.add_argument('--commit', help='git commit of the frozen features (test only)')
     parser.add_argument('--note', default='')
@@ -152,6 +224,13 @@ def main() -> None:
     log = args.reports / 'rounds.json'
     tables = load_features(args.data, args.cache, args.rebuild)
     labels = features.labels(args.data)
+    if args.command == 'dryrun':
+        entrants = placeholder_entrants(args.data)
+        print(f"2027 opener dry run ({OPENER_2027['race_id']}, pre_season, round {features.CURRENT_ROUND}); "
+              f"line-up: the last race's, one seat to a rookie. Nothing is written.")
+        print_dry_run(dry_run(args.data, tables, labels, OPENER_2027, entrants),
+                      features.ROUNDS[features.CURRENT_ROUND]['pre_season'])
+        return
     if args.command == 'tune':
         tune(tables, labels, args.reports / f'tuning_{features.CURRENT_ROUND}.json')
         return
@@ -168,8 +247,9 @@ def main() -> None:
     args.reports.mkdir(parents=True, exist_ok=True)
     tuning_path = args.reports / f'tuning_{features.CURRENT_ROUND}.json'
     tuning = json.loads(tuning_path.read_text()) if tuning_path.exists() else None
+    openers = opener_sums(tables, labels, list(features.ROUNDS)[-2:])
     (args.reports / 'backtest.md').write_text(report.render(tables, dev, backtest.read_rounds(log), args.data,
-                                                            tuning))
+                                                            tuning, openers))
     print(f'wrote {args.reports / "backtest.md"}')
 
 

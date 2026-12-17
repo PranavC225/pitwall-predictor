@@ -247,3 +247,58 @@ def test_logit_shift_sums_to_3_keeps_order_and_the_win_floor():
     assert (p >= p_win - 1e-12).all()
     assert (np.diff(p) <= 1e-12).all()  # the raw order survives
     assert np.allclose(backtest.logit_shift(np.full(3, 0.2), np.full(3, 1 / 3)), 1.0 - 1e-12)
+
+
+
+def test_season_start_preparation_fills_rookies_and_openers_only_when_asked():
+    frame = pd.DataFrame({
+        'is_rookie': [1, 0], 'is_season_start': [1, 1],
+        'driver_h2h_quali': [np.nan, np.nan], 'driver_h2h_race': [np.nan, 0.7],
+        'driver_positions_gained': [np.nan, 1.0], 'driver_last3_finish': [np.nan, 4.0],
+        'champ_points_share': [np.nan, 0.2],
+        'team_dnf_rate_season': [np.nan, np.nan], 'team_dnf_rate_last_season': [0.1, 0.2]})
+    assert backtest.prepare(frame, backtest.Settings()).equals(frame)
+    ready = backtest.prepare(frame, backtest.Settings(season_start=True))
+    rookie, veteran = ready.iloc[0], ready.iloc[1]
+    for column, value in features.ROOKIE_DEFAULTS.items():
+        assert rookie[column] == value
+    assert np.isnan(veteran['driver_h2h_quali'])  # not a rookie: left to the imputer
+    assert veteran['driver_h2h_race'] == 0.7
+    assert list(ready['team_dnf_rate_season']) == [0.1, 0.2]
+    assert frame['driver_h2h_quali'].isna().all()  # the input is not changed
+
+
+def test_coverage_guard_drops_features_known_in_too_few_training_races():
+    train = pd.DataFrame({'race_id': ['a', 'a', 'b', 'c'], 'x': [1.0, 2.0, np.nan, 3.0], 'y': [np.nan, np.nan, np.nan, 5.0]})
+    assert backtest.known_columns(train, ['x', 'y'], None) == ['x', 'y']
+    assert backtest.known_columns(train, ['x', 'y'], 2) == ['x']
+
+
+def test_imputation_and_scaling_are_fitted_on_training_rows_only():
+    rng = np.random.default_rng(0)
+    train = pd.DataFrame({'x': rng.normal(size=200), 'z': rng.normal(size=200)})
+    train.loc[::7, 'x'] = np.nan
+    train['win'] = (rng.uniform(size=200) < 0.2).astype(int)
+    test = pd.DataFrame({'x': [0.3, np.nan], 'z': [0.1, 0.2]})
+    weights = np.ones(200)
+    base = backtest.logistic(train, test, ['x', 'z'], 'win', weights)
+    extreme = test.copy()
+    extreme.loc[1, 'z'] = 1e6
+    assert backtest.logistic(train, extreme, ['x', 'z'], 'win', weights)[0] == pytest.approx(base[0])
+
+
+def test_dry_run_predicts_an_opener_with_a_rookie(tmp_path):
+    from pitwall_model import __main__ as cli
+
+    out = synthetic.write(tmp_path / 'collector')
+    tables = features.feature_tables(out)
+    labels = features.labels(out)
+    race = {'race_id': '2027-01-alpha', 'season': 2027, 'round': 1, 'date': '2027-03-01', 'circuit_id': 'alpha'}
+    entrants = cli.placeholder_entrants(out, rookie='rookie_x')
+    assert 'rookie_x' in set(entrants['driver_id']) and len(entrants) == 4
+    result = cli.dry_run(out, tables, labels, race, entrants)
+    assert result['p_win'].sum() == pytest.approx(1.0) and result['p_podium'].sum() == pytest.approx(3.0)
+    rookie = result.set_index('driver_id').loc['rookie_x']
+    assert rookie['is_rookie'] == 1 and (result['is_season_start'] == 1).all()
+    for column in set(features.ROOKIE_DEFAULTS) & set(result.columns):
+        assert rookie[column] == features.ROOKIE_DEFAULTS[column]

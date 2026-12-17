@@ -2075,5 +2075,714 @@
     ]
    }
   }
+ },
+ {
+  "round": "r3",
+  "scored_on": "2026-12-17",
+  "commit": "7d38484",
+  "note": "r3 adds season-start handling: is_rookie with fixed rookie defaults, last season's DNF rate at an opener (is_season_start drives it and is not a model feature), and the OpenF1 qualifying gap when Jolpica has no times. It keeps r2's settings; no tuning. Tried on dev and not kept: is_season_start as a feature (opener checks failing 19 of 48 against 13) and a coverage guard against the 2023 OpenF1 cold start (pooled dev win Brier 0.02997 -> 0.03037). The Miami fix also changes r2's own dev rows at 2025-06-miami post_quali; everything else reproduces r2 exactly.",
+  "features": {
+   "pre_season": [
+    "team_quali_gap_pct",
+    "team_race_pace_delta_pct",
+    "team_pit_lane_s",
+    "team_dnf_rate",
+    "driver_h2h_quali",
+    "driver_h2h_race",
+    "driver_positions_gained",
+    "driver_log_starts_since_2018",
+    "driver_starts_here_since_2018",
+    "driver_has_raced_here",
+    "driver_seasons_since_2018",
+    "track_pole_win_rate",
+    "track_positions_changed",
+    "track_dnf_rate",
+    "track_sc_rate",
+    "track_grid_finish_corr",
+    "team_race_minus_quali_pct",
+    "team_dnf_rate_season",
+    "champ_position",
+    "champ_points_share",
+    "is_rookie"
+   ],
+   "race_week": [
+    "team_quali_gap_pct",
+    "team_race_pace_delta_pct",
+    "team_pit_lane_s",
+    "team_dnf_rate",
+    "driver_h2h_quali",
+    "driver_h2h_race",
+    "driver_positions_gained",
+    "driver_log_starts_since_2018",
+    "driver_starts_here_since_2018",
+    "driver_has_raced_here",
+    "driver_seasons_since_2018",
+    "track_pole_win_rate",
+    "track_positions_changed",
+    "track_dnf_rate",
+    "track_sc_rate",
+    "track_grid_finish_corr",
+    "team_race_minus_quali_pct",
+    "team_dnf_rate_season",
+    "driver_last3_finish",
+    "team_gap_trend",
+    "champ_position",
+    "champ_points_share",
+    "is_rookie"
+   ],
+   "post_quali": [
+    "team_quali_gap_pct",
+    "team_race_pace_delta_pct",
+    "team_pit_lane_s",
+    "team_dnf_rate",
+    "driver_h2h_quali",
+    "driver_h2h_race",
+    "driver_positions_gained",
+    "driver_log_starts_since_2018",
+    "driver_starts_here_since_2018",
+    "driver_has_raced_here",
+    "driver_seasons_since_2018",
+    "track_pole_win_rate",
+    "track_positions_changed",
+    "track_dnf_rate",
+    "track_sc_rate",
+    "track_grid_finish_corr",
+    "team_race_minus_quali_pct",
+    "team_dnf_rate_season",
+    "driver_last3_finish",
+    "team_gap_trend",
+    "grid",
+    "quali_gap_pct",
+    "front_row",
+    "pole_x_track_pole_win",
+    "grid_x_overtake",
+    "team_fp_longrun_delta_pct",
+    "is_rookie"
+   ]
+  },
+  "settings": {
+   "podium": "logit",
+   "lam": 1.0,
+   "season_decay": 0.97,
+   "calibrate": false,
+   "season_start": true,
+   "min_known_races": null
+  },
+  "test_temperature": {
+   "pre_season": null,
+   "race_week": null,
+   "post_quali": null
+  },
+  "dev": {
+   "pre_season": [
+    {
+     "competitor": "model",
+     "brier_win": 0.03195513059169156,
+     "brier_podium": 0.08080164306123375,
+     "log_loss_win": 0.11112138567585972,
+     "log_loss_podium": 0.2605324102805556,
+     "ece_win": 0.007652212485497391,
+     "ece_podium": 0.010718221474091367,
+     "favourite_given": 0.5193630662949028,
+     "favourite_won": 0.4714285714285714,
+     "races": 70
+    },
+    {
+     "competitor": "lightgbm",
+     "brier_win": 0.034155205454966094,
+     "brier_podium": 0.08526652864622254,
+     "log_loss_win": 0.12077723985245681,
+     "log_loss_podium": 0.2716130472793189,
+     "ece_win": 0.01569838111330261,
+     "ece_podium": 0.024129418584098603,
+     "favourite_given": 0.6045241588318173,
+     "favourite_won": 0.4714285714285714,
+     "races": 70
+    },
+    {
+     "competitor": "champ",
+     "brier_win": 0.03588575324386325,
+     "brier_podium": 0.08646089733920595,
+     "log_loss_win": 0.12497232087486539,
+     "log_loss_podium": 0.2805556995180482,
+     "ece_win": 0.006387304390037711,
+     "ece_podium": 0.015283308271245691,
+     "favourite_given": 0.4993475640138321,
+     "favourite_won": 0.4714285714285714,
+     "races": 70
+    },
+    {
+     "competitor": "uniform",
+     "brier_win": 0.04756747130985356,
+     "brier_podium": 0.1276561139691333,
+     "log_loss_win": 0.19873458069693994,
+     "log_loss_podium": 0.42309346602254394,
+     "ece_win": 0.0,
+     "ece_podium": 2.7755575615628914e-17,
+     "favourite_given": 0.05007518796992479,
+     "favourite_won": 0.05007518796992479,
+     "races": 70
+    }
+   ],
+   "race_week": [
+    {
+     "competitor": "model",
+     "brier_win": 0.03164221239471303,
+     "brier_podium": 0.08086667927565451,
+     "log_loss_win": 0.1094582156574708,
+     "log_loss_podium": 0.2615042223677848,
+     "ece_win": 0.007388439961110941,
+     "ece_podium": 0.015484807707899511,
+     "favourite_given": 0.5213193180265158,
+     "favourite_won": 0.4857142857142857,
+     "races": 70
+    },
+    {
+     "competitor": "lightgbm",
+     "brier_win": 0.03470777165803739,
+     "brier_podium": 0.08595709977527374,
+     "log_loss_win": 0.12251708705538729,
+     "log_loss_podium": 0.27313009581578507,
+     "ece_win": 0.01725183342521125,
+     "ece_podium": 0.030064817900238957,
+     "favourite_given": 0.6012201687578942,
+     "favourite_won": 0.45714285714285713,
+     "races": 70
+    },
+    {
+     "competitor": "champ",
+     "brier_win": 0.03588575324386325,
+     "brier_podium": 0.08646089733920595,
+     "log_loss_win": 0.12497232087486539,
+     "log_loss_podium": 0.2805556995180482,
+     "ece_win": 0.006387304390037711,
+     "ece_podium": 0.015283308271245691,
+     "favourite_given": 0.4993475640138321,
+     "favourite_won": 0.4714285714285714,
+     "races": 70
+    },
+    {
+     "competitor": "uniform",
+     "brier_win": 0.04756747130985356,
+     "brier_podium": 0.1276561139691333,
+     "log_loss_win": 0.19873458069693994,
+     "log_loss_podium": 0.42309346602254394,
+     "ece_win": 0.0,
+     "ece_podium": 2.7755575615628914e-17,
+     "favourite_given": 0.05007518796992479,
+     "favourite_won": 0.05007518796992479,
+     "races": 70
+    }
+   ],
+   "post_quali": [
+    {
+     "competitor": "model",
+     "brier_win": 0.026116281641823533,
+     "brier_podium": 0.06428093106207236,
+     "log_loss_win": 0.08659772369137393,
+     "log_loss_podium": 0.21688832815550957,
+     "ece_win": 0.010103766556242857,
+     "ece_podium": 0.016286573349346595,
+     "favourite_given": 0.5816510968692937,
+     "favourite_won": 0.6142857142857143,
+     "races": 70
+    },
+    {
+     "competitor": "lightgbm",
+     "brier_win": 0.026614713788871484,
+     "brier_podium": 0.06714318272390427,
+     "log_loss_win": 0.09098622604634651,
+     "log_loss_podium": 0.21892473517550112,
+     "ece_win": 0.011478585987075383,
+     "ece_podium": 0.014011321852292653,
+     "favourite_given": 0.6697861834105996,
+     "favourite_won": 0.6428571428571429,
+     "races": 70
+    },
+    {
+     "competitor": "grid",
+     "brier_win": 0.031020099482110552,
+     "brier_podium": 0.0680818842303984,
+     "log_loss_win": 0.11049593010443906,
+     "log_loss_podium": 0.2343624057018156,
+     "ece_win": 0.008974424727766071,
+     "ece_podium": 0.01735717267728027,
+     "favourite_given": 0.4960982445041646,
+     "favourite_won": 0.5857142857142857,
+     "races": 70
+    },
+    {
+     "competitor": "uniform",
+     "brier_win": 0.04756747130985356,
+     "brier_podium": 0.1276561139691333,
+     "log_loss_win": 0.19873458069693994,
+     "log_loss_podium": 0.42309346602254394,
+     "ece_win": 0.0,
+     "ece_podium": 2.7755575615628914e-17,
+     "favourite_given": 0.05007518796992479,
+     "favourite_won": 0.05007518796992479,
+     "races": 70
+    }
+   ]
+  },
+  "test": {
+   "pre_season": [
+    {
+     "competitor": "model",
+     "brier_win": 0.03707135337924115,
+     "brier_podium": 0.08245586817055155,
+     "log_loss_win": 0.12452616101537216,
+     "log_loss_podium": 0.24439688576423463,
+     "ece_win": 0.011940798638035864,
+     "ece_podium": 0.041855646239667026,
+     "favourite_given": 0.37154118485837945,
+     "favourite_won": 0.34782608695652173,
+     "races": 23
+    },
+    {
+     "competitor": "lightgbm",
+     "brier_win": 0.03590520390919607,
+     "brier_podium": 0.07934046517766792,
+     "log_loss_win": 0.12068854116856291,
+     "log_loss_podium": 0.23995678344172647,
+     "ece_win": 0.017852583234806145,
+     "ece_podium": 0.03104610233444616,
+     "favourite_given": 0.4890958055875196,
+     "favourite_won": 0.34782608695652173,
+     "races": 23
+    },
+    {
+     "competitor": "champ",
+     "brier_win": 0.03643433986782542,
+     "brier_podium": 0.08758469373319219,
+     "log_loss_win": 0.12527529431459986,
+     "log_loss_podium": 0.2677033058237385,
+     "ece_win": 0.01890925638100482,
+     "ece_podium": 0.05551888068648963,
+     "favourite_given": 0.44701581141403324,
+     "favourite_won": 0.34782608695652173,
+     "races": 23
+    },
+    {
+     "competitor": "uniform",
+     "brier_win": 0.04338842975206614,
+     "brier_podium": 0.1177685950413223,
+     "log_loss_win": 0.18490739916777563,
+     "log_loss_podium": 0.3983071138052843,
+     "ece_win": 0.0,
+     "ece_podium": 5.551115123125783e-17,
+     "favourite_given": 0.04545454545454544,
+     "favourite_won": 0.04545454545454544,
+     "races": 23
+    }
+   ],
+   "race_week": [
+    {
+     "competitor": "model",
+     "brier_win": 0.036918253895460496,
+     "brier_podium": 0.08225264716063525,
+     "log_loss_win": 0.12336357094991858,
+     "log_loss_podium": 0.24390380787486768,
+     "ece_win": 0.010499067601603218,
+     "ece_podium": 0.036046306944137,
+     "favourite_given": 0.3828560583832368,
+     "favourite_won": 0.30434782608695654,
+     "races": 23
+    },
+    {
+     "competitor": "lightgbm",
+     "brier_win": 0.03485496735233115,
+     "brier_podium": 0.08016729514108416,
+     "log_loss_win": 0.11697019441718737,
+     "log_loss_podium": 0.24264922917548512,
+     "ece_win": 0.01505749118131148,
+     "ece_podium": 0.025103135099756695,
+     "favourite_given": 0.49069666788397254,
+     "favourite_won": 0.34782608695652173,
+     "races": 23
+    },
+    {
+     "competitor": "champ",
+     "brier_win": 0.03643433986782542,
+     "brier_podium": 0.08758469373319219,
+     "log_loss_win": 0.12527529431459986,
+     "log_loss_podium": 0.2677033058237385,
+     "ece_win": 0.01890925638100482,
+     "ece_podium": 0.05551888068648963,
+     "favourite_given": 0.44701581141403324,
+     "favourite_won": 0.34782608695652173,
+     "races": 23
+    },
+    {
+     "competitor": "uniform",
+     "brier_win": 0.04338842975206614,
+     "brier_podium": 0.1177685950413223,
+     "log_loss_win": 0.18490739916777563,
+     "log_loss_podium": 0.3983071138052843,
+     "ece_win": 0.0,
+     "ece_podium": 5.551115123125783e-17,
+     "favourite_given": 0.04545454545454544,
+     "favourite_won": 0.04545454545454544,
+     "races": 23
+    }
+   ],
+   "post_quali": [
+    {
+     "competitor": "model",
+     "brier_win": 0.02515733083821931,
+     "brier_podium": 0.06844234118412583,
+     "log_loss_win": 0.08541216426973228,
+     "log_loss_podium": 0.21175542665809416,
+     "ece_win": 0.011276424080742073,
+     "ece_podium": 0.016631056238886253,
+     "favourite_given": 0.521989628970044,
+     "favourite_won": 0.6086956521739131,
+     "races": 23
+    },
+    {
+     "competitor": "lightgbm",
+     "brier_win": 0.023195533411054983,
+     "brier_podium": 0.06363156293255186,
+     "log_loss_win": 0.07680329074702778,
+     "log_loss_podium": 0.19474088050190108,
+     "ece_win": 0.012164489856508363,
+     "ece_podium": 0.02137418427155444,
+     "favourite_given": 0.5814240216691708,
+     "favourite_won": 0.6086956521739131,
+     "races": 23
+    },
+    {
+     "competitor": "grid",
+     "brier_win": 0.025552736035277964,
+     "brier_podium": 0.06813791548966777,
+     "log_loss_win": 0.09804384794775038,
+     "log_loss_podium": 0.22194913171615727,
+     "ece_win": 0.012855794765099186,
+     "ece_podium": 0.027586134052135922,
+     "favourite_given": 0.5143811850009484,
+     "favourite_won": 0.6521739130434783,
+     "races": 23
+    },
+    {
+     "competitor": "uniform",
+     "brier_win": 0.04338842975206614,
+     "brier_podium": 0.1177685950413223,
+     "log_loss_win": 0.18490739916777563,
+     "log_loss_podium": 0.3983071138052843,
+     "ece_win": 0.0,
+     "ece_podium": 5.551115123125783e-17,
+     "favourite_given": 0.04545454545454544,
+     "favourite_won": 0.04545454545454544,
+     "races": 23
+    }
+   ]
+  },
+  "test_races": {
+   "pre_season": 23,
+   "race_week": 23,
+   "post_quali": 23
+  },
+  "test_calibration": {
+   "pre_season": {
+    "win": [
+     {
+      "bin": "(-0.001, 0.02]",
+      "n": 329,
+      "mean_predicted": 0.0028230515730340473,
+      "observed": 0.0
+     },
+     {
+      "bin": "(0.02, 0.05]",
+      "n": 49,
+      "mean_predicted": 0.037641850394390594,
+      "observed": 0.02040816326530612
+     },
+     {
+      "bin": "(0.05, 0.1]",
+      "n": 54,
+      "mean_predicted": 0.0707332694560791,
+      "observed": 0.1111111111111111
+     },
+     {
+      "bin": "(0.1, 0.2]",
+      "n": 44,
+      "mean_predicted": 0.13998594077156035,
+      "observed": 0.1590909090909091
+     },
+     {
+      "bin": "(0.2, 0.35]",
+      "n": 19,
+      "mean_predicted": 0.2845716483656265,
+      "observed": 0.2631578947368421
+     },
+     {
+      "bin": "(0.35, 0.5]",
+      "n": 8,
+      "mean_predicted": 0.40045514477558686,
+      "observed": 0.375
+     },
+     {
+      "bin": "(0.5, 0.7]",
+      "n": 3,
+      "mean_predicted": 0.5457616471393786,
+      "observed": 0.3333333333333333
+     }
+    ],
+    "podium": [
+     {
+      "bin": "(-0.001, 0.02]",
+      "n": 264,
+      "mean_predicted": 0.005974867005785604,
+      "observed": 0.0
+     },
+     {
+      "bin": "(0.02, 0.05]",
+      "n": 57,
+      "mean_predicted": 0.03042733249133205,
+      "observed": 0.0
+     },
+     {
+      "bin": "(0.05, 0.1]",
+      "n": 11,
+      "mean_predicted": 0.07218785742703272,
+      "observed": 0.2727272727272727
+     },
+     {
+      "bin": "(0.1, 0.2]",
+      "n": 29,
+      "mean_predicted": 0.15327851089055639,
+      "observed": 0.20689655172413793
+     },
+     {
+      "bin": "(0.2, 0.35]",
+      "n": 61,
+      "mean_predicted": 0.2601176125012623,
+      "observed": 0.36065573770491804
+     },
+     {
+      "bin": "(0.35, 0.5]",
+      "n": 36,
+      "mean_predicted": 0.40190727320857533,
+      "observed": 0.25
+     },
+     {
+      "bin": "(0.5, 0.7]",
+      "n": 38,
+      "mean_predicted": 0.5869527339806249,
+      "observed": 0.6052631578947368
+     },
+     {
+      "bin": "(0.7, 0.9]",
+      "n": 10,
+      "mean_predicted": 0.7809093821593719,
+      "observed": 0.6
+     }
+    ]
+   },
+   "race_week": {
+    "win": [
+     {
+      "bin": "(-0.001, 0.02]",
+      "n": 333,
+      "mean_predicted": 0.00258091672193109,
+      "observed": 0.0
+     },
+     {
+      "bin": "(0.02, 0.05]",
+      "n": 43,
+      "mean_predicted": 0.03725059002422271,
+      "observed": 0.046511627906976744
+     },
+     {
+      "bin": "(0.05, 0.1]",
+      "n": 55,
+      "mean_predicted": 0.06712470735871125,
+      "observed": 0.09090909090909091
+     },
+     {
+      "bin": "(0.1, 0.2]",
+      "n": 42,
+      "mean_predicted": 0.13667409586818371,
+      "observed": 0.11904761904761904
+     },
+     {
+      "bin": "(0.2, 0.35]",
+      "n": 22,
+      "mean_predicted": 0.2750046191374405,
+      "observed": 0.3181818181818182
+     },
+     {
+      "bin": "(0.35, 0.5]",
+      "n": 8,
+      "mean_predicted": 0.41294388375953994,
+      "observed": 0.375
+     },
+     {
+      "bin": "(0.5, 0.7]",
+      "n": 3,
+      "mean_predicted": 0.5843185794208418,
+      "observed": 0.3333333333333333
+     }
+    ],
+    "podium": [
+     {
+      "bin": "(-0.001, 0.02]",
+      "n": 270,
+      "mean_predicted": 0.005925519690465097,
+      "observed": 0.0
+     },
+     {
+      "bin": "(0.02, 0.05]",
+      "n": 51,
+      "mean_predicted": 0.03044115989015944,
+      "observed": 0.0
+     },
+     {
+      "bin": "(0.05, 0.1]",
+      "n": 11,
+      "mean_predicted": 0.06986757062996235,
+      "observed": 0.2727272727272727
+     },
+     {
+      "bin": "(0.1, 0.2]",
+      "n": 28,
+      "mean_predicted": 0.15804534108071372,
+      "observed": 0.2857142857142857
+     },
+     {
+      "bin": "(0.2, 0.35]",
+      "n": 63,
+      "mean_predicted": 0.26130180576836115,
+      "observed": 0.30158730158730157
+     },
+     {
+      "bin": "(0.35, 0.5]",
+      "n": 38,
+      "mean_predicted": 0.41751540089844685,
+      "observed": 0.2894736842105263
+     },
+     {
+      "bin": "(0.5, 0.7]",
+      "n": 36,
+      "mean_predicted": 0.589568270903806,
+      "observed": 0.6111111111111112
+     },
+     {
+      "bin": "(0.7, 0.9]",
+      "n": 9,
+      "mean_predicted": 0.7890823279891077,
+      "observed": 0.6666666666666666
+     }
+    ]
+   },
+   "post_quali": {
+    "win": [
+     {
+      "bin": "(-0.001, 0.02]",
+      "n": 367,
+      "mean_predicted": 0.003222861309987501,
+      "observed": 0.0
+     },
+     {
+      "bin": "(0.02, 0.05]",
+      "n": 56,
+      "mean_predicted": 0.03251885004533841,
+      "observed": 0.03571428571428571
+     },
+     {
+      "bin": "(0.05, 0.1]",
+      "n": 33,
+      "mean_predicted": 0.06953697757303076,
+      "observed": 0.030303030303030304
+     },
+     {
+      "bin": "(0.1, 0.2]",
+      "n": 14,
+      "mean_predicted": 0.1462165364578842,
+      "observed": 0.14285714285714285
+     },
+     {
+      "bin": "(0.2, 0.35]",
+      "n": 12,
+      "mean_predicted": 0.27475016863162566,
+      "observed": 0.3333333333333333
+     },
+     {
+      "bin": "(0.35, 0.5]",
+      "n": 10,
+      "mean_predicted": 0.42860860855685534,
+      "observed": 0.6
+     },
+     {
+      "bin": "(0.5, 0.7]",
+      "n": 13,
+      "mean_predicted": 0.5637225708724567,
+      "observed": 0.5384615384615384
+     },
+     {
+      "bin": "(0.7, 0.9]",
+      "n": 1,
+      "mean_predicted": 0.7429209958852433,
+      "observed": 1.0
+     }
+    ],
+    "podium": [
+     {
+      "bin": "(-0.001, 0.02]",
+      "n": 288,
+      "mean_predicted": 0.004407777448477545,
+      "observed": 0.0
+     },
+     {
+      "bin": "(0.02, 0.05]",
+      "n": 41,
+      "mean_predicted": 0.030629755762337636,
+      "observed": 0.04878048780487805
+     },
+     {
+      "bin": "(0.05, 0.1]",
+      "n": 13,
+      "mean_predicted": 0.06827933789278892,
+      "observed": 0.15384615384615385
+     },
+     {
+      "bin": "(0.1, 0.2]",
+      "n": 40,
+      "mean_predicted": 0.14636606748833947,
+      "observed": 0.125
+     },
+     {
+      "bin": "(0.2, 0.35]",
+      "n": 44,
+      "mean_predicted": 0.2667242974234243,
+      "observed": 0.3181818181818182
+     },
+     {
+      "bin": "(0.35, 0.5]",
+      "n": 34,
+      "mean_predicted": 0.41683434195238817,
+      "observed": 0.4117647058823529
+     },
+     {
+      "bin": "(0.5, 0.7]",
+      "n": 18,
+      "mean_predicted": 0.6305890242288522,
+      "observed": 0.5555555555555556
+     },
+     {
+      "bin": "(0.7, 0.9]",
+      "n": 27,
+      "mean_predicted": 0.7985409096756507,
+      "observed": 0.7777777777777778
+     },
+     {
+      "bin": "(0.9, 1.0]",
+      "n": 1,
+      "mean_predicted": 0.9130223060690065,
+      "observed": 1.0
+     }
+    ]
+   }
+  }
  }
 ]

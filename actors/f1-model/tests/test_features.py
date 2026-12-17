@@ -34,7 +34,8 @@ PRACTICE_TABLES = {'openf1/sessions', 'openf1/laps', 'openf1/stints'}
 
 def truncated_copy(src: Path, dst: Path, k: dict, keep_qualifying: bool) -> Path:
     """Deletes everything from round k onward except round k's calendar row and entry list and, if asked
-    (post_quali), its qualifying, grid and practice-session rows: the inputs a prediction for round k may use."""
+    (post_quali), its qualifying, grid, practice- and qualifying-session rows: the inputs a prediction for round k
+    may use."""
     shutil.copytree(src, dst)
     dates = {f'{s}-{r:02d}': d for s, r, _, d in synthetic.RACES}
     for path in (dst / 'parquet').glob('*/*/*.parquet'):
@@ -49,7 +50,8 @@ def truncated_copy(src: Path, dst: Path, k: dict, keep_qualifying: bool) -> Path
             write_parquet(pq.read_table(path, columns=keep).to_pylist(), path, int_columns=synthetic.INTS)
         elif keep_qualifying and table in PRACTICE_TABLES:
             sessions = pq.read_table(path.parent.parent / 'sessions' / path.name).to_pylist()
-            practice = {s['session_key'] for s in sessions if s['session_name'].startswith('Practice')}
+            practice = {s['session_key'] for s in sessions
+                        if s['session_name'].startswith('Practice') or s['session_name'] == 'Qualifying'}
             rows = [r for r in pq.read_table(path).to_pylist() if r['session_key'] in practice]
             write_parquet(rows, path, int_columns=synthetic.INTS)
         elif not (table == 'jolpica/qualifying' and keep_qualifying):
@@ -200,6 +202,7 @@ def test_round_features_extend_the_previous_round():
     for stage in STAGES:
         assert set(features.ROUNDS['r0'][stage]) < set(features.ROUNDS['r1'][stage])
         assert set(features.ROUNDS['r1'][stage]) <= set(features.ROUNDS['r2'][stage])
+        assert set(features.ROUNDS['r2'][stage]) | set(features.SEASON_START) == set(features.ROUNDS['r3'][stage])
     assert set(features.CHAMP) <= set(features.ROUNDS['r2']['pre_season'])
     assert features.FEATURES == features.ROUNDS[features.CURRENT_ROUND]
 
@@ -245,3 +248,28 @@ def test_no_column_appears_twice(out):
     for stage in STAGES:
         table = features_of(out, '2025-03-alpha', stage)
         assert not table.columns.duplicated().any()
+
+
+def test_season_start_and_rookie_flags(out):
+    opener = features_of(out, '2025-01-alpha', 'pre_season')
+    assert (opener['is_season_start'] == 1).all() and (opener['is_rookie'] == 0).all()
+    assert (features_of(out, '2025-02-beta', 'pre_season')['is_season_start'] == 0).all()
+    first = features_of(out, '2022-01-alpha', 'pre_season')
+    assert (first['is_rookie'] == 1).all()  # no start anywhere in the data before this race
+
+
+def test_last_seasons_dnf_rate_stands_in_at_a_season_opener(out):
+    opener = features_of(out, '2026-01-beta', 'pre_season')
+    assert opener['team_dnf_rate_season'].isna().all()
+    known = opener.set_index('constructor_id')['team_dnf_rate_last_season']
+    assert known.drop('green').between(0, 1).all()
+    assert np.isnan(known['green'])  # a team new this season has no last season
+    later = features_of(out, '2026-02-alpha', 'pre_season')
+    assert later['team_dnf_rate_season'].notna().all()
+
+
+def test_blank_jolpica_qualifying_times_fall_back_to_openf1_qualifying_laps(out):
+    table = features_of(out, '2026-03-beta', 'post_quali').sort_values('grid')
+    assert table['quali_gap_pct'].notna().all()
+    assert table['quali_gap_pct'].iloc[0] == pytest.approx(0.0)
+    assert table['quali_gap_pct'].is_monotonic_increasing  # synthetic grid is the qualifying order
