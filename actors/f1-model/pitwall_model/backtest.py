@@ -5,17 +5,19 @@ from __future__ import annotations
 import json
 import warnings
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pandas as pd
+from scipy.optimize import minimize_scalar
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-from .features import FEATURES, era
+from .features import CURRENT_ROUND, FEATURES, era
 
 LOG_LOSS_MIN = 1e-6  # as in src/lib/model.ts
 ERA_WEIGHTS = (1.0, 0.3, 0.1)  # target season's era, one era back, two eras back
@@ -55,10 +57,75 @@ def normalise_win(p: np.ndarray) -> np.ndarray:
     return _bounded_scale(p, 1.0, np.zeros(len(p)), 1.0)
 
 
+PODIUM_BOUNDS = (1e-12, 1.0 - 1e-12)  # podium odds stay strictly inside (0, 1)
+WIN_FLOOR = 1e-9
+
+
 def normalise_podium(p: np.ndarray, floor: np.ndarray | None = None) -> np.ndarray:
-    """Sums to 3, each in [floor, 1]; floor is the driver's win odds, so podium odds never fall below them."""
+    """The 'rescale' podium method (rounds r0 and r1, and the baselines): scales separate podium odds to sum to
+    3, each between the driver's win odds and just under 1."""
     floor = np.zeros(len(p)) if floor is None else np.asarray(floor, dtype=float)
-    return _bounded_scale(np.maximum(p, floor), min(3.0, float(len(p))), floor, 1.0)
+    return _bounded_scale(np.maximum(p, floor), min(3.0, float(len(p))), floor, PODIUM_BOUNDS[1])
+
+
+def harville(p_win: np.ndarray, lam: float = 1.0) -> np.ndarray:
+    """Podium odds from win odds by a Plackett-Luce (Harville) race order: first place is drawn by the win odds,
+    second and third by p**lam among the drivers left (lam = 1 is plain Harville; lam < 1 gives favourites fewer
+    second and third places). Sums to 3, each at least the win odds."""
+    p = np.clip(np.asarray(p_win, dtype=float), WIN_FLOOR, None)
+    p = p / p.sum()
+    n = len(p)
+    if n <= 3:
+        return np.ones(n)
+    s = p ** lam
+    s = s / s.sum()
+    with np.errstate(divide='ignore', invalid='ignore'):
+        first_second = p[:, None] * s[None, :] / (1.0 - s[:, None])  # [i, j]: i first, j second
+        np.fill_diagonal(first_second, 0.0)
+        left = 1.0 - s[:, None] - s[None, :]
+        third = first_second[:, :, None] * s[None, None, :] / left[:, :, None]  # [i, j, k]: k third
+    idx = np.arange(n)
+    third[idx, :, idx] = 0.0
+    third[:, idx, idx] = 0.0
+    third = np.nan_to_num(third, nan=0.0, posinf=0.0, neginf=0.0)
+    podium = p + first_second.sum(axis=0) + third.sum(axis=(0, 1))
+    return np.clip(podium, *PODIUM_BOUNDS)
+
+
+def logit_shift(raw: np.ndarray, p_win: np.ndarray) -> np.ndarray:
+    """Podium odds from a separate podium model: one shift c of every driver's log-odds per race, chosen so the
+    odds sum to 3, with each at least the driver's win odds. Keeps the model's order and stays inside (0, 1)."""
+    lo, hi = PODIUM_BOUNDS
+    n = len(raw)
+    if n <= 3:
+        return np.full(n, hi)
+    z = np.log(np.clip(raw, lo, hi)) - np.log1p(-np.clip(raw, lo, hi))
+    floor = np.clip(np.asarray(p_win, dtype=float), lo, hi)
+
+    def podium(c: float) -> np.ndarray:
+        return np.clip(np.maximum(1.0 / (1.0 + np.exp(-(z + c))), floor), lo, hi)
+
+    a, b = -60.0, 60.0
+    for _ in range(200):
+        mid = (a + b) / 2
+        a, b = (mid, b) if podium(mid).sum() < 3.0 else (a, mid)
+    return podium((a + b) / 2)
+
+
+def temperature(p_win: np.ndarray, a: float) -> np.ndarray:
+    """Per-race temperature: p ** a, renormalised. a > 1 sharpens, a < 1 softens."""
+    q = np.clip(np.asarray(p_win, dtype=float), WIN_FLOOR, None) ** a
+    return q / q.sum()
+
+
+def season_weights(train: pd.DataFrame, season: int, decay: float | None) -> np.ndarray:
+    """Within-season recency: once k races of the predicted season are in the training rows, rows of earlier
+    seasons weigh decay**k and this season's rows 1, so this season counts more as it goes on (all 1 when off)."""
+    if decay is None:
+        return np.ones(len(train))
+    current = (train['season'] == season).to_numpy()
+    k = train.loc[current, 'race_id'].nunique()
+    return np.where(current, 1.0, decay ** k)
 
 
 def brier(p: np.ndarray, y: np.ndarray) -> float:
@@ -141,6 +208,26 @@ def logistic(train: pd.DataFrame, test: pd.DataFrame, columns: list[str], target
         return model.predict_proba(test[columns])[:, 1]
 
 
+@dataclass(frozen=True)
+class Settings:
+    """Model settings of a feature round, besides its features."""
+    podium: str = 'rescale'  # 'rescale' (r0, r1), 'harville' (from the win odds) or 'logit' (podium model)
+    lam: float = 1.0  # Harville discount for second and third place
+    season_decay: float | None = None  # within-season recency, on top of the era weights (season_weights)
+    calibrate: bool = False  # per-race temperature on the win odds, fitted on the development set
+
+
+@dataclass(frozen=True)
+class Spec:
+    fn: Predictor
+    columns: list[str]
+    settings: Settings = field(default_factory=Settings)
+
+
+CALIBRATION_MIN_RACES = 10
+# Settings per feature round; r2's are chosen on the development set (see reports/tuning_r2.json).
+SETTINGS = {'r0': Settings(), 'r1': Settings(), 'r2': Settings(podium='logit', season_decay=0.97)}
+
 LGBM_PARAMS = {'n_estimators': 300, 'learning_rate': 0.03, 'num_leaves': 7, 'min_child_samples': 40,
                'subsample': 0.8, 'subsample_freq': 1, 'colsample_bytree': 0.8, 'reg_lambda': 1.0,
                'random_state': 0, 'verbose': -1}
@@ -159,11 +246,12 @@ def lightgbm(train: pd.DataFrame, test: pd.DataFrame, columns: list[str], target
 
 
 def walk_forward(table: pd.DataFrame, labels: pd.DataFrame, stage: str, seasons: list[int],
-                 predictors: dict[str, tuple[Predictor, list[str]]] | None = None) -> pd.DataFrame:
+                 predictors: dict[str, Spec] | None = None) -> pd.DataFrame:
     """One row per driver of every race in the seasons, each race trained on every earlier race. Odds come from
-    each predictor (name: (function, feature columns); default 'model', the logistic regression on the current
-    round's features), the stage's baseline (grid after qualifying, championship order before) and uniform 1/N."""
-    predictors = predictors or {'model': (logistic, FEATURES[stage])}
+    each predictor (default 'model': the logistic regression with the current round's features and settings),
+    the stage's baseline (grid after qualifying, championship order before) and uniform 1/N. Calibration is a
+    separate step (calibrate_prequential, apply_temperature): it needs predictions of other races."""
+    predictors = predictors or {'model': Spec(logistic, FEATURES[stage], SETTINGS[CURRENT_ROUND])}
     baseline, order_column = BASELINES[stage]
     data = table.merge(labels[['race_id', 'driver_id', 'win', 'podium']], on=['race_id', 'driver_id'], how='left')
     data = data.dropna(subset=['win'])
@@ -173,10 +261,18 @@ def walk_forward(table: pd.DataFrame, labels: pd.DataFrame, stage: str, seasons:
         train = data[data['date'] < test['date'].iloc[0]]
         season = int(test['season'].iloc[0])
         weights = train['season'].map(lambda s: era_weight(int(s), season)).to_numpy(dtype=float)
-        for name, (predictor, columns) in predictors.items():
-            test[f'p_win_{name}'] = normalise_win(predictor(train, test, columns, 'win', weights))
-            test[f'p_podium_{name}'] = normalise_podium(predictor(train, test, columns, 'podium', weights),
-                                                        floor=test[f'p_win_{name}'].to_numpy())
+        for name, spec in predictors.items():
+            settings = spec.settings
+            w = weights * season_weights(train, season, settings.season_decay)
+            p_win = normalise_win(spec.fn(train, test, spec.columns, 'win', w))
+            test[f'p_win_{name}'] = p_win
+            if settings.podium == 'harville':
+                test[f'p_podium_{name}'] = harville(p_win, settings.lam)
+            else:
+                raw = spec.fn(train, test, spec.columns, 'podium', w)
+                test[f'raw_podium_{name}'] = raw
+                test[f'p_podium_{name}'] = (logit_shift(raw, p_win) if settings.podium == 'logit'
+                                            else normalise_podium(raw, floor=p_win))
         base_win, base_podium = SlotBaseline(order_column).fit(train).predict(test[order_column].to_numpy())
         test[f'p_win_{baseline}'], test[f'p_podium_{baseline}'] = base_win, base_podium
         test['p_win_uniform'] = 1.0 / len(test)
@@ -185,6 +281,49 @@ def walk_forward(table: pd.DataFrame, labels: pd.DataFrame, stage: str, seasons:
         test['train_races'] = train['race_id'].nunique()
         parts.append(test)
     return pd.concat(parts, ignore_index=True)
+
+
+def fit_temperature(predictions: pd.DataFrame, column: str) -> float:
+    """The per-race temperature a that minimises the win log-loss of these predictions."""
+    races = [(g[column].to_numpy(dtype=float), g['win'].to_numpy(dtype=float))
+             for _, g in predictions.groupby('race_id', sort=False)]
+
+    def loss(a: float) -> float:
+        return float(np.mean([log_loss(temperature(p, a), y) for p, y in races]))
+
+    return float(minimize_scalar(loss, bounds=(0.2, 5.0), method='bounded').x)
+
+
+def apply_temperature(predictions: pd.DataFrame, name: str, a: float, settings: Settings) -> pd.DataFrame:
+    """Recomputes a competitor's win odds with temperature a, then its podium odds by the round's method."""
+    out = predictions.copy()
+    for _, race in out.groupby('race_id', sort=False):
+        p_win = temperature(race[f'p_win_{name}'].to_numpy(), a)
+        out.loc[race.index, f'p_win_{name}'] = p_win
+        if settings.podium == 'harville':
+            podium = harville(p_win, settings.lam)
+        elif settings.podium == 'logit':
+            podium = logit_shift(race[f'raw_podium_{name}'].to_numpy(), p_win)
+        else:
+            podium = normalise_podium(race[f'raw_podium_{name}'].to_numpy(), floor=p_win)
+        out.loc[race.index, f'p_podium_{name}'] = podium
+    return out
+
+
+def calibrate_prequential(predictions: pd.DataFrame, name: str, settings: Settings,
+                          min_races: int = CALIBRATION_MIN_RACES) -> tuple[pd.DataFrame, list[float]]:
+    """Calibrates each race with a temperature fitted on the predictions of earlier races only (none for the
+    first min_races), so calibrated scores on the development set stay out of sample."""
+    out = predictions.copy()
+    order = out.drop_duplicates('race_id').sort_values('date')['race_id'].tolist()
+    factors = []
+    for k, race_id in enumerate(order):
+        a = 1.0 if k < min_races else fit_temperature(predictions[predictions['race_id'].isin(order[:k])],
+                                                      f'p_win_{name}')
+        factors.append(a)
+        rows = out['race_id'] == race_id
+        out.loc[rows] = apply_temperature(out.loc[rows], name, a, settings)
+    return out, factors
 
 
 def competitors(predictions: pd.DataFrame) -> list[str]:

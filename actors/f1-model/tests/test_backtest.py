@@ -70,8 +70,8 @@ def test_tied_favourites_count_as_an_even_pick():
 def test_walk_forward_scores_extra_predictors(tables):
     by_stage, labels = tables
     predictions = backtest.walk_forward(by_stage['post_quali'], labels, 'post_quali', seasons=[2026],
-                                        predictors={'model': (backtest.logistic, features.FEATURES['post_quali']),
-                                                    'lightgbm': (backtest.lightgbm, features.FEATURES['post_quali'])})
+                                        predictors={'model': backtest.Spec(backtest.logistic, features.FEATURES['post_quali']),
+                                                    'lightgbm': backtest.Spec(backtest.lightgbm, features.FEATURES['post_quali'])})
     assert {'model', 'lightgbm', 'grid', 'uniform'} <= set(backtest.competitors(predictions))
     for _, race in predictions.groupby('race_id'):
         assert race['p_win_lightgbm'].sum() == pytest.approx(1.0)
@@ -108,3 +108,142 @@ def test_a_round_is_scored_on_the_test_season_only_once(tmp_path):
     with pytest.raises(ValueError, match='already scored'):
         backtest.append_round(log, {'round': 'r1', 'test': {}})
     assert [r['round'] for r in backtest.read_rounds(log)] == ['r1']
+
+
+def _plackett_luce_top3(p, lam):
+    """Brute force: first place drawn by p, second and third by p**lam among the drivers left."""
+    import itertools
+    s = np.asarray(p) ** lam
+    out = np.zeros(len(p))
+    for i, j, k in itertools.permutations(range(len(p)), 3):
+        prob = p[i] * s[j] / (s.sum() - s[i]) * s[k] / (s.sum() - s[i] - s[j])
+        out[[i, j, k]] += prob
+    return out
+
+
+@pytest.mark.parametrize('lam', [1.0, 0.8])
+def test_harville_matches_plackett_luce_enumeration(lam):
+    p = np.array([0.4, 0.25, 0.15, 0.1, 0.06, 0.04])
+    assert np.allclose(backtest.harville(p, lam), _plackett_luce_top3(p, lam))
+
+
+def test_harville_edge_cases():
+    uniform = backtest.harville(np.full(20, 0.05))
+    assert np.allclose(uniform, 3 / 20)
+    near_certain = backtest.harville(np.array([1.0 - 1e-12] + [1e-12 / 19] * 19))
+    assert near_certain.sum() == pytest.approx(3.0)
+    assert ((near_certain > 0) & (near_certain < 1)).all()
+    assert np.allclose(backtest.harville(np.array([0.5, 0.3, 0.2])), 1.0)  # three drivers: all on the podium
+    p = np.array([0.5, 0.3, 0.1, 0.06, 0.04])
+    assert (backtest.harville(p) >= p).all()
+
+
+def test_temperature_keeps_order_and_sum():
+    p = np.array([0.6, 0.3, 0.1])
+    assert np.allclose(backtest.temperature(p, 1.0), p)
+    sharp = backtest.temperature(p, 2.0)
+    assert sharp.sum() == pytest.approx(1.0) and sharp[0] > p[0]
+
+
+def test_fit_temperature_softens_overconfident_odds():
+    rng = np.random.default_rng(0)
+    races = []
+    for r in range(60):
+        truth = rng.dirichlet(np.ones(10))
+        winner = rng.choice(10, p=truth)
+        races.append(pd.DataFrame({'race_id': r, 'p': backtest.temperature(truth, 3.0), 'win': np.eye(10)[winner]}))
+    assert backtest.fit_temperature(pd.concat(races), 'p') < 1.0
+
+
+def test_season_weights_favour_the_current_season_more_as_it_goes_on():
+    def train(k):
+        races = [(2024, f'2024-{i:02d}') for i in range(1, 4)] + [(2025, f'2025-{i:02d}') for i in range(1, k + 1)]
+        return pd.DataFrame([{'season': s, 'race_id': r} for s, r in races for _ in range(2)])
+
+    assert np.allclose(backtest.season_weights(train(3), 2025, None), 1.0)
+    assert np.allclose(backtest.season_weights(train(0), 2025, 0.9), 1.0)  # first race: era weights only
+    previous = []
+    for k in (1, 2, 5):
+        rows = train(k)
+        w = backtest.season_weights(rows, 2025, 0.9)
+        assert np.allclose(w[rows['season'] == 2025], 1.0)
+        previous.append(w[rows['season'] == 2024][0])
+    assert previous == pytest.approx([0.9, 0.81, 0.9 ** 5])
+
+
+def test_season_weights_count_only_races_in_the_training_rows(tables):
+    by_stage, labels = tables
+    seen = []
+
+    def spy(train, test, columns, target, weights):
+        if target == 'win':
+            seen.append((test['race_id'].iloc[0], weights.min()))
+        return backtest.logistic(train, test, columns, target, weights)
+
+    spec = backtest.Spec(spy, features.FEATURES['pre_season'], backtest.Settings(podium='logit', season_decay=0.5))
+    backtest.walk_forward(by_stage['pre_season'], labels, 'pre_season', [2026], {'model': spec})
+    era = backtest.era_weight(2025, 2026)
+    assert [w / era for _, w in seen] == pytest.approx([1.0, 0.5, 0.25])
+
+
+def test_prequential_calibration_uses_only_earlier_races(tables):
+    by_stage, labels = tables
+    predictions = backtest.walk_forward(by_stage['post_quali'], labels, 'post_quali', seasons=[2025, 2026])
+    calibrated, factors = backtest.calibrate_prequential(predictions, 'model', backtest.Settings(podium='harville'), min_races=2)
+    first = predictions['race_id'].isin(sorted(set(predictions['race_id']), key=lambda r: r)[:2])
+    assert np.allclose(calibrated.loc[first, 'p_win_model'], predictions.loc[first, 'p_win_model'])
+    # Flipping the last race's result must not move any earlier race's calibrated odds.
+    last = predictions['date'] == predictions['date'].max()
+    flipped = predictions.copy()
+    flipped.loc[last, 'win'] = 1 - flipped.loc[last, 'win']
+    again, _ = backtest.calibrate_prequential(flipped, 'model', backtest.Settings(podium='harville'), min_races=2)
+    assert np.allclose(again.loc[~last, 'p_win_model'], calibrated.loc[~last, 'p_win_model'])
+
+
+def test_every_podium_probability_is_inside_0_1_and_each_race_sums_to_3(tables):
+    by_stage, labels = tables
+    for stage in features.STAGES:
+        settings = backtest.SETTINGS[features.CURRENT_ROUND]
+        predictions = backtest.walk_forward(
+            by_stage[stage], labels, stage, seasons=[2025, 2026],
+            predictors={'model': backtest.Spec(backtest.logistic, features.FEATURES[stage], settings),
+                        'lightgbm': backtest.Spec(backtest.lightgbm, features.FEATURES[stage], settings)})
+        for competitor in backtest.competitors(predictions):
+            p = predictions[f'p_podium_{competitor}']
+            assert ((p > 0) & (p < 1)).all(), (stage, competitor)
+            assert predictions.groupby('race_id')[f'p_podium_{competitor}'].sum().to_numpy() == pytest.approx(3.0)
+
+
+def test_test_command_logs_settings_and_the_report_renders_with_calibration(tmp_path, monkeypatch):
+    from dataclasses import replace
+
+    from pitwall_model import __main__ as cli
+    from pitwall_model import report
+
+    out = synthetic.write(tmp_path / 'collector')
+    by_stage = {stage: features.feature_table(out, stage) for stage in features.STAGES}
+    labels = features.labels(out)
+    calibrated = replace(backtest.SETTINGS[features.CURRENT_ROUND], podium='logit', calibrate=True)
+    monkeypatch.setitem(backtest.SETTINGS, features.CURRENT_ROUND, calibrated)
+    monkeypatch.setattr(backtest, 'CALIBRATION_MIN_RACES', 1)
+    dev = cli.run(by_stage, labels, [2025], features.CURRENT_ROUND, previous=True)
+    test = cli.run(by_stage, labels, [2026], features.CURRENT_ROUND, previous=False, dev=dev)
+    entry = report.round_entry(features.CURRENT_ROUND, '2026-12-17', 'abc1234', 'note', dev, test)
+    assert entry['settings']['calibrate'] is True
+    assert all(isinstance(a, float) for a in entry['test_temperature'].values())
+    for stage in features.STAGES:
+        sums = test[stage].groupby('race_id')['p_podium_model'].sum()
+        assert sums.to_numpy() == pytest.approx(3.0)
+    text = report.render(by_stage, dev, [entry], out)
+    assert '## Podium odds' in text and 'calibration: on' in text
+
+
+def test_logit_shift_sums_to_3_keeps_order_and_the_win_floor():
+    raw = np.array([0.999, 0.95, 0.6, 0.3, 0.05, 0.001, 1e-7, 0.0])
+    p_win = np.array([0.5, 0.3, 0.1, 0.05, 0.03, 0.01, 0.005, 0.005])
+    p = backtest.logit_shift(raw, p_win)
+    assert p.sum() == pytest.approx(3.0)
+    assert ((p > 0) & (p < 1)).all()
+    assert (p >= p_win - 1e-12).all()
+    assert (np.diff(p) <= 1e-12).all()  # the raw order survives
+    assert np.allclose(backtest.logit_shift(np.full(3, 0.2), np.full(3, 1 / 3)), 1.0 - 1e-12)

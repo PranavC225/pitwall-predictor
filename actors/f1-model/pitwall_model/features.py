@@ -38,14 +38,18 @@ QUALI = ['grid', 'quali_gap_pct', 'front_row', 'pole_x_track_pole_win']
 # Feature round 1: aimed at beating the grid after qualifying.
 BASE_R1 = ['track_grid_finish_corr', 'team_race_minus_quali_pct', 'team_dnf_rate_season']
 QUALI_R1 = ['grid_x_overtake', 'team_fp_longrun_delta_pct']
+# Feature round 2: the pre-qualifying baseline's input as features (the grid is already in after qualifying).
+CHAMP = ['champ_position', 'champ_points_share']
 
 # Each feature round is a named list per stage; every round's columns are built into one table.
 ROUNDS = {
     'r0': {'pre_season': BASE, 'race_week': BASE + FORM, 'post_quali': BASE + FORM + QUALI},
     'r1': {'pre_season': BASE + BASE_R1, 'race_week': BASE + BASE_R1 + FORM,
            'post_quali': BASE + BASE_R1 + FORM + QUALI + QUALI_R1},
+    'r2': {'pre_season': BASE + BASE_R1 + CHAMP, 'race_week': BASE + BASE_R1 + FORM + CHAMP,
+           'post_quali': BASE + BASE_R1 + FORM + QUALI + QUALI_R1},
 }
-CURRENT_ROUND = 'r1'
+CURRENT_ROUND = 'r2'
 FEATURES = ROUNDS[CURRENT_ROUND]
 KEYS = ['race_id', 'season', 'round', 'date', 'circuit_id', 'driver_id', 'constructor_id']
 BASELINE_INPUTS = ['champ_position']  # inputs of the pre-qualifying baseline, not model features
@@ -188,6 +192,19 @@ def championship_order(results: pd.DataFrame, sprints: pd.DataFrame, season: int
         return (-points, *countback, last_rank.get(driver, len(last_rank)), driver)
 
     return {driver: i + 1 for i, driver in enumerate(sorted(entrants, key=key))}
+
+
+def points_share(results: pd.DataFrame, sprints: pd.DataFrame, season: int, entrants: list[str]) -> dict[str, float]:
+    """Each entrant's share of the points scored so far this season (race and sprint); before the season's first
+    race, last season's share. NaN for a driver with no race in that season, or when no points exist yet."""
+    standings = _standings(results[results['season'] == season], sprints[sprints['season'] == season])
+    if standings.empty:
+        standings = _standings(results[results['season'] == season - 1], sprints[sprints['season'] == season - 1])
+    total = float(standings['points'].sum()) if not standings.empty else 0.0
+    if total <= 0:
+        return {driver: np.nan for driver in entrants}
+    return {driver: float(standings.loc[driver, 'points']) / total if driver in standings.index else np.nan
+            for driver in entrants}
 
 
 def _order(standings: pd.DataFrame) -> list[str]:
@@ -387,6 +404,7 @@ def _features(history: History, race: dict[str, Any], entrants: pd.DataFrame) ->
         'track_grid_finish_corr': _shrunk_track_corr(history.track_corr, circuit),
     }
     champ = championship_order(results, history.sprints, season, list(entrants['driver_id']))
+    share = points_share(results, history.sprints, season, list(entrants['driver_id']))
 
     rows = []
     for entrant in entrants.itertuples(index=False):
@@ -410,6 +428,7 @@ def _features(history: History, race: dict[str, Any], entrants: pd.DataFrame) ->
             'team_dnf_rate_season': _shrunk_rate(1.0 - team_season['classified'].astype(float), team_era_dnf),
             'team_race_minus_quali_pct': _mean(_last_in_era(history.race_minus_quali, team, season)),
             'champ_position': champ[driver],
+            'champ_points_share': share[driver],
             'driver_h2h_quali': _decayed_mean(q['won'], q['date'], before),
             'driver_h2h_race': _decayed_mean(r['won'], r['date'], before),
             'driver_positions_gained': _decayed_mean(g['value'], g['date'], before),
@@ -439,6 +458,7 @@ def _compute(out: Path, race: dict[str, Any], stages: tuple[str, ...],
     tables = {}
     for stage in stages:
         columns = stage_columns(stage)
+        columns = [c for c in columns if c not in BASELINE_INPUTS]
         table = base[KEYS + BASELINE_INPUTS + [c for c in columns if c in base.columns]].copy()
         if stage == 'post_quali':
             table = table.merge(_weekend_long_runs(out, race, entrants, everything), on='constructor_id', how='left')
