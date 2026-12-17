@@ -9,9 +9,10 @@ Features and a walk-forward backtest for Pitwall, built from the data `actors/f1
   - `race_week`: adds recent form (last-3 finishes, team-gap trend).
   - `post_quali`: adds this weekend's grid and gap to pole.
   - History is read only through `pitwall_collect.history.read_before` and `read_folder`, cut at each race's date. Missing data stays NaN.
-- **Backtest** (`pitwall_model/backtest.py`): walk-forward over every race of 2026 and of 2025.
+- **Backtest** (`pitwall_model/backtest.py`): walk-forward over every race of the development set (2023–2025). 2026 is the held-out test season, scored once per feature round.
   - It trains on all earlier races, with era weights 1.0 / 0.3 / 0.1.
-  - Competitors: an L2 logistic regression for win and for podium, normalised per race, and the grid-order baseline at `post_quali`. LightGBM runs only when the logistic regression beats the grid on 2026 `post_quali` Brier for both win and podium.
+  - Competitors: the L2 logistic regression for win and for podium (the default model), LightGBM as a comparison, uniform 1/N odds, and a baseline: the grid at `post_quali`, the championship order before the race at `pre_season` and `race_week`. Odds are normalised per race.
+  - Feature rounds are named lists in `features.ROUNDS` (`r0`, `r1`, …); the report compares the current round with the previous one on the dev set.
 - **Report** (`pitwall_model/report.py`): per stage and season, it gives:
   - Brier (win, podium) and log-loss
   - how often the favourite won
@@ -24,9 +25,12 @@ All commands run in Docker, from this folder. The `dev` service mounts `../f1-co
 
 ```bash
 docker compose build dev
-docker compose run --rm dev pytest                        # 26 tests on a synthetic collector output, no network
-docker compose run --rm dev python -m pitwall_model --rebuild   # features (about 2.5 min), backtest, report
+docker compose run --rm dev pytest                        # 36 tests on a synthetic collector output, no network
+docker compose run --rm dev python -m pitwall_model --rebuild   # features (about 3 min), dev backtest, report
 docker compose run --rm dev python -m pitwall_model       # reuses data/features
+# Once per feature round, after its features are committed: score 2026 and log it in reports/rounds.json.
+# It refuses a round that is already logged.
+docker compose run --rm dev python -m pitwall_model test --round r1 --commit "$(git rev-parse --short HEAD)"
 ```
 
 ## Notes

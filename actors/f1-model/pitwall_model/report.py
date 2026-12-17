@@ -1,9 +1,11 @@
-"""Renders reports/backtest.md from walk-forward predictions."""
+"""Renders reports/backtest.md: the development-set backtest of the current feature round, and the log of
+every round's single score on the test season."""
 
 from __future__ import annotations
 
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 
@@ -11,9 +13,14 @@ from pitwall_collect.history import read_folder
 
 from . import backtest, features
 
-NAMES = {'model': 'Logistic regression', 'lightgbm': 'LightGBM', 'grid': 'Grid baseline',
-         'uniform': 'Uniform (reference)'}
-PAIRS = [('model', 'grid'), ('lightgbm', 'grid'), ('lightgbm', 'model')]
+NAMES = {'model': 'Logistic regression', 'model_prev': 'Logistic regression, previous round',
+         'lightgbm': 'LightGBM (comparison)', 'grid': 'Grid baseline', 'champ': 'Championship-order baseline',
+         'uniform': 'Uniform 1/N'}
+ORDER = ['model', 'model_prev', 'lightgbm', 'grid', 'champ', 'uniform']
+COLUMNS = {'brier_win': 'Brier win', 'brier_podium': 'Brier podium', 'log_loss_win': 'log-loss win',
+           'log_loss_podium': 'log-loss podium', 'ece_win': 'calib. error win', 'ece_podium': 'calib. error podium',
+           'favourite': 'favourite: given → won', 'races': 'races'}
+METRICS = ('brier_win', 'brier_podium', 'log_loss_win')
 
 
 def md_table(frame: pd.DataFrame, digits: int = 4) -> str:
@@ -22,49 +29,147 @@ def md_table(frame: pd.DataFrame, digits: int = 4) -> str:
             return f'{value:.{digits}f}'
         return str(value)
 
-    head = '| ' + ' | '.join(frame.columns) + ' |'
+    head = '| ' + ' | '.join(str(c) for c in frame.columns) + ' |'
     rule = '| ' + ' | '.join('---' for _ in frame.columns) + ' |'
     rows = ['| ' + ' | '.join(cell(v) for v in row) + ' |' for row in frame.itertuples(index=False)]
     return '\n'.join([head, rule, *rows])
 
 
-def gate(runs: dict[tuple[int, str], pd.DataFrame]) -> tuple[bool, pd.DataFrame]:
-    """LightGBM is tried only if the model beats the grid on 2026 post_quali Brier, for win and for podium."""
-    table = backtest.summary(runs[2026, 'post_quali']).set_index('competitor')
-    passed = all(table.loc['model', m] < table.loc['grid', m] for m in ('brier_win', 'brier_podium'))
-    return passed, table
+def _summary_records(predictions: pd.DataFrame) -> list[dict[str, Any]]:
+    return backtest.summary(predictions).to_dict('records')
 
 
-def _clarity(predictions: pd.DataFrame) -> str:
-    """Says whether any model's Brier edge over the grid is clear of zero in the race bootstrap."""
+def round_entry(round_name: str, scored_on: str, commit: str, note: str, dev: dict[str, pd.DataFrame],
+                test: dict[str, pd.DataFrame]) -> dict[str, Any]:
+    """One feature round's line in reports/rounds.json: its features, dev scores and its one test score."""
+    return {
+        'round': round_name, 'scored_on': scored_on, 'commit': commit, 'note': note,
+        'features': features.ROUNDS[round_name],
+        'dev': {stage: _summary_records(p) for stage, p in dev.items()},
+        'test': {stage: _summary_records(p) for stage, p in test.items()},
+        'test_races': {stage: int(p['race_id'].nunique()) for stage, p in test.items()},
+        'test_calibration': {stage: {t: backtest.calibration(p[f'p_{t}_model'], p[t]).to_dict('records')
+                                     for t in ('win', 'podium')} for stage, p in test.items()},
+    }
+
+
+def _display(records: list[dict[str, Any]]) -> pd.DataFrame:
+    table = pd.DataFrame(records)
+    table['favourite'] = [f'{g:.0%} → {w:.0%}' for g, w in zip(table['favourite_given'], table['favourite_won'],
+                                                                 strict=True)]
+    table['order'] = table['competitor'].map(ORDER.index)
+    table = table.sort_values('order')
+    table['competitor'] = table['competitor'].map(NAMES)
+    return table[['competitor', *COLUMNS]].rename(columns=COLUMNS)
+
+
+def _baseline(stage: str) -> str:
+    return backtest.BASELINES[stage][0]
+
+
+def _rounds_section(rounds: list[dict[str, Any]]) -> list[str]:
+    lines = ['## Rounds: development set against the test season', '']
+    if not rounds:
+        return [*lines, 'No round has been scored on the test season yet.', '']
+    lines += ['One line per feature round and stage: the logistic regression against the stage\'s baseline, '
+              'mean Brier per race. Dev is 2023–2025, test is 2026, scored once when the round was frozen. '
+              'If dev keeps improving while test does not, the features are overfitting the dev set.', '']
+    rows = []
+    for entry in rounds:
+        for stage in features.STAGES:
+            dev = {r['competitor']: r for r in entry['dev'][stage]}
+            test = {r['competitor']: r for r in entry['test'][stage]}
+            base = _baseline(stage)
+            rows.append({'round': entry['round'], 'stage': stage, 'baseline': NAMES[base].removesuffix(' baseline'),
+                         'dev win: model / base': f"{dev['model']['brier_win']:.4f} / {dev[base]['brier_win']:.4f}",
+                         'dev podium: model / base':
+                             f"{dev['model']['brier_podium']:.4f} / {dev[base]['brier_podium']:.4f}",
+                         'test win: model / base':
+                             f"{test['model']['brier_win']:.4f} / {test[base]['brier_win']:.4f}",
+                         'test podium: model / base':
+                             f"{test['model']['brier_podium']:.4f} / {test[base]['brier_podium']:.4f}",
+                         'scored': f"{entry['scored_on']} ({entry['commit']})"})
+    lines += [md_table(pd.DataFrame(rows)), '']
+    lines += [f"- **{e['round']}**: {e['note']}" for e in rounds if e['note']]
+    return [*lines, '']
+
+
+def _paired_table(predictions: pd.DataFrame, stage: str) -> str:
     present = set(backtest.competitors(predictions))
-    clear, counts = [], []
-    for name in [n for n in ('model', 'lightgbm') if n in present]:
-        for metric in ('brier_win', 'brier_podium'):
-            result = backtest.paired(predictions, name, 'grid', metric)
-            counts.append(f'{NAMES[name]} {metric} {result["a_better"]} of {result["races"]}')
-            if result['ci_high'] < 0:
-                clear.append(f'{NAMES[name]} on {metric}')
-    if clear:
-        return 'The edge over the grid is clear of zero (95% bootstrap over races) for: ' + ', '.join(clear) + '.'
-    return ('None of these edges is clear of zero: every 95% bootstrap interval over races includes no '
-            f'difference. Races where the model scored better than the grid: {"; ".join(counts)}. Treat the gate '
-            'as passed on the agreed rule, not as proof that the model is better than the grid.')
+    pairs = [('model', _baseline(stage)), ('model', 'model_prev'), ('lightgbm', 'model')]
+    rows = []
+    for a, b in [(a, b) for a, b in pairs if {a, b} <= present]:
+        for metric in METRICS:
+            result = backtest.paired(predictions, a, b, metric)
+            rows.append({'pair': f'{NAMES[a]} − {NAMES[b]}', 'metric': COLUMNS[metric],
+                         'mean per race': result['mean_diff'],
+                         '95% bootstrap interval': f"[{result['ci_low']:.4f}, {result['ci_high']:.4f}]",
+                         'races first better': f"{result['a_better']} of {result['races']}"})
+    return md_table(pd.DataFrame(rows))
 
 
-def _second_check(runs: dict[tuple[int, str], pd.DataFrame]) -> str:
-    """The 2025 post_quali result under the same rule as the gate."""
-    if (2025, 'post_quali') not in runs:
-        return ''
-    table = backtest.summary(runs[2025, 'post_quali']).set_index('competitor')
-    parts = []
-    for name in [n for n in ('model', 'lightgbm') if n in table.index]:
-        beats = [m for m in ('brier_win', 'brier_podium') if table.loc[name, m] < table.loc['grid', m]]
-        verdict = 'would pass' if len(beats) == 2 else 'would fail'
-        parts.append(f'{NAMES[name]} {verdict} the same rule (win Brier {table.loc[name, "brier_win"]:.4f}, '
-                     f'podium {table.loc[name, "brier_podium"]:.4f})')
-    return (f'Second check, 2025 `post_quali` against the grid (win Brier {table.loc["grid", "brier_win"]:.4f}, '
-            f'podium {table.loc["grid", "brier_podium"]:.4f}): ' + '; '.join(parts) + '.')
+def _per_season(predictions: pd.DataFrame, stage: str) -> str:
+    base = _baseline(stage)
+    rows = []
+    for season, part in predictions.groupby('season'):
+        table = backtest.summary(part).set_index('competitor')
+        rows.append({'season': int(season), 'races': int(table.loc['model', 'races']),
+                     'Brier win: model': table.loc['model', 'brier_win'], 'Brier win: base': table.loc[base, 'brier_win'],
+                     'Brier podium: model': table.loc['model', 'brier_podium'],
+                     'Brier podium: base': table.loc[base, 'brier_podium']})
+    return md_table(pd.DataFrame(rows))
+
+
+def _dev_section(dev: dict[str, pd.DataFrame]) -> list[str]:
+    races = dev['post_quali']['race_id'].nunique()
+    lines = [f'## Development set: 2023–2025, round {features.CURRENT_ROUND}', '',
+             f'{races} races, each predicted by a model trained on every earlier race. '
+             '"Calibration error" is the size-weighted gap between predicted and observed rates across the '
+             'calibration bins (0 is perfect). "Favourite: given → won" is the favourite\'s average win odds '
+             'against how often the favourite won.', '']
+    for stage in features.STAGES:
+        predictions = dev[stage]
+        lines += [f'### Dev · {stage}', '', md_table(_display(_summary_records(predictions))), '',
+                  'Race by race (negative means the first scored better):', '',
+                  _paired_table(predictions, stage), '',
+                  'By season:', '', _per_season(predictions, stage), '']
+    return lines
+
+
+def _test_section(rounds: list[dict[str, Any]]) -> list[str]:
+    if not rounds:
+        return []
+    entry = rounds[-1]
+    lines = [f"## Test season 2026, round {entry['round']} (scored once on {entry['scored_on']})", '']
+    for stage in features.STAGES:
+        lines += [f'### Test · {stage}', '', md_table(_display(entry['test'][stage])), '']
+    return lines
+
+
+def _calibration_section(dev: dict[str, pd.DataFrame], rounds: list[dict[str, Any]]) -> list[str]:
+    lines = ['## Calibration of the logistic regression', '',
+             'Predictions binned by probability: n is drivers in the bin, `observed` the share that won or made '
+             'the podium. Bins with few drivers are noisy.', '']
+    for stage in features.STAGES:
+        for target in ('win', 'podium'):
+            table = backtest.calibration(dev[stage][f'p_{target}_model'], dev[stage][target])
+            lines += [f'**Dev 2023–2025 · {stage} · {target}**', '', md_table(table, 3), '']
+    if rounds:
+        entry = rounds[-1]
+        for stage in features.STAGES:
+            for target in ('win', 'podium'):
+                table = pd.DataFrame(entry['test_calibration'][stage][target])
+                lines += [f"**Test 2026, round {entry['round']} · {stage} · {target}**", '', md_table(table, 3), '']
+    return lines
+
+
+def _coverage(tables: dict[str, pd.DataFrame]) -> str:
+    table = tables['post_quali']
+    rows = []
+    for column in features.BASELINE_INPUTS + features.FEATURES['post_quali']:
+        known = table.groupby('season')[column].apply(lambda s: s.notna().mean())
+        rows.append({'feature': column, **{str(s): f'{v:.0%}' for s, v in known.items()}})
+    return md_table(pd.DataFrame(rows))
 
 
 def _grid_facts(out: Path) -> dict[str, int]:
@@ -85,102 +190,42 @@ def _statuses(out: Path) -> str:
     return ', '.join(f'{season}: {n}' for season, n in counts.items())
 
 
-def _summary_section(season: int, runs: dict[tuple[int, str], pd.DataFrame]) -> list[str]:
-    lines = [f'## {season}', '']
-    for stage in features.STAGES:
-        predictions = runs[season, stage]
-        table = backtest.summary(predictions)
-        table['competitor'] = table['competitor'].map(NAMES)
-        lines += [f'### {season} · {stage}', '',
-                  md_table(table.rename(columns={'favourite_wins': 'favourite won'})), '']
-        present = set(backtest.competitors(predictions))
-        rows = []
-        for a, b in [(a, b) for a, b in PAIRS if {a, b} <= present]:
-            for metric in ('brier_win', 'brier_podium', 'log_loss_win', 'log_loss_podium'):
-                result = backtest.paired(predictions, a, b, metric)
-                rows.append({'pair': f'{NAMES[a]} − {NAMES[b]}', 'metric': metric,
-                             'mean per race': result['mean_diff'],
-                             '95% bootstrap interval': f"[{result['ci_low']:.4f}, {result['ci_high']:.4f}]",
-                             'races first better': f"{result['a_better']} of {result['races']}"})
-        if rows:
-            lines += ['Race by race (negative means the first scored better):', '', md_table(pd.DataFrame(rows)), '']
-    return lines
-
-
-def _calibration_section(runs: dict[tuple[int, str], pd.DataFrame]) -> list[str]:
-    lines = ['## Calibration', '',
-             'Predictions binned by probability: n is drivers in the bin, `observed` the share that won or made '
-             'the podium. Bins with few drivers are noisy.', '']
-    for season in sorted({s for s, _ in runs}, reverse=True):
-        for stage in features.STAGES:
-            predictions = runs[season, stage]
-            for competitor in [c for c in ('model', 'lightgbm', 'grid') if f'p_win_{c}' in predictions]:
-                for target in ('win', 'podium'):
-                    table = backtest.calibration(predictions[f'p_{target}_{competitor}'], predictions[target])
-                    lines += [f'**{season} · {stage} · {NAMES[competitor]} · {target}**', '', md_table(table, 3), '']
-    return lines
-
-
-def _coverage(tables: dict[str, pd.DataFrame]) -> str:
-    table = tables['post_quali']
-    rows = []
-    for column in features.FEATURES['post_quali']:
-        known = table.groupby('season')[column].apply(lambda s: s.notna().mean())
-        rows.append({'feature': column, **{str(s): f'{v:.0%}' for s, v in known.items()}})
-    return md_table(pd.DataFrame(rows))
-
-
-def render(tables: dict[str, pd.DataFrame], runs: dict[tuple[int, str], pd.DataFrame], out: Path) -> str:
-    passed, gate_table = gate(runs)
+def render(tables: dict[str, pd.DataFrame], dev: dict[str, pd.DataFrame], rounds: list[dict[str, Any]],
+           out: Path) -> str:
     facts = _grid_facts(out)
-    seasons = sorted({s for s, _ in runs}, reverse=True)
-    model_2026 = gate_table.loc['model']
-    grid_2026 = gate_table.loc['grid']
+    new = [c for s in features.STAGES for c in features.FEATURES[s]
+           if c not in features.ROUNDS['r0'][s]]
+    new = list(dict.fromkeys(new))
     lines = [
         '# Walk-forward backtest',
         '',
         f'Generated {date.today().isoformat()} by `actors/f1-model` (`python -m pitwall_model`). '
         'Nothing was written to the app or its database.',
         '',
-        '## Result',
+        '## Protocol',
         '',
-        f'At `post_quali` over the {int(model_2026["races"])} races of 2026, the logistic regression scored a '
-        f'win Brier of {model_2026["brier_win"]:.4f} against the grid baseline\'s {grid_2026["brier_win"]:.4f}, '
-        f'and a podium Brier of {model_2026["brier_podium"]:.4f} against {grid_2026["brier_podium"]:.4f}. '
-        + ('It beats the grid on both, so LightGBM was tried as well.' if passed else
-           'It does not beat the grid on both, so LightGBM was not tried, as agreed.'),
-        '',
-        *([f'LightGBM at the same stage: win Brier {gate_table.loc["lightgbm", "brier_win"]:.4f}, podium Brier '
-           f'{gate_table.loc["lightgbm", "brier_podium"]:.4f}.', ''] if 'lightgbm' in gate_table.index else []),
-        _clarity(runs[2026, 'post_quali']),
-        '',
-        _second_check(runs),
-        '',
-        'The gate was fixed before the run: lower mean per-race Brier than the grid baseline for win and for '
-        'podium, at `post_quali`, over 2026. 2025 is a second check, not part of the gate.',
-        '',
-        '## Set-up',
-        '',
-        f'- Data: {facts["races"]} races from 2018 to 2026, read only through `history.read_before` and '
-        '`read_folder`. One row per driver per race: '
-        f'{len(tables["post_quali"])} rows.',
-        '- Walk-forward: for each race of the test season, train on every race with an earlier date and predict '
-        'that race. Each feature row is built only from races before its own date.',
-        '- Competitors: L2 logistic regression for win and for podium '
-        f'(alpha {backtest.ALPHA:g}, median imputation with missing-value indicators fitted on training rows '
-        'only, standardised). Grid baseline at `post_quali`: each grid slot\'s historical win and podium rate '
-        'from earlier races, smoothed toward the overall rate. A uniform 1/n row is shown as a reference.',
-        '- Odds are normalised per race: win odds sum to 1; podium odds sum to 3, are capped at 1 and never fall '
-        'below the same driver\'s win odds.',
-        '- Scores match `src/lib/model.ts`: Brier is the mean squared error over the drivers of one race, '
-        'log-loss is binary and clamped to [1e-6, 1 − 1e-6], and the tables show the mean over races. '
-        'The app\'s `log_loss` column is the win log-loss.',
-        '- Favourite won: the share of races in which the driver with the highest win odds won.',
+        '- **Development set:** walk-forward over every race of 2023, 2024 and 2025, each trained on every '
+        'earlier race. All feature work is judged here.',
+        '- **Test season:** 2026, scored once at the end of each feature round with '
+        '`python -m pitwall_model test --round <round> --commit <sha>`. The command refuses a round that '
+        '`reports/rounds.json` already holds, so a round cannot be rescored after a look at 2026.',
+        '- **Default model:** the L2 logistic regression. LightGBM runs as a comparison only.',
+        f'- **Feature rounds:** `r0` is the first backtest\'s feature set; `{features.CURRENT_ROUND}` adds '
+        + ', '.join(f'`{c}`' for c in new) + '.',
+        '- **Competitors at every stage:** the logistic regression, LightGBM, uniform odds (1/N win, 3/N podium) '
+        'and a baseline. After qualifying the baseline is the grid: each grid slot\'s historical win and podium '
+        'rate. Before qualifying (`pre_season`, `race_week`) it is the championship order before the race, '
+        'turned into odds the same way: each championship position\'s historical win and podium rate.',
+        '- **Scores** match `src/lib/model.ts`: Brier is the mean squared error over the drivers of one race, '
+        'log-loss is binary and clamped to [1e-6, 1 − 1e-6]; tables show the mean over races. Odds are '
+        'normalised per race: win odds sum to 1; podium odds sum to 3, are capped at 1 and never fall below '
+        'the same driver\'s win odds.',
         '',
     ]
-    for season in seasons:
-        lines += _summary_section(season, runs)
-    lines += _calibration_section(runs)
+    lines += _rounds_section(rounds)
+    lines += _dev_section(dev)
+    lines += _test_section(rounds)
+    lines += _calibration_section(dev, rounds)
     lines += [
         '## Feature coverage',
         '',
@@ -188,46 +233,64 @@ def render(tables: dict[str, pd.DataFrame], runs: dict[tuple[int, str], pd.DataF
         '',
         _coverage(tables),
         '',
+        '## Features of round r1',
+        '',
+        '- `track_grid_finish_corr`: overtaking difficulty. For each earlier race at the circuit, the Spearman '
+        'correlation between grid slot and finishing position among classified starters (near 1: the race '
+        'finished in grid order). Averaged over those races and shrunk toward the all-circuit mean as if from '
+        f'{features.TRACK_PRIOR_RACES:g} average races. Unknown at a circuit with no earlier race. '
+        '`track_positions_changed` (r0) stays.',
+        '- `grid_x_overtake` (`post_quali`): log(grid slot) × `track_grid_finish_corr`, so a slot further back '
+        'costs more where overtaking is hard. Unknown when the track value is unknown.',
+        '- `team_race_minus_quali_pct`: per earlier race, the team\'s race-pace gap minus its qualifying gap (both '
+        'in % of the fastest team), averaged over its last 5 races in the era with both. Positive: slower in the '
+        'race than in qualifying. OpenF1 only, so from 2023.',
+        '- `team_fp_longrun_delta_pct` (`post_quali`): this weekend\'s practice long-run pace. Tyre stints in '
+        f'Practice 1–3 with at least {features.LONG_RUN_MIN_LAPS} laps after dropping out-laps, in-laps and laps '
+        'more than 4% over the stint median; a driver\'s fastest long run, the faster driver per team, as % '
+        'slower than the fastest team, averaged over sessions. Practice stand-ins not on the race entry list '
+        'are left out. Only practice sessions of the weekend are read, never its qualifying, sprint or race laps.',
+        '- `team_dnf_rate_season`: the team\'s DNF rate in earlier races of this season, shrunk toward its era '
+        f'rate as if from {features.SEASON_DNF_PRIOR_STARTS:g} starts. Unknown before its first start of the '
+        'season.',
+        '',
         '## Choices and caveats',
         '',
-        f'- **Grid source.** The grid comes from Jolpica `results.grid`, which already holds penalties and the '
-        f'sprint-set grids of 2021–2022. In {facts["differs"]} of {facts["races"]} races at least one driver\'s '
-        f'grid slot differs from their qualifying position, and in {facts["pole_not_p1"]} races the driver '
-        'starting first did not top qualifying. Grid 0 means a pit-lane start: those drivers '
-        f'({facts["pit_lane_starts"]} in all) are placed at the back. The qualifying gap is from the weekend\'s '
-        'qualifying times, capped at 7% (the 107% rule).',
-        '- **Era weights.** 1.0 / 0.3 / 0.1, relative to the test season: for 2026, 2026 rows weigh 1.0, '
-        '2022–2025 0.3 and 2018–2021 0.1, as in the spec. For the 2025 check the same rule gives 2022–2025 '
-        '1.0 and 2018–2021 0.3. The weights were not tuned.',
+        f'- **Grid source.** The grid comes from Jolpica `results.grid`, which holds penalties and the sprint-set '
+        f'grids of 2021–2022. In {facts["differs"]} of {facts["races"]} races at least one driver\'s grid slot '
+        f'differs from their qualifying position, and in {facts["pole_not_p1"]} races the driver starting first '
+        'did not top qualifying. Grid 0 means a pit-lane start: those drivers '
+        f'({facts["pit_lane_starts"]} in all) are placed at the back. The qualifying gap is capped at 7%.',
+        '- **Championship order** counts race and sprint points from earlier races of the season. Ties go to '
+        'more wins, then more second places, and so on, then to last season\'s order. Before a season\'s '
+        'first race the order is last season\'s final order; drivers with no points and no last season go to '
+        'the back. It is a baseline input only, not a model feature.',
+        '- **Era weights** 1.0 / 0.3 / 0.1, relative to the season of the race being predicted.',
         '- **Team pace and reliability** use only the team\'s races in the current regulation era (2018–21, '
-        '2022–25, 2026). So 2026 round 1 has no team pace: that is correct, not a gap. Constructor ids also '
-        'change with renames, which resets a team\'s history.',
-        '- **Experience** counts starts since 2018 only, because the history starts there. Veterans are '
-        'undercounted, which biases the experience effect the spec wants to measure.',
-        '- **Reliability** treats any status other than Finished, Lapped or “+n Laps” as a DNF. '
-        f'Jolpica\'s status detail shrinks from 2023 (distinct statuses per season: {_statuses(out)}), so '
-        'mechanical failures cannot be told apart from crashes.',
-        '- **`pre_season` against `race_week`.** There is no archived forecast or news, so `race_week` adds only '
-        'recent form (last-3 finishes and the team-gap trend). Weather from the race itself is never used as a '
-        'stand-in forecast.',
-        '- **Pit stops** use race-session rows only, and lane times of 60 s or more (red flags, repairs) are '
-        'dropped. OpenF1 has no pit data for 2023 rounds 1–6, so those are unknown. Race pace uses race laps '
-        'within 107% of the fastest lap, without lap 1, in-laps and out-laps.',
-        '- **Small samples.** One season is 23–24 races, so a difference in mean Brier needs the race-by-race '
-        'count and the bootstrap interval next to it.',
+        '2022–25, 2026). Renamed constructors start a new history.',
+        '- **Experience** counts starts since 2018 only.',
+        '- **Reliability** treats any status other than Finished, Lapped or “+n Laps” as a DNF. Jolpica\'s '
+        f'status detail shrinks from 2023 (distinct statuses per season: {_statuses(out)}).',
+        '- **`pre_season` against `race_week`.** Both are cut at the race date; `race_week` adds only recent form.',
+        '- **OpenF1 features** (race pace, pit stops, practice long runs, safety cars) start in 2023. For the '
+        '2023 dev races no earlier race has them, so the model cannot use them there.',
+        '- **Small samples.** A season is 22–24 races; read differences in means with the race-by-race counts '
+        'and bootstrap intervals next to them.',
         '',
         '## Leakage checks',
         '',
         '`tests/test_features.py` runs on a synthetic collector output:',
         '',
         '- For every race k, the collector output from k onward is deleted, except k\'s calendar row and entry '
-        'list (and its qualifying and grid for `post_quali`). Every feature of k must be unchanged, at every stage.',
-        '- k\'s finishing positions, statuses, points and laps are scrambled; no feature of k may change.',
+        'list. For `post_quali` it also keeps k\'s qualifying, grid and practice-session rows. Every feature of k '
+        'must be unchanged, at every stage.',
+        '- k\'s finishing positions, statuses, points and laps are scrambled, and so are its race-session laps '
+        'and stints; no feature of k may change.',
         '- The full feature table, built with one read and then cut per race, must equal the rows built from '
         'the truncated data.',
         '',
-        'The same truncation was also run once by hand on the real data, on 2026-12-17, for 2026-02-shanghai, '
-        '2026-12-zandvoort and 2023-08-villeneuve. Every feature at every stage matched the full table.',
+        'The truncation was also run by hand on the real data for three races on 2026-12-17 (r0 features); '
+        'every feature matched.',
         '',
     ]
     return '\n'.join(lines)

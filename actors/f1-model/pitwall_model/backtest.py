@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import json
+import warnings
 from collections.abc import Callable
+from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -83,15 +87,24 @@ def calibration(p: np.ndarray, y: np.ndarray) -> pd.DataFrame:
     return table
 
 
-class GridBaseline:
-    """Historical win and podium rate per grid slot (spec: Grid baseline), smoothed and normalised per race."""
+def ece(p: np.ndarray, y: np.ndarray) -> float:
+    """Expected calibration error: |mean predicted - observed| per calibration bin, weighted by bin size."""
+    table = calibration(p, y)
+    return float(np.average((table['mean_predicted'] - table['observed']).abs(), weights=table['n']))
 
-    def __init__(self, strength: float = 2.0) -> None:
+
+class SlotBaseline:
+    """Historical win and podium rate per slot of an order (grid slot, or championship position before the
+    race), smoothed toward the overall rate and normalised per race. Spec: Grid baseline."""
+
+    def __init__(self, column: str = 'grid', strength: float = 2.0) -> None:
+        self.column = column
         self.strength = strength
 
-    def fit(self, train: pd.DataFrame) -> GridBaseline:
-        rows = train.dropna(subset=['grid'])
-        self.slots = rows.groupby('grid').agg(n=('win', 'size'), wins=('win', 'sum'), podiums=('podium', 'sum'))
+    def fit(self, train: pd.DataFrame) -> SlotBaseline:
+        rows = train.dropna(subset=[self.column])
+        self.slots = rows.groupby(self.column).agg(n=('win', 'size'), wins=('win', 'sum'),
+                                                   podiums=('podium', 'sum'))
         self.prior = {'wins': float(rows['win'].mean()), 'podiums': float(rows['podium'].mean())}
         return self
 
@@ -109,6 +122,11 @@ class GridBaseline:
         return win, normalise_podium(podium, floor=win)
 
 
+GridBaseline = SlotBaseline
+BASELINES = {'post_quali': ('grid', 'grid'), 'race_week': ('champ', 'champ_position'),
+             'pre_season': ('champ', 'champ_position')}
+
+
 def logistic(train: pd.DataFrame, test: pd.DataFrame, columns: list[str], target: str,
              weights: np.ndarray) -> np.ndarray:
     """L2 logistic regression; imputation and missing-value indicators are fitted on training rows only."""
@@ -116,8 +134,11 @@ def logistic(train: pd.DataFrame, test: pd.DataFrame, columns: list[str], target
         return np.full(len(test), float(train[target].mean()) if len(train) else 0.5)
     model = make_pipeline(SimpleImputer(strategy='median', add_indicator=True), StandardScaler(),
                           LogisticRegression(alpha=ALPHA, max_iter=2000))
-    model.fit(train[columns], train[target], logisticregression__sample_weight=weights)
-    return model.predict_proba(test[columns])[:, 1]
+    with warnings.catch_warnings():
+        # A feature with no value yet in training (e.g. OpenF1 features before the first 2023 race) is dropped.
+        warnings.filterwarnings('ignore', message='Skipping features without any observed values')
+        model.fit(train[columns], train[target], logisticregression__sample_weight=weights)
+        return model.predict_proba(test[columns])[:, 1]
 
 
 LGBM_PARAMS = {'n_estimators': 300, 'learning_rate': 0.03, 'num_leaves': 7, 'min_child_samples': 40,
@@ -137,26 +158,27 @@ def lightgbm(train: pd.DataFrame, test: pd.DataFrame, columns: list[str], target
     return model.predict_proba(test[columns].astype(float))[:, 1]
 
 
-def walk_forward(table: pd.DataFrame, labels: pd.DataFrame, stage: str, season: int,
-                 predictors: dict[str, Predictor] | None = None) -> pd.DataFrame:
-    """One row per driver of every race in season, with odds from each predictor (default: 'model', the
-    logistic regression), uniform odds and, for post_quali, grid odds."""
-    predictors = predictors or {'model': logistic}
-    columns = FEATURES[stage]
+def walk_forward(table: pd.DataFrame, labels: pd.DataFrame, stage: str, seasons: list[int],
+                 predictors: dict[str, tuple[Predictor, list[str]]] | None = None) -> pd.DataFrame:
+    """One row per driver of every race in the seasons, each race trained on every earlier race. Odds come from
+    each predictor (name: (function, feature columns); default 'model', the logistic regression on the current
+    round's features), the stage's baseline (grid after qualifying, championship order before) and uniform 1/N."""
+    predictors = predictors or {'model': (logistic, FEATURES[stage])}
+    baseline, order_column = BASELINES[stage]
     data = table.merge(labels[['race_id', 'driver_id', 'win', 'podium']], on=['race_id', 'driver_id'], how='left')
     data = data.dropna(subset=['win'])
     parts = []
-    for race_id in data.loc[data['season'] == season].sort_values('date')['race_id'].unique():
+    for race_id in data.loc[data['season'].isin(seasons)].sort_values('date')['race_id'].unique():
         test = data[data['race_id'] == race_id].copy()
         train = data[data['date'] < test['date'].iloc[0]]
+        season = int(test['season'].iloc[0])
         weights = train['season'].map(lambda s: era_weight(int(s), season)).to_numpy(dtype=float)
-        for name, predictor in predictors.items():
+        for name, (predictor, columns) in predictors.items():
             test[f'p_win_{name}'] = normalise_win(predictor(train, test, columns, 'win', weights))
             test[f'p_podium_{name}'] = normalise_podium(predictor(train, test, columns, 'podium', weights),
                                                         floor=test[f'p_win_{name}'].to_numpy())
-        if stage == 'post_quali':
-            grid_win, grid_podium = GridBaseline().fit(train).predict(test['grid'].to_numpy())
-            test['p_win_grid'], test['p_podium_grid'] = grid_win, grid_podium
+        base_win, base_podium = SlotBaseline(order_column).fit(train).predict(test[order_column].to_numpy())
+        test[f'p_win_{baseline}'], test[f'p_podium_{baseline}'] = base_win, base_podium
         test['p_win_uniform'] = 1.0 / len(test)
         test['p_podium_uniform'] = min(3.0, len(test)) / len(test)
         test['train_max_date'] = train['date'].max()
@@ -181,14 +203,31 @@ def per_race_scores(predictions: pd.DataFrame, competitor: str) -> pd.DataFrame:
 
 
 def summary(predictions: pd.DataFrame) -> pd.DataFrame:
-    """Mean of per-race scores (the app scores each race), plus how often each competitor's favourite won."""
+    """Mean of per-race scores (the app scores each race), calibration error, and the favourite's average win
+    odds against how often the favourite won."""
     rows = []
     for competitor in competitors(predictions):
         scores = per_race_scores(predictions, competitor)
+        p_win, p_podium = predictions[f'p_win_{competitor}'], predictions[f'p_podium_{competitor}']
+        top = predictions.groupby('race_id')[f'p_win_{competitor}'].max()
         rows.append({'competitor': competitor, **scores.drop(columns='race_id').mean().to_dict(),
-                     'favourite_wins': favourite_rate(predictions, f'p_win_{competitor}', 'win'),
+                     'ece_win': ece(p_win, predictions['win']), 'ece_podium': ece(p_podium, predictions['podium']),
+                     'favourite_given': float(top.mean()),
+                     'favourite_won': favourite_rate(predictions, f'p_win_{competitor}', 'win'),
                      'races': len(scores)})
     return pd.DataFrame(rows)
+
+
+def read_rounds(path: Path) -> list[dict[str, Any]]:
+    return json.loads(path.read_text()) if path.exists() else []
+
+
+def append_round(path: Path, entry: dict[str, Any]) -> None:
+    """Adds a feature round's scores to the log. A round is scored on the test season once: never again."""
+    rounds = read_rounds(path)
+    if any(r['round'] == entry['round'] for r in rounds):
+        raise ValueError(f"round {entry['round']} was already scored on the test season")
+    path.write_text(json.dumps([*rounds, entry], indent=1) + '\n')
 
 
 def paired(predictions: pd.DataFrame, a: str, b: str, metric: str, seed: int = 0,
