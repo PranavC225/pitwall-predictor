@@ -13,7 +13,12 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 
-def _read_folder(folder: Path) -> pa.Table | None:
+def read_folder(folder: Path) -> pa.Table | None:
+    """One table folder (one file per weekend) as one table, with a schema unified across all its files.
+
+    Use this, not pq.read_table(folder): that takes the schema of one file, and a column that is empty all
+    weekend (2023 pit stop_duration, for example) has no type in that weekend's file. None if never collected.
+    """
     files = sorted(folder.glob('*.parquet')) if folder.is_dir() else []
     if not files:
         return None
@@ -25,10 +30,10 @@ def read_before(out: Path, source: str, table: str, before: str) -> pa.Table | N
 
     Returns None when the table was never collected: unknown, which callers must not treat as zero rows.
     """
-    rows = _read_folder(out / 'parquet' / source / table)
+    rows = read_folder(out / 'parquet' / source / table)
     if rows is None:
         return None
-    races = _read_folder(out / 'parquet' / 'jolpica' / 'races')
+    races = read_folder(out / 'parquet' / 'jolpica' / 'races')
     if races is None:
         return rows.slice(0, 0)
     earlier = races.filter(pc.less(races.column('date'), pa.scalar(before)))

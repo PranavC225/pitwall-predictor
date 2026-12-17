@@ -26,6 +26,8 @@ Notes:
 - OpenF1 numbers are `float64`, except for keys and counts (`openf1.INT_COLUMNS`). An empty table writes no file and is recorded in `coverage`. Usually it is `missing`, which means unknown: 2023 Bahrain has no `pit` rows, which is not the same as zero stops. Sprint results on a non-sprint weekend are `not_applicable`. The CLI prints a missing count as `?`.
 - An OpenF1 field that changes type between rows is stored as JSON text. For example, `session_result.duration` is a list in qualifying and a number in the race.
 - Telemetry (`car_data`, `location`) is not collected.
+- Read a table folder with `history.read_folder(folder)`, not `pq.read_table(folder)`. A column that is empty for a whole weekend has no type in that file, for example 2023 pit `stop_duration`, and `read_folder` unifies the schemas across files.
+- Key and count columns (`openf1.INT_COLUMNS`) are always whole numbers. A value that is not a whole number becomes null; one example is OpenF1's `position` `"RT"` in 2026 round 17. The raw value stays in the snapshot.
 - `history.read_before(out, source, table, before)` is how features and the backtest read history. It returns only rows from races run before the date `before`, and `None` if the table was never collected.
 - `circuits_map.csv` maps the app's circuit slugs to Jolpica `circuitId` and OpenF1 `circuit_short_name`. It was checked by hand against the 2018–2026 schedules, and Portimão and Istanbul have no OpenF1 name.
 
@@ -36,7 +38,7 @@ A weekend that already has a finished snapshot is not fetched again unless `--re
 ```bash
 cd actors/f1-collector
 docker compose build dev
-docker compose run --rm dev pytest                                    # 53 tests, no network
+docker compose run --rm dev pytest                                    # 55 tests, no network
 docker compose run --rm dev python -m pitwall_collect collect --season 2026 --round 3
 docker compose run --rm dev python -m pitwall_collect collect --season 2018 --to-season 2026   # full history
 docker compose run --rm dev python -m pitwall_collect rebuild --season 2026 --round 3          # tables from snapshots, no network
