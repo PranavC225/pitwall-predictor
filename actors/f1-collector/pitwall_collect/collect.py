@@ -17,7 +17,14 @@ from typing import Any
 
 from . import jolpica, openf1
 from .http import Fetcher
-from .snapshots import SnapshotError, SnapshotWriter, latest_snapshot, load_snapshot, snapshot_row
+from .snapshots import (
+    SNAPSHOT_ROW_SCHEMA,
+    SnapshotError,
+    SnapshotWriter,
+    latest_snapshot,
+    load_snapshot,
+    snapshot_row,
+)
 from .tables import write_parquet
 
 # Jolpica allows about 500 requests an hour without a key; OpenF1's free tier allows a few a second.
@@ -63,8 +70,18 @@ def _check_season(season: int) -> None:
 def _write(out: Path, source: str, season: int, round: int, tables: dict[str, list[dict[str, Any]]],
            folder: Path) -> dict[str, int]:
     part = f'{season}-{round:02d}.parquet'
-    counts = {name: write_parquet(rows, out / 'parquet' / source / name / part) for name, rows in tables.items()}
-    write_parquet([snapshot_row(out, folder)], out / 'parquet' / 'input_snapshots' / source / part)
+    counts = {
+        name: write_parquet(
+            rows,
+            out / 'parquet' / source / name / part,
+            schema=jolpica.SCHEMAS.get(name) if source == 'jolpica' else None,
+            int_columns=openf1.INT_COLUMNS,
+        )
+        for name, rows in tables.items()
+    }
+    write_parquet(
+        [snapshot_row(out, folder)], out / 'parquet' / 'input_snapshots' / source / part, schema=SNAPSHOT_ROW_SCHEMA
+    )
     return counts
 
 

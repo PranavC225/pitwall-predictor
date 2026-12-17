@@ -28,6 +28,15 @@ ENDPOINTS = (
 )
 
 
+# Whole-number columns (keys, numbers, counts). Every other numeric field is stored as float64, so a weekend
+# whose values happen to be whole does not change the column's type.
+INT_COLUMNS = frozenset({
+    'season', 'round', 'year', 'meeting_key', 'session_key', 'circuit_key', 'country_key', 'driver_number',
+    'lap_number', 'stint_number', 'lap_start', 'lap_end', 'tyre_age_at_start', 'position', 'number_of_laps',
+    'sector', 'qualifying_phase',
+})
+
+
 class OpenF1Error(Exception):
     """A weekend OpenF1 cannot give us."""
 

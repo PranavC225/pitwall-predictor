@@ -9,7 +9,7 @@ import pytest
 
 from pitwall_collect import collect
 
-from .fakes import RACE, FakeJolpica, FakeOpenF1, install
+from .fakes import RACE, WEEKEND, FakeJolpica, FakeOpenF1, install
 
 
 @pytest.fixture
@@ -43,6 +43,18 @@ async def test_weekend_writes_tables_and_snapshot_rows(tmp_path, servers):
         assert snapshot['source'] == source
         assert snapshot['stage'] == 'history'
         assert (tmp_path / snapshot['storage_path'] / 'manifest.parquet').is_file()
+
+
+async def test_tables_read_back_as_one_dataset_per_folder(tmp_path, servers, monkeypatch):
+    monkeypatch.setitem(WEEKEND, 'pit', [])
+    await collect.collect_weekend(tmp_path, 2026, 3)
+    parquet = tmp_path / 'parquet'
+    # An empty Jolpica table keeps its columns; an empty OpenF1 table writes no file.
+    assert 'driver_id' in pq.read_table(parquet / 'jolpica' / 'sprint_results').column_names
+    assert not (parquet / 'openf1' / 'pit' / '2026-03.parquet').exists()
+    laps = pq.read_table(parquet / 'openf1' / 'laps')
+    assert str(laps.schema.field('lap_duration').type) == 'double'
+    assert str(laps.schema.field('lap_number').type) == 'int64'
 
 
 async def test_second_run_reuses_snapshots_without_fetching(tmp_path, servers):

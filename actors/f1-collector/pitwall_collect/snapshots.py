@@ -18,6 +18,7 @@ from pathlib import Path
 from types import TracebackType
 from typing import Any
 
+import pyarrow as pa
 import pyarrow.parquet as pq
 
 from .http import Fetched
@@ -26,6 +27,16 @@ from .tables import write_parquet
 # Historical collection is not tied to a prediction stage (pre_season, race_week, post_quali).
 STAGE = 'history'
 MANIFEST = 'manifest.parquet'
+
+_ID = [('race_id', pa.string()), ('stage', pa.string()), ('source', pa.string())]
+MANIFEST_SCHEMA = pa.schema(_ID + [
+    ('name', pa.string()), ('url', pa.string()), ('params', pa.string()), ('http_status', pa.int64()),
+    ('retrieved_at', pa.string()), ('storage_path', pa.string()), ('sha256', pa.string()), ('bytes', pa.int64()),
+])
+# The spec's input_snapshots columns, plus n_files.
+SNAPSHOT_ROW_SCHEMA = pa.schema(_ID + [
+    ('retrieved_at', pa.string()), ('storage_path', pa.string()), ('n_files', pa.int64()),
+])
 
 
 class SnapshotError(Exception):
@@ -86,7 +97,7 @@ class SnapshotWriter:
     def finish(self, race_id: str) -> dict[str, Any]:
         """Writes the manifest and returns the run's input_snapshots row."""
         rows = [{'race_id': race_id, 'stage': STAGE, 'source': self.source, **f} for f in self._files]
-        write_parquet(rows, self.dir / MANIFEST)
+        write_parquet(rows, self.dir / MANIFEST, schema=MANIFEST_SCHEMA)
         return snapshot_row(self.root, self.dir)
 
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import pyarrow as pa
 from httpx2 import AsyncClient
 
 from .http import Fetcher
@@ -20,6 +21,28 @@ RESULT_LISTS = {
     'results': ('Results', 'results'),
     'qualifying': ('QualifyingResults', 'qualifying'),
     'sprint': ('SprintResults', 'sprint_results'),
+}
+
+
+_KEYS = [('race_id', pa.string()), ('season', pa.int64()), ('round', pa.int64())]
+_WHO = [('driver_id', pa.string()), ('driver_code', pa.string()), ('driver_number', pa.int64()),
+        ('constructor_id', pa.string())]
+_RESULT = pa.schema(_KEYS + _WHO + [
+    ('grid', pa.int64()), ('position', pa.int64()), ('position_text', pa.string()), ('points', pa.float64()),
+    ('laps', pa.int64()), ('status', pa.string()), ('time_millis', pa.int64()), ('time_text', pa.string()),
+    ('fastest_lap_rank', pa.int64()), ('fastest_lap_lap', pa.int64()), ('fastest_lap_time', pa.string()),
+])
+SCHEMAS = {
+    'races': pa.schema(_KEYS + [
+        ('race_name', pa.string()), ('circuit_id', pa.string()), ('circuit_name', pa.string()),
+        ('locality', pa.string()), ('country', pa.string()), ('lat', pa.float64()), ('lng', pa.float64()),
+        ('date', pa.string()), ('time', pa.string()), ('is_sprint', pa.bool_()),
+    ]),
+    'results': _RESULT,
+    'sprint_results': _RESULT,
+    'qualifying': pa.schema(_KEYS + _WHO + [
+        ('position', pa.int64()), ('q1', pa.string()), ('q2', pa.string()), ('q3', pa.string()),
+    ]),
 }
 
 

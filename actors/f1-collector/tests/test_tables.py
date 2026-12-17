@@ -36,13 +36,47 @@ def test_all_null_column_is_kept():
     assert to_table([{'x': None}]).column('x').to_pylist() == [None]
 
 
+def test_numbers_are_float_unless_named_as_whole_numbers():
+    table = to_table([{'lap_number': 2, 'speed': 300, 'rank': None}], int_columns={'lap_number', 'rank'})
+    assert table.schema.field('lap_number').type == pa.int64()
+    assert table.schema.field('speed').type == pa.float64()
+    assert table.schema.field('rank').type == pa.int64()  # all empty, but its type is known
+
+
+def test_schema_is_used_as_given():
+    schema = pa.schema([('a', pa.int64()), ('b', pa.string())])
+    assert to_table([{'a': 1}], schema=schema).schema == schema
+    assert to_table([], schema=schema).schema == schema
+
+
 def test_write_parquet_round_trip(tmp_path):
     path = tmp_path / 'a' / 'b.parquet'
-    assert write_parquet([{'x': 1}, {'x': 2}], path) == 2
+    assert write_parquet([{'x': 1}, {'x': 2}], path, int_columns={'x'}) == 2
     assert pq.read_table(path).to_pylist() == [{'x': 1}, {'x': 2}]
 
 
-def test_write_parquet_empty_rows(tmp_path):
+def test_empty_rows_without_schema_write_no_file_and_clear_a_stale_one(tmp_path):
     path = tmp_path / 'empty.parquet'
+    write_parquet([{'x': 1.0}], path)
     assert write_parquet([], path) == 0
-    assert pq.read_table(path).num_rows == 0
+    assert not path.exists()
+
+
+def test_empty_rows_with_schema_write_a_typed_empty_file(tmp_path):
+    path = tmp_path / 'empty.parquet'
+    schema = pa.schema([('a', pa.int64())])
+    assert write_parquet([], path, schema=schema) == 0
+    assert pq.read_table(path).schema == schema
+
+
+def test_weekends_with_different_shapes_read_back_as_one_dataset(tmp_path):
+    # Weekend A's speeds happen to be whole numbers, weekend B's are not; B has an extra column.
+    write_parquet([{'lap_number': 1, 'speed': 300}], tmp_path / 'laps' / '2026-01.parquet', int_columns={'lap_number'})
+    write_parquet([{'lap_number': 1, 'speed': 301.5, 'extra': 'x'}], tmp_path / 'laps' / '2026-02.parquet',
+                  int_columns={'lap_number'})
+    write_parquet([], tmp_path / 'laps' / '2026-03.parquet')
+    table = pa.concat_tables(
+        [pq.read_table(f) for f in sorted((tmp_path / 'laps').glob('*.parquet'))], promote_options='default'
+    )
+    assert table.column('speed').to_pylist() == [300.0, 301.5]
+    assert pq.read_table(tmp_path / 'laps').num_rows == 2
