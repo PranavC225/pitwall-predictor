@@ -1,6 +1,6 @@
 """Point-in-time reads: features for round k never see data from round k or later."""
 
-from pitwall_collect.history import read_before
+from pitwall_collect.history import read_before, read_folder
 from pitwall_collect.tables import write_parquet
 
 RACES = [
@@ -45,3 +45,14 @@ def test_cutoff_is_the_race_date_not_the_round_number(tmp_path):
 def test_a_table_never_collected_is_unknown_not_empty(tmp_path):
     out = collected(tmp_path)
     assert read_before(out, 'openf1', 'pit', '2026-03-29') is None
+
+
+def test_read_folder_unifies_a_column_that_is_empty_in_some_weekends(tmp_path):
+    folder = tmp_path / 'pit'
+    # 2023 weekends have no stop_duration at all (a column with no type); later weekends have numbers.
+    write_parquet([{'race_id': 'a', 'stop_duration': None}], folder / '2023-07.parquet')
+    write_parquet([{'race_id': 'b', 'stop_duration': 2.4}], folder / '2026-01.parquet')
+    table = read_folder(folder)
+    assert str(table.schema.field('stop_duration').type) == 'double'
+    assert table.column('stop_duration').to_pylist() == [None, 2.4]
+    assert read_folder(tmp_path / 'never') is None

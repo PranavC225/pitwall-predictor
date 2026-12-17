@@ -3,8 +3,11 @@
 Each table folder holds one file per weekend and is read as one dataset, so types must not depend on the
 values a weekend happens to have:
 - a table with a known shape is written with its explicit schema, even when empty;
-- otherwise numbers are float64 unless the column is named in int_columns, and a field whose kind
-  changes between rows (a list in one row, a number in another) is stored as JSON text;
+- otherwise numbers are float64; columns named in int_columns are always int64, and a value there that is
+  not a whole number becomes null; a field whose kind changes between rows (a list in one row, a number in
+  another) is stored as JSON text;
+- a column that is empty in every row of a weekend has no type in that file, so read a folder with
+  history.read_folder, which unifies the schemas, not with pq.read_table(folder);
 - an empty table with no known shape writes no file, since a file without columns would hide the
   other weekends' columns.
 """
@@ -32,14 +35,27 @@ def _kind(value: Any) -> str:
     return 'other'
 
 
+def _whole(value: Any) -> int | None:
+    """A whole number, or None for anything else (such as OpenF1's position "RT"); the raw value stays in the snapshot."""
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    if isinstance(value, str) and value.strip().lstrip('-').isdigit():
+        return int(value)
+    return None
+
+
 def _column(values: list[Any], whole: bool) -> pa.Array:
+    if whole:
+        return pa.array([_whole(v) for v in values], type=pa.int64())
     present = [v for v in values if v is not None]
     kinds = {_kind(v) for v in present}
     if not present:
-        return pa.nulls(len(values), type=pa.int64() if whole else pa.null())
+        return pa.nulls(len(values))
     if kinds == {'number'}:
-        if whole and all(isinstance(v, int) or float(v).is_integer() for v in present):
-            return pa.array([None if v is None else int(v) for v in values], type=pa.int64())
         return pa.array([None if v is None else float(v) for v in values], type=pa.float64())
     if len(kinds) == 1 and kinds != {'other'}:
         try:

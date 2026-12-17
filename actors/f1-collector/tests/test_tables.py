@@ -80,3 +80,11 @@ def test_weekends_with_different_shapes_read_back_as_one_dataset(tmp_path):
     )
     assert table.column('speed').to_pylist() == [300.0, 301.5]
     assert pq.read_table(tmp_path / 'laps').num_rows == 2
+
+
+def test_whole_number_columns_never_turn_into_text():
+    # OpenF1 sent position "RT" for one driver in 2026 round 17; the raw value stays in the snapshot.
+    table = to_table([{'position': 1}, {'position': 'RT'}, {'position': '3'}, {'position': None}],
+                     int_columns={'position'})
+    assert table.schema.field('position').type == pa.int64()
+    assert table.column('position').to_pylist() == [1, None, 3, None]

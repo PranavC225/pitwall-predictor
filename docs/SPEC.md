@@ -214,7 +214,7 @@ Ingestion (`actors/f1-collector`, built 17 December 2026) implements this as fil
 - Parquet tables are built from those snapshots only.
 - One input\_snapshots row per weekend and source is written as Parquet in the columns above. The table itself is not in the database yet.
 - Historical collection uses stage `history`.
-- A weekend with no rows for a table records it as `missing` in `parquet/coverage`, with no Parquet file: unknown, never zero (for example 2023 Bahrain pit stops). Sprint results on a weekend without a sprint are `not_applicable`.
+- A weekend with no rows for a table records it as `missing` in `parquet/coverage`, with no Parquet file: unknown, never zero. OpenF1 has no pit stops for 2023 rounds 1–6 (Bahrain to Monaco), so pit-stop features for those races are unknown. Sprint results on a weekend without a sprint are `not_applicable`.
 - `race_id` there is `{season}-{round}-{jolpica circuitId}` (for example `2026-03-suzuka`). Ingestion data joins on season and round, not on the app's circuit slugs.
 
 Simulation endpoint (mocked as a Lovable edge function first, then a Python Actor or FastAPI):
