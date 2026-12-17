@@ -1,0 +1,115 @@
+# Prediction ingest: Python model to app
+
+The Python model (`actors/f1-model`) sends its odds to the app as JSON, one POST per race and stage. The app checks the request, stores it in `predictions` and `prediction_factors`, and answers. This document is the contract; the schema is `docs/predictions-ingest.schema.json` (JSON Schema 2020-12). The sender is not built yet.
+
+## Request
+
+- **One request per race and stage.** A race gets up to three: `pre_season`, `race_week`, `post_quali`.
+- **Endpoint:** to be built on the app side; the path is not fixed yet.
+- **Auth:** `Authorization: Bearer <token>`. The token is a server-side secret on both sides (an `.env` value for Python, a Lovable secret for the app). It never goes in the repo or in browser code.
+- **Content type:** `application/json`, UTF-8.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `season` | integer | Championship season, e.g. 2027. |
+| `round` | integer | Round number in the app's `races` table for that season. |
+| `stage` | `pre_season`, `race_week` or `post_quali` | Which prediction this is. |
+| `model_version` | string | `pitwall-model/<feature round>@<git commit>`, e.g. `pitwall-model/r3@7d38484`. |
+| `generated_at` | string | When the odds were computed, RFC 3339 in UTC, e.g. `2027-03-09T06:00:00Z`. |
+| `drivers` | array | One entry per driver on the line-up. |
+
+Each entry in `drivers`:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `driver_code` | string, 3 capital letters | The driver's code, as in the app's `drivers.code`. |
+| `p_win` | number in (0, 1) | Probability of winning the race. |
+| `p_podium` | number in (0, 1) | Probability of finishing in the top 3. |
+| `factors` | array of 1 to 5 | The inputs that move this driver's win odds most, largest first. |
+
+Each entry in `factors` explains the **win** model, a logistic regression, in log-odds:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `factor` | string | A feature name such as `team_quali_gap_pct`, or `missing:<feature>` for the flag the model adds when that feature is unknown. |
+| `raw_value` | number or null | The feature in its own units (a percentage gap, a rate, a position). `null` when it was unknown and filled in; `1` for a `missing:` flag. |
+| `value` | number | The input as the model sees it: filled in if unknown, then standardised on the training rows. |
+| `weight` | number | The win model's coefficient for this input. |
+| `contribution` | number | `value × weight`, the input's share of the driver's log-odds of winning. |
+| `field_mean` | number | The mean `contribution` of this input over all drivers of the race. |
+
+The factors are ranked by `|contribution − field_mean|`: what sets this driver apart from the field, not what is large for everyone. `field_mean` is sent because the app only receives each driver's top factors, so it cannot compute the field average itself.
+
+### Example
+
+The numbers only show the format; they are not predictions. A real request lists all 22 drivers.
+
+```json
+{
+  "season": 2027,
+  "round": 1,
+  "stage": "pre_season",
+  "model_version": "pitwall-model/r3@7d38484",
+  "generated_at": "2027-03-09T06:00:00Z",
+  "drivers": [
+    {
+      "driver_code": "ANT",
+      "p_win": 0.31,
+      "p_podium": 0.62,
+      "factors": [
+        { "factor": "champ_points_share", "raw_value": 0.094, "value": 2.85, "weight": 0.41,
+          "contribution": 1.1685, "field_mean": 0.05 },
+        { "factor": "team_quali_gap_pct", "raw_value": 0.12, "value": -1.31, "weight": -0.52,
+          "contribution": 0.6812, "field_mean": -0.02 }
+      ]
+    },
+    {
+      "driver_code": "CAM",
+      "p_win": 0.0005,
+      "p_podium": 0.0019,
+      "factors": [
+        { "factor": "driver_log_starts_since_2018", "raw_value": 1.61, "value": -1.92, "weight": 0.33,
+          "contribution": -0.6336, "field_mean": 0.01 }
+      ]
+    }
+  ]
+}
+```
+
+## Validation rules
+
+The app accepts a request only if every rule holds. On any failure it stores nothing and returns every failed rule.
+
+1. The body is valid against `docs/predictions-ingest.schema.json`.
+2. `season` and `round` name an existing race in `races`.
+3. **Line-up:** every driver on the season's line-up appears exactly once. No `driver_code` is repeated, none is missing, and none is outside the line-up. For 2027 the line-up is `actors/f1-model/lineup_2027.csv`, which the app's `drivers` table must match.
+4. **Probabilities:** each `p_win` and `p_podium` is strictly between 0 and 1.
+5. **Win sums to 1:** the sum of `p_win` over the drivers is 1, within 1e-6.
+6. **Podium sums to 3:** the sum of `p_podium` over the drivers is 3, within 1e-6.
+7. **Podium covers win:** each driver's `p_podium` is at least their `p_win`, within 1e-9. The model guarantees this; finishing first is a podium.
+8. **Factors:** each factor's `contribution` equals `value × weight`, within 1e-6. A driver's factor names are unique.
+
+Rules 3 to 8 are beyond what JSON Schema can express, so the app checks them in code. Rule 7 was added on top of the requested rules.
+
+## What the app stores
+
+- **Replacement:** a valid request replaces the stored predictions for its race and stage, with `variant` = `base`. The `news` variant stays the app's own.
+- **Predictions:** one `predictions` row per driver, with `driver_id` looked up by `driver_code`, and `model_version` from the request.
+- **Factors:** one `prediction_factors` row per factor, with `factor`, `value`, `weight` and `contribution`.
+- **Not stored yet:** `raw_value` and `field_mean` have no column today (see below).
+- **Responses:**
+  - `200` with `{"stored": {"predictions": n, "factors": m}}`.
+  - `422` with `{"errors": ["…", …]}` when a rule fails.
+  - `401` without a valid token.
+
+## Open points for the app
+
+These need app changes, made in Lovable; nothing here edits the app or its migrations.
+
+- **The `drivers` table does not match the 2027 line-up.**
+  - It has Esteban Ocon (`OCO`) at Haas and no Rafael Camara (`CAM`).
+  - Its car numbers are from before 2026: Verstappen 1, Norris 4. The 2026 data has Norris 1 and Verstappen 3.
+  - Team colours differ from the 2026 data in `lineup_2027.csv`.
+- **The heuristic predictor overwrites predictions.** "predict" (`src/lib/predict.server.ts`) deletes and rewrites every prediction for the races it runs on. Once the model writes predictions, it must not overwrite them, for example by skipping rows whose `model_version` starts with `pitwall-model/`.
+- **Race-page chips need `field_mean`.** The chips compute each factor's field average from the stored factors. With only the top 5 per driver stored, that average is wrong. The app needs a `field_mean` column on `prediction_factors`, or it should store `contribution − field_mean` at ingest.
+- **Factor labels:** `FACTOR_LABEL` in `src/routes/race.$round.tsx` needs labels for the model's feature names. Unknown names show raw.

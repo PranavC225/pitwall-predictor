@@ -160,8 +160,15 @@ def tune(tables: dict[str, pd.DataFrame], labels: pd.DataFrame, out: Path) -> No
     print('chosen', best_settings)
 
 
-OPENER_2027 = {'race_id': '2027-01-bahrain', 'season': 2027, 'round': 1, 'date': '2027-03-07',
-               'circuit_id': 'bahrain'}  # placeholder date: the 2027 calendar is not in the data
+# Race date from the app's 2027 calendar (drizzle/migrations/0005_races_2027_official_calendar.sql).
+OPENER_2027 = {'race_id': '2027-01-bahrain', 'season': 2027, 'round': 1, 'date': '2027-03-14',
+               'circuit_id': 'bahrain'}
+
+
+def lineup_entrants(path: Path) -> pd.DataFrame:
+    """A race's entry list from a line-up CSV such as lineup_2027.csv."""
+    lineup = pd.read_csv(path)
+    return lineup[['driver_id', 'driver_number', 'constructor_id']].sort_values('driver_id').reset_index(drop=True)
 
 
 def placeholder_entrants(out: Path, rookie: str = 'rookie_placeholder') -> pd.DataFrame:
@@ -199,6 +206,8 @@ def print_dry_run(result: pd.DataFrame, columns: list[str]) -> None:
         print(f'top 5, {target}: ' + ', '.join(f"{r.driver_id} ({r.constructor_id}) {getattr(r, 'p_' + target):.1%}"
                                                 for r in top.itertuples()))
     ranked = result.sort_values('p_win', ascending=False).reset_index(drop=True)
+    if not (ranked['is_rookie'] == 1).any():
+        print('rookies: none (every driver has an earlier start in the data)')
     for row in ranked[ranked['is_rookie'] == 1].itertuples():
         print(f'rookie {row.driver_id} ({row.constructor_id}): win {row.p_win:.1%}, podium {row.p_podium:.1%}, '
               f'rank {row.Index + 1} of {len(ranked)}')
@@ -219,15 +228,17 @@ def main() -> None:
     parser.add_argument('--cache', type=Path, default=Path('data/features'))
     parser.add_argument('--reports', type=Path, default=Path(os.environ.get('PITWALL_REPORTS', 'reports')))
     parser.add_argument('--rebuild', action='store_true')
+    parser.add_argument('--lineup', type=Path, help='dryrun: line-up CSV; without it, a placeholder line-up')
     args = parser.parse_args()
 
     log = args.reports / 'rounds.json'
     tables = load_features(args.data, args.cache, args.rebuild)
     labels = features.labels(args.data)
     if args.command == 'dryrun':
-        entrants = placeholder_entrants(args.data)
-        print(f"2027 opener dry run ({OPENER_2027['race_id']}, pre_season, round {features.CURRENT_ROUND}); "
-              f"line-up: the last race's, one seat to a rookie. Nothing is written.")
+        entrants = lineup_entrants(args.lineup) if args.lineup else placeholder_entrants(args.data)
+        source = args.lineup.name if args.lineup else "the last race's, one seat to a rookie"
+        print(f"2027 opener dry run ({OPENER_2027['race_id']}, {OPENER_2027['date']}, pre_season, round "
+              f"{features.CURRENT_ROUND}); line-up: {source}. Nothing is written.")
         print_dry_run(dry_run(args.data, tables, labels, OPENER_2027, entrants),
                       features.ROUNDS[features.CURRENT_ROUND]['pre_season'])
         return
