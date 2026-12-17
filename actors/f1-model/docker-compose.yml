@@ -1,0 +1,19 @@
+services:
+  dev:
+    build:
+      context: .
+      target: dev
+    # Host user, so files written into the bind mounts are not owned by root.
+    user: "${UID:-1000}:${GID:-1000}"
+    working_dir: /work
+    volumes:
+      - .:/work
+      # The collector's code and data, read-only: the model reads its data only through pitwall_collect.history.
+      - ../f1-collector:/collector:ro
+      - ../../reports:/reports
+    environment:
+      PYTHONPATH: /collector
+      PITWALL_DATA: /collector/data
+      PITWALL_REPORTS: /reports
+      PYTHONDONTWRITEBYTECODE: "1"
+    command: pytest
