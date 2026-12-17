@@ -38,17 +38,33 @@ def gate(runs: dict[tuple[int, str], pd.DataFrame]) -> tuple[bool, pd.DataFrame]
 def _clarity(predictions: pd.DataFrame) -> str:
     """Says whether any model's Brier edge over the grid is clear of zero in the race bootstrap."""
     present = set(backtest.competitors(predictions))
-    clear = []
+    clear, counts = [], []
     for name in [n for n in ('model', 'lightgbm') if n in present]:
         for metric in ('brier_win', 'brier_podium'):
             result = backtest.paired(predictions, name, 'grid', metric)
+            counts.append(f'{NAMES[name]} {metric} {result["a_better"]} of {result["races"]}')
             if result['ci_high'] < 0:
                 clear.append(f'{NAMES[name]} on {metric}')
     if clear:
         return 'The edge over the grid is clear of zero (95% bootstrap over races) for: ' + ', '.join(clear) + '.'
     return ('None of these edges is clear of zero: every 95% bootstrap interval over races includes no '
-            'difference, and each model beats the grid in only about half the races. Treat the gate as passed '
-            'on the agreed rule, not as proof that the model is better than the grid.')
+            f'difference. Races where the model scored better than the grid: {"; ".join(counts)}. Treat the gate '
+            'as passed on the agreed rule, not as proof that the model is better than the grid.')
+
+
+def _second_check(runs: dict[tuple[int, str], pd.DataFrame]) -> str:
+    """The 2025 post_quali result under the same rule as the gate."""
+    if (2025, 'post_quali') not in runs:
+        return ''
+    table = backtest.summary(runs[2025, 'post_quali']).set_index('competitor')
+    parts = []
+    for name in [n for n in ('model', 'lightgbm') if n in table.index]:
+        beats = [m for m in ('brier_win', 'brier_podium') if table.loc[name, m] < table.loc['grid', m]]
+        verdict = 'would pass' if len(beats) == 2 else 'would fail'
+        parts.append(f'{NAMES[name]} {verdict} the same rule (win Brier {table.loc[name, "brier_win"]:.4f}, '
+                     f'podium {table.loc[name, "brier_podium"]:.4f})')
+    return (f'Second check, 2025 `post_quali` against the grid (win Brier {table.loc["grid", "brier_win"]:.4f}, '
+            f'podium {table.loc["grid", "brier_podium"]:.4f}): ' + '; '.join(parts) + '.')
 
 
 def _grid_facts(out: Path) -> dict[str, int]:
@@ -137,6 +153,8 @@ def render(tables: dict[str, pd.DataFrame], runs: dict[tuple[int, str], pd.DataF
         *([f'LightGBM at the same stage: win Brier {gate_table.loc["lightgbm", "brier_win"]:.4f}, podium Brier '
            f'{gate_table.loc["lightgbm", "brier_podium"]:.4f}.', ''] if 'lightgbm' in gate_table.index else []),
         _clarity(runs[2026, 'post_quali']),
+        '',
+        _second_check(runs),
         '',
         'The gate was fixed before the run: lower mean per-race Brier than the grid baseline for win and for '
         'podium, at `post_quali`, over 2026. 2025 is a second check, not part of the gate.',

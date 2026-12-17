@@ -8,7 +8,9 @@ At `post_quali` over the 23 races of 2026, the logistic regression scored a win 
 
 LightGBM at the same stage: win Brier 0.0226, podium Brier 0.0639.
 
-None of these edges is clear of zero: every 95% bootstrap interval over races includes no difference, and each model beats the grid in only about half the races. Treat the gate as passed on the agreed rule, not as proof that the model is better than the grid.
+None of these edges is clear of zero: every 95% bootstrap interval over races includes no difference. Races where the model scored better than the grid: Logistic regression brier_win 12 of 23; Logistic regression brier_podium 12 of 23; LightGBM brier_win 13 of 23; LightGBM brier_podium 11 of 23. Treat the gate as passed on the agreed rule, not as proof that the model is better than the grid.
+
+Second check, 2025 `post_quali` against the grid (win Brier 0.0274, podium 0.0582): Logistic regression would fail the same rule (win Brier 0.0279, podium 0.0571); LightGBM would pass the same rule (win Brier 0.0264, podium 0.0575).
 
 The gate was fixed before the run: lower mean per-race Brier than the grid baseline for win and for podium, at `post_quali`, over 2026. 2025 is a second check, not part of the gate.
 
