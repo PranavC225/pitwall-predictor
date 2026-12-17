@@ -153,7 +153,8 @@ def _settings_text(settings: backtest.Settings) -> str:
     podium = {'rescale': 'podium model rescaled to sum to 3 (capped at 1)',
               'logit': 'podium model, log-odds shifted per race to sum to 3',
               'harville': f'Harville from the win odds, λ = {settings.lam:g}'}[settings.podium]
-    recency = ('off' if settings.half_life_days is None else f'half-life {settings.half_life_days:g} days')
+    recency = ('off' if settings.season_decay is None
+               else f'earlier seasons × {settings.season_decay:g}^(races so far this season)')
     return f"podium odds: {podium}; recency weighting: {recency}; calibration: {'on' if settings.calibrate else 'off'}"
 
 
@@ -162,7 +163,8 @@ def _podium_stats(predictions: pd.DataFrame, name: str) -> dict[str, Any]:
     sums = predictions.groupby('race_id')[f'p_podium_{name}'].sum()
     scores = backtest.per_race_scores(predictions, name)
     return {'max': float(p.max()), 'median': float(p.median()), '99th pct': float(p.quantile(0.99)),
-            'rows ≥ 0.999': int((p >= 0.999).sum()), 'rows ≤ 1e-6': int((p <= 1e-6).sum()),
+            'rows ≥ 0.999': int((p >= 0.999).sum()),
+            'rows ≤ 1e-6 (of them on the podium)': f'{int((p <= 1e-6).sum())} ({int(((p <= 1e-6) & (y == 1)).sum())})',
             'podiums given < 1%': int(((p < 0.01) & (y == 1)).sum()),
             'sum per race': f'{sums.min():.3f}–{sums.max():.3f}',
             'Brier podium': float(scores['brier_podium'].mean()), 'log-loss podium': float(scores['log_loss_podium'].mean())}
@@ -192,6 +194,8 @@ def _podium_section(dev: dict[str, pd.DataFrame]) -> list[str]:
                                  'raw sum per race (min / median / max)':
                                      f'{sums.min():.2f} / {sums.median():.2f} / {sums.max():.2f}',
                                  'raw < 0.001': f'{(predictions[raw] < 1e-3).mean():.0%}',
+                                 'max of raw × 3 / race sum (before any cap)': float(
+                                     (predictions[raw] * 3 / predictions.groupby('race_id')[raw].transform('sum')).max()),
                                  'set to 1 by the method': f'{int(capped.sum())} rows, {int(misses.sum())} missed',
                                  'races with raw sum < 1 or > 4.5':
                                      ', '.join(f'{r} ({s:g})' for r, s in odd.items()) or 'none'})
@@ -355,9 +359,9 @@ def render(tables: dict[str, pd.DataFrame], dev: dict[str, pd.DataFrame], rounds
         'race in that season. `champ_position`, the baseline\'s input, is a feature at the same stages. After '
         'qualifying the grid takes their place, so `post_quali` keeps r1\'s features.',
         '- **Podium odds** by a per-race log-odds shift of the podium model (see Podium odds).',
-        '- **Recency weighting:** training rows are weighted by era weight × 0.5^(age / half-life), age in days '
-        'before the race being predicted. A half-life of a year halves last season\'s rows against this '
-        'season\'s.',
+        '- **Within-season recency:** once k races of the predicted season are in training, rows of earlier '
+        'seasons are weighted era weight × d^k and this season\'s rows keep their era weight, so this season '
+        'counts more as it goes on. At the first race of a season nothing changes.',
         '- **Calibration** (tried, not adopted): one temperature a per stage, p_win ∝ p_win^a, fitted by win '
         'log-loss, scored prequentially on dev. It made win Brier and log-loss worse, so r2 runs without it. '
         'Had it been adopted, the test season would use one temperature fitted on all dev predictions.',

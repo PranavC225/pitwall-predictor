@@ -155,11 +155,35 @@ def test_fit_temperature_softens_overconfident_odds():
     assert backtest.fit_temperature(pd.concat(races), 'p') < 1.0
 
 
-def test_recency_weights_decay_with_age():
-    dates = pd.Series(['2025-03-01', '2024-03-01', '2023-03-01'])
-    assert np.allclose(backtest.recency_weights(dates, '2025-04-01', None), 1.0)
-    weights = backtest.recency_weights(dates, '2025-04-01', 365.0)
-    assert weights[0] > weights[1] > weights[2] and weights[1] == pytest.approx(weights[0] / 2, rel=0.01)
+def test_season_weights_favour_the_current_season_more_as_it_goes_on():
+    def train(k):
+        races = [(2024, f'2024-{i:02d}') for i in range(1, 4)] + [(2025, f'2025-{i:02d}') for i in range(1, k + 1)]
+        return pd.DataFrame([{'season': s, 'race_id': r} for s, r in races for _ in range(2)])
+
+    assert np.allclose(backtest.season_weights(train(3), 2025, None), 1.0)
+    assert np.allclose(backtest.season_weights(train(0), 2025, 0.9), 1.0)  # first race: era weights only
+    previous = []
+    for k in (1, 2, 5):
+        rows = train(k)
+        w = backtest.season_weights(rows, 2025, 0.9)
+        assert np.allclose(w[rows['season'] == 2025], 1.0)
+        previous.append(w[rows['season'] == 2024][0])
+    assert previous == pytest.approx([0.9, 0.81, 0.9 ** 5])
+
+
+def test_season_weights_count_only_races_in_the_training_rows(tables):
+    by_stage, labels = tables
+    seen = []
+
+    def spy(train, test, columns, target, weights):
+        if target == 'win':
+            seen.append((test['race_id'].iloc[0], weights.min()))
+        return backtest.logistic(train, test, columns, target, weights)
+
+    spec = backtest.Spec(spy, features.FEATURES['pre_season'], backtest.Settings(podium='logit', season_decay=0.5))
+    backtest.walk_forward(by_stage['pre_season'], labels, 'pre_season', [2026], {'model': spec})
+    era = backtest.era_weight(2025, 2026)
+    assert [w / era for _, w in seen] == pytest.approx([1.0, 0.5, 0.25])
 
 
 def test_prequential_calibration_uses_only_earlier_races(tables):

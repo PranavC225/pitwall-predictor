@@ -118,12 +118,14 @@ def temperature(p_win: np.ndarray, a: float) -> np.ndarray:
     return q / q.sum()
 
 
-def recency_weights(dates: pd.Series, before: str, half_life_days: float | None) -> np.ndarray:
-    """Training-row weights that halve every half_life_days of age (all 1 when off)."""
-    if half_life_days is None:
-        return np.ones(len(dates))
-    age = (pd.Timestamp(before) - pd.to_datetime(dates)).dt.days.to_numpy(dtype=float)
-    return 0.5 ** (age / half_life_days)
+def season_weights(train: pd.DataFrame, season: int, decay: float | None) -> np.ndarray:
+    """Within-season recency: once k races of the predicted season are in the training rows, rows of earlier
+    seasons weigh decay**k and this season's rows 1, so this season counts more as it goes on (all 1 when off)."""
+    if decay is None:
+        return np.ones(len(train))
+    current = (train['season'] == season).to_numpy()
+    k = train.loc[current, 'race_id'].nunique()
+    return np.where(current, 1.0, decay ** k)
 
 
 def brier(p: np.ndarray, y: np.ndarray) -> float:
@@ -211,7 +213,7 @@ class Settings:
     """Model settings of a feature round, besides its features."""
     podium: str = 'rescale'  # 'rescale' (r0, r1), 'harville' (from the win odds) or 'logit' (podium model)
     lam: float = 1.0  # Harville discount for second and third place
-    half_life_days: float | None = None  # recency decay of training rows, on top of the era weights
+    season_decay: float | None = None  # within-season recency, on top of the era weights (season_weights)
     calibrate: bool = False  # per-race temperature on the win odds, fitted on the development set
 
 
@@ -224,7 +226,7 @@ class Spec:
 
 CALIBRATION_MIN_RACES = 10
 # Settings per feature round; r2's are chosen on the development set (see reports/tuning_r2.json).
-SETTINGS = {'r0': Settings(), 'r1': Settings(), 'r2': Settings(podium='logit', half_life_days=1460.0)}
+SETTINGS = {'r0': Settings(), 'r1': Settings(), 'r2': Settings(podium='logit', season_decay=0.97)}
 
 LGBM_PARAMS = {'n_estimators': 300, 'learning_rate': 0.03, 'num_leaves': 7, 'min_child_samples': 40,
                'subsample': 0.8, 'subsample_freq': 1, 'colsample_bytree': 0.8, 'reg_lambda': 1.0,
@@ -261,7 +263,7 @@ def walk_forward(table: pd.DataFrame, labels: pd.DataFrame, stage: str, seasons:
         weights = train['season'].map(lambda s: era_weight(int(s), season)).to_numpy(dtype=float)
         for name, spec in predictors.items():
             settings = spec.settings
-            w = weights * recency_weights(train['date'], test['date'].iloc[0], settings.half_life_days)
+            w = weights * season_weights(train, season, settings.season_decay)
             p_win = normalise_win(spec.fn(train, test, spec.columns, 'win', w))
             test[f'p_win_{name}'] = p_win
             if settings.podium == 'harville':

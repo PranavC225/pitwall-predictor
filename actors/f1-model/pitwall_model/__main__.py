@@ -75,7 +75,7 @@ def run(tables: dict[str, pd.DataFrame], labels: pd.DataFrame, seasons: list[int
     return runs
 
 
-TUNING = {'lam': [1.0, 0.85, 0.7], 'half_life_days': [None, 1460.0, 730.0, 365.0]}
+TUNING = {'lam': [1.0, 0.85, 0.7], 'season_decay': [None, 0.97, 0.94, 0.9]}
 
 
 def _pooled(runs: dict[str, pd.DataFrame]) -> dict[str, Any]:
@@ -120,9 +120,9 @@ def tune(tables: dict[str, pd.DataFrame], labels: pd.DataFrame, out: Path) -> No
     best_settings = min(tried, key=lambda pair: (pair[0]['brier_podium'], pair[0]['log_loss_podium']))[1]
     best = record('r2 features', 'r2', best_settings)
     base_settings = best_settings
-    for half_life in TUNING['half_life_days'][1:]:
-        candidate = replace(base_settings, half_life_days=half_life)
-        score = record(f'r2 + recency half-life {half_life:g} days', 'r2', candidate)
+    for decay in TUNING['season_decay'][1:]:
+        candidate = replace(base_settings, season_decay=decay)
+        score = record(f'r2 + within-season recency, decay {decay:g} per race', 'r2', candidate)
         if _adopt(score, best):
             best, best_settings = score, candidate
     candidate = replace(best_settings, calibrate=True)
