@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { pct } from "@/lib/format";
-import { defaultStage, MODEL_VERSION, STAGES } from "@/lib/model";
+import { pct, stageArrival } from "@/lib/format";
+import { defaultStage, MODEL_VERSION, previousStageWithOdds, STAGES } from "@/lib/model";
 import { planRace, type ModelBaseRow, type PlanNews } from "@/lib/predict-core";
 
 const circuit = {
@@ -79,34 +79,30 @@ describe("runPredict plan after an ingest: model odds for pre_season only", () =
     );
   });
 
-  it("gives every stage with base odds a news variant", () => {
-    for (const stage of STAGES) expect(of(stage, "news")).toHaveLength(N);
+  it("gives the model's stage a news variant and writes nothing else", () => {
     const news = of("pre_season", "news");
+    expect(news).toHaveLength(N);
     expect(news.every((r) => r.model_version === MODEL && r.generated_at === GENERATED)).toBe(true);
     // No news applies at pre_season, so the news variant equals the model's base odds.
     expect(news.map((r) => [r.driver_id, r.p_win, r.p_podium])).toEqual(
       modelBase.map((r) => [r.driver_id, r.p_win, r.p_podium]),
     );
+    expect(p.predictions).toHaveLength(N);
   });
 
-  it("fills the stages the model has not sent with heuristic base and news odds", () => {
+  it("creates no placeholder odds, at any stage, for a race the model has sent odds for", () => {
+    expect(p.predictions.some((r) => r.model_version === MODEL_VERSION)).toBe(false);
     for (const stage of ["race_week", "post_quali"]) {
-      for (const variant of ["base", "news"]) {
-        const rows = of(stage, variant);
-        expect(rows).toHaveLength(N);
-        expect(rows.every((r) => r.model_version === MODEL_VERSION)).toBe(true);
-        expect(sum(rows.map((r) => r.p_win))).toBeCloseTo(1, 9);
-      }
+      expect(of(stage, "base")).toEqual([]);
+      expect(of(stage, "news")).toEqual([]);
     }
+    expect(p.factors).toEqual([]);
   });
 
   it("gives every row to store an id of its own, never a stored row's", () => {
     const ids = p.predictions.map((r) => r.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids.some((id) => id.startsWith("stored-"))).toBe(false);
-    expect(ids).toHaveLength(N * 5);
-    // Factors only hang off rows in the plan.
-    expect(p.factors.every((f) => ids.includes(f.prediction_id))).toBe(true);
   });
 
   it("moves the model's odds when news does apply at its stage, still summing to 1 and 3", () => {
@@ -118,14 +114,70 @@ describe("runPredict plan after an ingest: model odds for pre_season only", () =
   });
 });
 
-describe("the stage a race page opens on", () => {
-  it("is the latest reached stage that has odds", () => {
-    const all = new Set<string>(STAGES);
-    expect(defaultStage(all, true)).toBe("post_quali");
-    expect(defaultStage(all, false)).toBe("race_week");
+describe("a race the model has not sent odds for", () => {
+  const results = drivers.map((d, i) => ({
+    driver_id: d.id,
+    grid_position: i + 1,
+    finish_position: i + 1,
+  }));
+  const p = planRace({
+    raceId: "race",
+    circuit,
+    sundayRainProb: 0.2,
+    drivers,
+    teamOfDriver,
+    news: [],
+    results,
+    odds: drivers.map((d) => ({ driver_id: d.id, p_win: 1 / N, p_podium: 3 / N })),
+    modelBase: [],
+    now: "2026-12-18T09:31:26.000Z",
+    newId: (() => {
+      let n = 0;
+      return () => `new-${n++}`;
+    })(),
+  });
+
+  it("keeps the placeholder odds for the strategy lab: base and news at every stage", () => {
+    expect(p.predictions).toHaveLength(N * 6);
+    expect(p.predictions.every((r) => r.model_version === MODEL_VERSION)).toBe(true);
+    expect(p.modelStages).toEqual([]);
+  });
+
+  it("never scores placeholder odds: only the grid and bookmaker baselines are scored", () => {
+    expect(p.scores.map((s) => `${s.stage}/${s.source}`).sort()).toEqual([
+      "post_quali/bookmaker",
+      "post_quali/grid",
+    ]);
+  });
+});
+
+describe("the stage a page opens on and what its arrows compare", () => {
+  it("opens on the latest stage that has odds", () => {
+    expect(defaultStage(new Set<string>(STAGES), false)).toBe("post_quali");
     expect(defaultStage(new Set(["pre_season"]), true)).toBe("pre_season");
     expect(defaultStage(new Set(["pre_season", "race_week"]), true)).toBe("race_week");
-    expect(defaultStage(new Set(["post_quali"]), false)).toBe("post_quali");
+    expect(defaultStage(new Set(), true)).toBe("post_quali");
+    expect(defaultStage(new Set(), false)).toBe("race_week");
+  });
+
+  it("compares a stage only with the nearest earlier stage that has odds", () => {
+    expect(previousStageWithOdds(new Set(["pre_season"]), "pre_season")).toBeUndefined();
+    expect(previousStageWithOdds(new Set(["pre_season"]), "race_week")).toBe("pre_season");
+    // Race week missing: post-quali is compared with pre-season, not with nothing stored.
+    expect(previousStageWithOdds(new Set(["pre_season", "post_quali"]), "post_quali")).toBe(
+      "pre_season",
+    );
+    expect(previousStageWithOdds(new Set(["post_quali"]), "post_quali")).toBeUndefined();
+  });
+});
+
+describe("what a stage shows before its odds arrive", () => {
+  const bahrain = { start_date: "2027-03-12", race_date: "2027-03-14" };
+  it("names the Monday of race week and the day of qualifying", () => {
+    expect(stageArrival("race_week", bahrain)).toBe("Race-week odds arrive on Monday 8 March 2027");
+    expect(stageArrival("post_quali", bahrain)).toBe(
+      "Post-qualifying odds arrive after qualifying on Saturday 13 March 2027",
+    );
   });
 });
 

@@ -87,8 +87,11 @@ export interface RacePlan {
 }
 
 /**
- * For every stage: where the Python model sent base odds, keep them and derive only the news
- * variant from them (log-odds); everywhere else the built-in heuristic writes base and news.
+ * A race the Python model has sent odds for, at any stage, gets no heuristic rows at all: its
+ * model stages keep their base odds and gain a news variant derived from them (log-odds), and
+ * its other stages stay empty until the model sends them. Only a race with no model odds is
+ * filled by the built-in heuristic (base and news, every stage), for the strategy lab mock.
+ * Only the model's stages are scored; heuristic odds never reach the scoreboard.
  */
 export function planRace(input: RacePlanInput): RacePlan {
   const { circuit, drivers, teamOfDriver, now, newId } = input;
@@ -98,6 +101,8 @@ export function planRace(input: RacePlanInput): RacePlan {
   const modelStages: Stage[] = [];
   const grid = new Map<string, number>();
   for (const r of input.results) if (r.grid_position) grid.set(r.driver_id, r.grid_position);
+
+  const raceHasModel = input.modelBase.some((r) => isModelVersion(r.model_version));
 
   for (const stage of STAGES) {
     const stageNews = newsForRace(input.news, input.raceId, stage);
@@ -138,6 +143,7 @@ export function planRace(input: RacePlanInput): RacePlan {
       }
       continue;
     }
+    if (raceHasModel) continue;
 
     const rainProb =
       stage === "pre_season" || input.sundayRainProb === null
@@ -159,13 +165,6 @@ export function planRace(input: RacePlanInput): RacePlan {
         for (const f of p.factors)
           fieldMean.set(f.factor, (fieldMean.get(f.factor) ?? 0) + f.contribution / preds.length);
       for (const p of preds) {
-        scored.push({
-          stage,
-          variant,
-          driver_id: p.driver_id,
-          p_win: p.p_win,
-          p_podium: p.p_podium,
-        });
         const id = newId();
         predictions.push({
           id,

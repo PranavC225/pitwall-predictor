@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import { notFound } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
+import { MODEL_VERSION_PREFIX } from "./model";
 
 function one<T>(v: T | T[] | null | undefined): T | null {
   if (Array.isArray(v)) return v[0] ?? null;
@@ -76,6 +77,8 @@ export interface RaceLite {
   circuit: CircuitLite;
 }
 export interface Favourite {
+  /** Which model produced these odds; the Season page shows the Python model's only. */
+  model_version: string;
   race_id: string;
   stage: string;
   driver_id: string;
@@ -96,11 +99,13 @@ export const calendarQuery = queryOptions({
   queryFn: async (): Promise<Calendar> => {
     const [races, favs, scores, last] = await Promise.all([
       supabase.from("races").select(RACE_SELECT).eq("season", 2027).order("round"),
-      supabase.from("race_favourites").select("race_id,stage,driver_id,p_win"),
+      supabase.from("race_favourites").select("race_id,stage,driver_id,p_win,model_version"),
       supabase.from("scores").select("race_id").eq("source", "model"),
       supabase
         .from("predictions")
         .select("created_at,model_version")
+        .eq("variant", "base")
+        .like("model_version", `${MODEL_VERSION_PREFIX}%`)
         .order("created_at", { ascending: false })
         .limit(1),
     ]);
@@ -121,6 +126,7 @@ export const calendarQuery = queryOptions({
           stage: f.stage,
           driver_id: f.driver_id,
           p_win: f.p_win,
+          model_version: f.model_version ?? "",
         });
       }
     }

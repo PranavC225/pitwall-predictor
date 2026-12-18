@@ -1,4 +1,4 @@
-import { format, parseISO } from "date-fns";
+import { addDays, format, parseISO, startOfWeek } from "date-fns";
 
 /** A probability as a percentage. Anything above zero that would round to nothing reads "<0.1%". */
 export function pct(v: number, digits = 1): string {
@@ -21,6 +21,20 @@ export const STAGE_LABEL: Record<string, string> = {
   race_week: "Race week",
   post_quali: "Post-quali",
 };
+/**
+ * What a stage shows while the model has not sent its odds: when they are due, from the
+ * race's own dates. Race week opens on the Monday before the weekend; qualifying is the day
+ * before the race.
+ */
+export function stageArrival(stage: string, race: { start_date: string; race_date: string }) {
+  const day = (d: Date) => format(d, "EEEE d MMMM yyyy");
+  if (stage === "race_week")
+    return `Race-week odds arrive on ${day(startOfWeek(parseISO(race.start_date), { weekStartsOn: 1 }))}`;
+  if (stage === "post_quali")
+    return `Post-qualifying odds arrive after qualifying on ${day(addDays(parseISO(race.race_date), -1))}`;
+  return "Pre-season odds have not arrived yet";
+}
+
 /** Labels for the built-in heuristic's factors and for every factor the Python model sends
  *  (docs/predictions-ingest.md, "Factor names and labels", feature round r3). */
 export const FACTOR_LABEL: Record<string, string> = {

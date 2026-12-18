@@ -91,12 +91,23 @@ function ScoreboardPage() {
     .filter((r) => Object.keys(r.values).length > 0);
 
   const running: Record<SourceId, number> = { model: 0, news: 0, grid: 0, bookmaker: 0 };
+  const counts: Record<SourceId, number> = { model: 0, news: 0, grid: 0, bookmaker: 0 };
   const chart = rows.map((r) => {
-    for (const s of SOURCES) running[s.id] += r.values[s.id] ?? 0;
-    return { round: `R${pad2(r.race.round)}`, name: r.race.name, ...running };
+    // A source only has a point at races it was scored for: a missing score is not a zero.
+    const point: Partial<Record<SourceId, number>> = {};
+    for (const s of SOURCES) {
+      const v = r.values[s.id];
+      if (v === undefined) continue;
+      running[s.id] += v;
+      counts[s.id] += 1;
+      point[s.id] = running[s.id];
+    }
+    return { round: `R${pad2(r.race.round)}`, name: r.race.name, ...point };
   });
   const totals = { ...running };
-  const bestTotal = Math.min(...SOURCES.map((s) => totals[s.id]));
+  // "Best" only compares sources scored on every listed race.
+  const complete = SOURCES.filter((s) => counts[s.id] === rows.length);
+  const bestTotal = complete.length > 1 ? Math.min(...complete.map((s) => totals[s.id])) : NaN;
   const f = (v: number | undefined) => (v === undefined ? "—" : v.toFixed(4));
 
   return (
@@ -157,7 +168,7 @@ function ScoreboardPage() {
         <div className="panel mt-6 px-4 py-16 text-center">
           <p className="text-lg font-medium">No races scored yet</p>
           <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
-            Scores appear here once a race has a result and the model has been run.
+            Scores appear here once a race has a result and the model has sent its odds.
           </p>
         </div>
       ) : (
@@ -181,10 +192,13 @@ function ScoreboardPage() {
                 </dt>
                 <dd className="mt-2 flex items-baseline gap-2">
                   <span className="num text-2xl xl:text-3xl" data-testid={`total-${s.id}`}>
-                    {totals[s.id].toFixed(4)}
+                    {counts[s.id] > 0 ? totals[s.id].toFixed(4) : "—"}
                   </span>
                   <span className="text-xs text-muted-foreground">
-                    total over {rows.length} races{totals[s.id] === bestTotal ? " · best" : ""}
+                    {counts[s.id] > 0
+                      ? `total over ${counts[s.id]} ${counts[s.id] === 1 ? "race" : "races"}`
+                      : "no model odds scored yet"}
+                    {counts[s.id] === rows.length && totals[s.id] === bestTotal ? " · best" : ""}
                   </span>
                 </dd>
               </div>
@@ -309,8 +323,9 @@ function ScoreboardPage() {
             </table>
             <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground">
               Bold marks the best score in each race. Model and Model + news show the{" "}
-              {STAGE_LABEL[stage]} prediction. Grid baseline (odds from grid slot alone) and
-              Bookmakers only exist after qualifying, so they stay the same at every stage.
+              {STAGE_LABEL[stage]} prediction, and only where the model has sent odds for that
+              stage. Grid baseline (odds from grid slot alone) and Bookmakers only exist after
+              qualifying, so they stay the same at every stage.
             </p>
           </section>
         </>

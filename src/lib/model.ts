@@ -202,17 +202,25 @@ export function newsForRace<
 }
 
 /**
- * The stage a race page opens on: the latest stage with stored odds that the weekend has
- * reached (post-quali once there is a grid, race week before). If none of those has odds,
- * the latest stage that does.
+ * The stage a page opens on: the latest stage that has odds. With none at all, the stage the
+ * weekend has reached (post-quali once there is a grid, race week before).
  */
 export function defaultStage(withOdds: ReadonlySet<string>, hasGrid: boolean): Stage {
-  const reached: Stage = hasGrid ? "post_quali" : "race_week";
-  for (let i = STAGES.indexOf(reached); i >= 0; i--) {
+  return (
+    [...STAGES].reverse().find((s) => withOdds.has(s)) ?? (hasGrid ? "post_quali" : "race_week")
+  );
+}
+
+/** The nearest earlier stage that has odds: what the change arrows compare against. */
+export function previousStageWithOdds(
+  withOdds: ReadonlySet<string>,
+  stage: Stage,
+): Stage | undefined {
+  for (let i = STAGES.indexOf(stage) - 1; i >= 0; i--) {
     const s = STAGES[i];
     if (s && withOdds.has(s)) return s;
   }
-  return [...STAGES].reverse().find((s) => withOdds.has(s)) ?? reached;
+  return undefined;
 }
 
 export interface ScoreOptions {

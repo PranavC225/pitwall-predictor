@@ -129,7 +129,7 @@ Rules 3 to 8 are beyond what JSON Schema can express, so the app checks them in 
 
 ## What the app stores
 
-- **Replacement:** a valid request replaces the stored predictions for its race and stage, with `variant` = `base`, in one transaction. The `news` variant stays the app's own: the app clears it in the same transaction, then refreshes the whole race in a second all-or-nothing step: a news variant for every stage that has base odds (for the model's stages, the capped news adjustment added in log-odds, then renormalised so win sums to 1 and podium to 3), the built-in placeholder odds for stages the model has not sent, and the race's scores.
+- **Replacement:** a valid request replaces the stored predictions for its race and stage, with `variant` = `base`, in one transaction. The `news` variant stays the app's own: the app clears it in the same transaction, then refreshes the whole race in a second all-or-nothing step: a news variant for every stage the model has sent (the capped news adjustment added in log-odds, then renormalised so win sums to 1 and podium to 3) and the race's scores. Once a race has model odds at any stage, the app removes its built-in placeholder odds and creates no more for it; stages the model has not sent show when their odds are due.
 - **Predictions:** one `predictions` row per driver, with `driver_id` looked up by `driver_code`, and `model_version` and `generated_at` from the request.
 - **Factors:** one `prediction_factors` row per factor, with `factor`, `value`, `weight`, `contribution`, `raw_value` and `field_mean`.
 - **Responses:**
@@ -144,6 +144,6 @@ Rules 3 to 8 are beyond what JSON Schema can express, so the app checks them in 
 All four were closed on 18 December 2026.
 
 - **Line-up:** `teams` and `drivers` match `actors/f1-model/lineup_2027.csv` (Camara in Ocon's seat, the file's names, numbers and colours). The app keeps a three-letter short team name of its own.
-- **The heuristic predictor no longer overwrites the model.** "predict" never deletes or rewrites base predictions whose `model_version` starts with `pitwall-model/`; it only fills races and stages the model has not sent.
+- **The heuristic predictor no longer overwrites the model.** "predict" never deletes or rewrites base predictions whose `model_version` starts with `pitwall-model/`; it only fills races the model has sent nothing for (for the strategy lab mock), and those placeholder odds are not shown on the race pages, the Season page or the scoreboard.
 - **`field_mean`** and `raw_value` are columns on `prediction_factors`, and the race-page chips use `field_mean`.
 - **Factor labels** live in `FACTOR_LABEL` in `src/lib/format.ts`. A name without a label is shown raw and logged, at ingest and on the page.

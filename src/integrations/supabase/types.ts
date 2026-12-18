@@ -563,6 +563,7 @@ export type Database = {
       race_favourites: {
         Row: {
           driver_id: string | null
+          model_version: string | null
           p_podium: number | null
           p_win: number | null
           race_id: string | null

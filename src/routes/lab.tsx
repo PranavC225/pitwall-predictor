@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { nextRound, pad2, STAGE_LABEL, todayISO } from "@/lib/format";
-import { isStage, STAGES, type Stage } from "@/lib/model";
+import { defaultStage, isStage, STAGES, type Stage } from "@/lib/model";
 import { simulate } from "@/lib/pitwall.functions";
 import {
   calendarQuery,
@@ -79,7 +79,10 @@ function LabPage() {
   const { data: cal } = useSuspenseQuery(calendarQuery);
   const { data: drivers } = useSuspenseQuery(driversQuery);
   const { data: detail } = useSuspenseQuery(raceQuery(round));
-  const stage: Stage = isStage(search.stage) ? search.stage : "race_week";
+  // Open on a stage that has stored odds to start from.
+  const stage: Stage = isStage(search.stage)
+    ? search.stage
+    : defaultStage(new Set(detail.predictions.map((p) => p.stage)), false);
 
   return (
     <div className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 sm:py-8">
@@ -213,7 +216,8 @@ function Lab({
       <div className="panel mt-6 flex flex-col items-center gap-3 px-4 py-16 text-center">
         <p className="text-lg font-medium">No stored prediction to start from</p>
         <p className="max-w-sm text-sm text-muted-foreground">
-          Run the model first, then come back to simulate this race.
+          This race has no odds stored for this stage yet. Pick another stage, or come back once
+          they arrive.
         </p>
         <RunModelButton label="Run model" />
       </div>

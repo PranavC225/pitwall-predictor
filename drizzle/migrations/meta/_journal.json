@@ -64,6 +64,13 @@
       "when": 1797586534300,
       "tag": "0008_replace_race_predictions",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797587247104,
+      "tag": "0009_race_favourites_model_version",
+      "breakpoints": true
     }
   ]
 }

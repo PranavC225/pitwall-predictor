@@ -1,2 +1,2 @@
 # Current work
-All requested tasks are complete: all-or-nothing model runs, ingest 500 on a failed refresh, per-stage sample news, opening stage, "<0.1%" odds; Bahrain re-run.
+All requested tasks are complete: placeholder odds are off the race pages, Season page and scoreboard; the model was re-run.
