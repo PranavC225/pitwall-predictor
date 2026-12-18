@@ -33,6 +33,8 @@ SUM_TOLERANCE = 1e-6
 COVER_TOLERANCE = 1e-9
 RETRIES = 3
 LOCAL_HOSTS = {'localhost', '127.0.0.1', '::1'}
+# Names this sender honestly; Cloudflare in front of the app refuses Python's default (error 1010).
+USER_AGENT = 'pitwall-model-publisher/1.0 (+https://github.com/PranavC225/pitwall-predictor)'
 
 
 def load_schema(docs: Path) -> dict[str, Any]:
@@ -211,7 +213,7 @@ def _post(request: dict[str, Any], url: str, token: str, timeout: float, backoff
     status, body = 0, {}
     for attempt in range(retries + 1):
         http = urllib.request.Request(url, data=data, method='POST', headers={
-            'Content-Type': 'application/json', 'Authorization': f'Bearer {token}'})
+            'Content-Type': 'application/json', 'Authorization': f'Bearer {token}', 'User-Agent': USER_AGENT})
         try:
             with _OPENER.open(http, timeout=timeout) as response:
                 return response.status, _body(response.read())
