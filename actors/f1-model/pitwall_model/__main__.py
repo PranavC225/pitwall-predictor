@@ -19,7 +19,6 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-
 from pitwall_collect.history import read_folder
 
 from . import backtest, features, report
@@ -79,9 +78,10 @@ def run(tables: dict[str, pd.DataFrame], labels: pd.DataFrame, seasons: list[int
 
 
 def opener_sums(tables: dict[str, pd.DataFrame], labels: pd.DataFrame, rounds: list[str],
-                seasons: list[int] = list(range(2019, 2027))) -> pd.DataFrame:
+                seasons: list[int] | None = None) -> pd.DataFrame:
     """The logistic regression's raw win and podium odds summed over each season opener, before any rescaling:
-    one row per round, stage, target and opener."""
+    one row per round, stage, target and opener. seasons defaults to 2019-2026."""
+    seasons = list(range(2019, 2027)) if seasons is None else seasons
     rows: list[dict[str, Any]] = []
     for stage in features.STAGES:
         table = tables[stage]
@@ -90,7 +90,8 @@ def opener_sums(tables: dict[str, pd.DataFrame], labels: pd.DataFrame, rounds: l
         for round_name in rounds:
             def recording(train, test, columns, target, weights, round_name=round_name):  # type: ignore[no-untyped-def]
                 p = backtest.logistic(train, test, columns, target, weights)
-                rows.append({'round': round_name, 'stage': stage, 'target': target,
+                # B023 is a false positive: walk_forward below calls recording within this stage's iteration.
+                rows.append({'round': round_name, 'stage': stage, 'target': target,  # noqa: B023
                              'race_id': test['race_id'].iloc[0], 'sum': float(p.sum())})
                 return p
             specs[round_name] = backtest.Spec(recording, features.ROUNDS[round_name][stage],

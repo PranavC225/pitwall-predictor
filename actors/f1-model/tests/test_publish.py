@@ -121,7 +121,7 @@ class FakeApp:
         app = self
 
         class Handler(BaseHTTPRequestHandler):
-            def do_POST(self) -> None:  # noqa: N802
+            def do_POST(self) -> None:
                 body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
                 app.received.append({'auth': self.headers.get('Authorization'), 'round': body['round']})
                 status, reply, delay = app.script.pop(0) if app.script else (200, {}, 0.0)
@@ -187,19 +187,19 @@ def test_a_401_stops_the_run(capsys):
 
 
 def test_5xx_is_retried_with_backoff(capsys):
-    code, received, output = run_send([(503, {}, 0.0), (502, {}, 0.0), stored(), stored()], capsys)
+    code, received, _ = run_send([(503, {}, 0.0), (502, {}, 0.0), stored(), stored()], capsys)
     assert code == 0
     assert [r['round'] for r in received] == [1, 1, 1, 2]
 
 
 def test_retries_give_up_after_three(capsys):
-    code, received, output = run_send([(500, {}, 0.0)] * 4 + [stored()], capsys)
+    code, received, _ = run_send([(500, {}, 0.0)] * 4 + [stored()], capsys)
     assert code != 0
     assert len(received) == 4  # the first try and three retries, then the run stops
 
 
 def test_a_timeout_is_retried(capsys):
-    code, received, output = run_send([(200, {}, 1.0), stored(), stored()], capsys, timeout=0.3)
+    code, received, _ = run_send([(200, {}, 1.0), stored(), stored()], capsys, timeout=0.3)
     assert code == 0
     assert [r['round'] for r in received] == [1, 1, 2]
 

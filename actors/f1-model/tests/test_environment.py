@@ -21,7 +21,7 @@ def test_scikit_learn_is_new_enough_for_the_frozen_model():
 
 
 def test_installed_packages_match_the_pins():
-    pins = dict(re.findall(r'^([A-Za-z0-9_.-]+)==(\S+)$', REQUIREMENTS.read_text(), re.M))
+    pins = dict(re.findall(r'^([A-Za-z0-9_.-]+)==(\S+)$', REQUIREMENTS.read_text(), re.MULTILINE))
     assert 'scikit-learn' in pins and len(pins) > 10
     wrong = {}
     for name, pinned in pins.items():

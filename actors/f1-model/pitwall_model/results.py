@@ -15,7 +15,6 @@ from typing import Any
 
 import pandas as pd
 from jsonschema import Draft202012Validator
-
 from pitwall_collect.history import read_folder
 
 from . import entries, publish

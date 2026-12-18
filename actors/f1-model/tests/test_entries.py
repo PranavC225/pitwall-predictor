@@ -81,6 +81,7 @@ def test_race_week_falls_back_to_the_season_line_up_with_a_warning(tmp_path):
 def test_practice_1_is_never_the_entry_list(tmp_path):
     out = write_openf1(tmp_path, {'Practice 1': WITH_RESERVE})
     entered, reserves, note = entries.entry_list(out, RACE_ID, 'race_week', LINEUP, {})
+    assert entered['driver_code'].tolist() == ['DAA', 'DBB', 'DCC', 'DDD']
     assert reserves == [] and note.startswith('warning:')
 
 
