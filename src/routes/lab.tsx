@@ -4,6 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Play, RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
+import { EmptyState } from "@/components/page-bits";
 import { OddsRow } from "@/components/odds-row";
 import { RouteError, RouteNotFound } from "@/components/route-states";
 import { RunModelButton } from "@/components/run-model-button";
@@ -85,18 +86,18 @@ function LabPage() {
     : defaultStage(new Set(detail.predictions.map((p) => p.stage)), false);
 
   return (
-    <div className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 sm:py-8">
+    <div className="page">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="label-caps">Strategy lab</p>
-          <h1 className="mt-1 text-4xl font-semibold uppercase sm:text-5xl">What if?</h1>
+          <h1 className="page-title mt-1">What if?</h1>
           <p className="mt-1.5 max-w-xl text-sm text-muted-foreground">
             Pick a race, set each driver's strategy and the race conditions, then run the simulator
             to see how the odds move from the stored prediction.
           </p>
         </div>
-        <div className="flex flex-wrap items-end gap-3">
-          <div>
+        <div className="flex flex-wrap items-end gap-3 max-sm:w-full">
+          <div className="max-sm:w-full">
             <label htmlFor="lab-race" className="label-caps">
               Race
             </label>
@@ -106,7 +107,7 @@ function LabPage() {
                 void navigate({ to: ".", search: (prev) => ({ ...prev, round: Number(v) }) })
               }
             >
-              <SelectTrigger id="lab-race" className="mt-1 w-64">
+              <SelectTrigger id="lab-race" className="mt-1 w-full sm:w-64">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -118,7 +119,7 @@ function LabPage() {
               </SelectContent>
             </Select>
           </div>
-          <div>
+          <div className="max-sm:w-full">
             <label htmlFor="lab-stage" className="label-caps">
               Starting from
             </label>
@@ -128,7 +129,7 @@ function LabPage() {
                 void navigate({ to: ".", search: (prev) => ({ ...prev, stage: v }) })
               }
             >
-              <SelectTrigger id="lab-stage" className="mt-1 w-40">
+              <SelectTrigger id="lab-stage" className="mt-1 w-full sm:w-40">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -215,14 +216,14 @@ function Lab({
 
   if (baseline.length === 0) {
     return (
-      <div className="panel mt-6 flex flex-col items-center gap-3 px-4 py-16 text-center">
-        <p className="text-lg font-medium">No stored prediction to start from</p>
-        <p className="max-w-sm text-sm text-muted-foreground">
-          This race has no odds stored for this stage yet. Pick another stage, or come back once
-          they arrive.
-        </p>
-        <RunModelButton label="Run model" />
-      </div>
+      <EmptyState
+        className="mt-6"
+        title="No stored prediction to start from"
+        action={<RunModelButton label="Run model" />}
+      >
+        This race has no odds stored for this stage yet. Pick another stage, or come back once they
+        arrive.
+      </EmptyState>
     );
   }
 
@@ -370,7 +371,7 @@ function Lab({
 
       <section className="min-w-0" aria-labelledby="sim-heading">
         <div className="flex flex-wrap items-baseline justify-between gap-2 px-1">
-          <h2 id="sim-heading" className="text-2xl font-semibold uppercase">
+          <h2 id="sim-heading" className="section-title">
             {detail.race.name}
           </h2>
           <p className="text-xs text-muted-foreground" aria-live="polite">

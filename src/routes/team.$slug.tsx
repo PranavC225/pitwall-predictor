@@ -71,11 +71,11 @@ function TeamPage() {
   const yMax = oddsCeiling(season.odds);
 
   return (
-    <div className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 sm:py-8">
+    <div className="page">
       <p className="label-caps">
         Team · <span className="num">{team.short_name}</span>
       </p>
-      <h1 className="mt-1 flex items-center gap-3 text-4xl font-semibold uppercase leading-none sm:text-5xl">
+      <h1 className="page-title mt-1 flex items-center gap-3">
         <span
           className="h-9 w-1.5 shrink-0 rounded-[1px]"
           style={{ backgroundColor: team.color }}
@@ -97,7 +97,7 @@ function TeamPage() {
       </div>
       {reserves.length > 0 && (
         <section className="mt-8" aria-labelledby="reserves-heading">
-          <h2 id="reserves-heading" className="text-2xl font-semibold uppercase">
+          <h2 id="reserves-heading" className="section-title">
             Reserves
           </h2>
           <p className="mt-1 text-xs text-muted-foreground">

@@ -10,6 +10,7 @@ import {
   YAxis,
 } from "recharts";
 import { z } from "zod";
+import { EmptyState } from "@/components/page-bits";
 import { RouteError, RouteNotFound } from "@/components/route-states";
 import { pad2, scoringStarts } from "@/lib/format";
 import { isStage, type Stage, STAGES } from "@/lib/model";
@@ -72,12 +73,6 @@ const STAGE_LABEL: Record<Stage, string> = {
   post_quali: "Post-quali",
 };
 
-const segClass = (active: boolean) =>
-  cn(
-    "label-caps rounded-[2px] px-3 py-1.5 transition-colors",
-    active ? "bg-primary text-primary-foreground" : "hover:bg-accent hover:text-foreground",
-  );
-
 function ScoreboardPage() {
   const search = Route.useSearch();
   const metric = search.metric === "podium" ? "podium" : "win";
@@ -130,18 +125,21 @@ function ScoreboardPage() {
   const f = (v: number | undefined) => (v === undefined ? "—" : v.toFixed(4));
 
   return (
-    <div className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 sm:py-8">
+    <div className="page">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="label-caps">Scoreboard</p>
-          <h1 className="mt-1 text-4xl font-semibold uppercase sm:text-5xl">Who called it best?</h1>
+          <h1 className="page-title mt-1">Who called it best?</h1>
           <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
             Brier score per race: the average squared gap between each driver's predicted
             probability and what happened. Lower is better; 0 is perfect.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <nav className="panel flex gap-1 p-1" aria-label="Prediction stage">
+        <div className="flex flex-wrap gap-2 max-sm:w-full">
+          <nav
+            className="panel grid grid-cols-3 gap-1 p-1 max-sm:w-full sm:flex"
+            aria-label="Prediction stage"
+          >
             {STAGES.map((st) => (
               <Link
                 key={st}
@@ -150,13 +148,16 @@ function ScoreboardPage() {
                 search={(prev) => ({ ...prev, stage: st })}
                 replace
                 aria-current={stage === st ? "page" : undefined}
-                className={segClass(stage === st)}
+                className="seg"
               >
                 {STAGE_LABEL[st]}
               </Link>
             ))}
           </nav>
-          <nav className="panel flex gap-1 p-1" aria-label="Scored outcome">
+          <nav
+            className="panel grid grid-cols-2 gap-1 p-1 max-sm:w-full sm:flex"
+            aria-label="Scored outcome"
+          >
             {(["win", "podium"] as const).map((m) => (
               <Link
                 key={m}
@@ -165,7 +166,7 @@ function ScoreboardPage() {
                 search={(prev) => ({ ...prev, metric: m })}
                 replace
                 aria-current={metric === m ? "page" : undefined}
-                className={segClass(metric === m)}
+                className="seg"
               >
                 {m === "win" ? "Race win" : "Podium"}
               </Link>
@@ -175,16 +176,18 @@ function ScoreboardPage() {
       </div>
 
       {rows.length === 0 ? (
-        <div className="panel mt-6 px-4 py-16 text-center">
-          <p className="text-lg font-medium" data-testid="scoring-starts">
-            {!data.hasResults && first ? scoringStarts(first) : "No races scored yet"}
-          </p>
-          <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
-            {data.hasResults
-              ? "Scores appear here once the model has been re-run after a result is entered."
-              : "Only real race results are scored. Each race is added once its result is entered."}
-          </p>
-        </div>
+        <EmptyState
+          className="mt-6"
+          title={
+            <span data-testid="scoring-starts">
+              {!data.hasResults && first ? scoringStarts(first) : "No races scored yet"}
+            </span>
+          }
+        >
+          {data.hasResults
+            ? "Scores appear here once the model has been re-run after a result is entered."
+            : "Only real race results are scored. Each race is added once its result is entered."}
+        </EmptyState>
       ) : (
         <>
           <dl
@@ -228,7 +231,11 @@ function ScoreboardPage() {
             <h2 id="running-heading" className="label-caps">
               Running total · {STAGE_LABEL[stage]}
             </h2>
-            <div className="mt-3 h-72 w-full">
+            <div
+              className="mt-3 h-72 w-full"
+              role="img"
+              aria-label={`Running total of Brier scores by round, one line per source. Each line has its own dash pattern; the numbers are in the Per race table below.`}
+            >
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={chart} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
                   <CartesianGrid stroke="var(--border)" vertical={false} />
@@ -280,66 +287,75 @@ function ScoreboardPage() {
             </div>
           </section>
 
-          <section className="panel mt-4 overflow-x-auto" aria-labelledby="per-race-heading">
+          <section className="panel mt-4" aria-labelledby="per-race-heading">
             <h2 id="per-race-heading" className="label-caps p-4 pb-0">
               Per race
             </h2>
-            <table className="mt-3 w-full min-w-[42rem] text-sm">
-              <thead>
-                <tr className="border-b border-border text-left">
-                  <th scope="col" className="label-caps px-4 py-2 font-normal">
-                    Rd
-                  </th>
-                  <th scope="col" className="label-caps px-4 py-2 font-normal">
-                    Race
-                  </th>
-                  {sources.map((s) => (
-                    <th
-                      key={s.id}
-                      scope="col"
-                      className="label-caps px-4 py-2 text-right font-normal"
-                    >
-                      {s.label}
+            <div
+              className="mt-3 overflow-x-auto"
+              role="region"
+              aria-label="Per race scores, scrolls sideways"
+              tabIndex={0}
+            >
+              <table className="w-full min-w-[42rem] text-sm">
+                <thead>
+                  <tr className="border-b border-border text-left">
+                    <th scope="col" className="label-caps px-4 py-2 font-normal">
+                      Rd
                     </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => {
-                  const best = Math.min(...sources.map((s) => r.values[s.id] ?? Infinity));
-                  return (
-                    <tr key={r.race.id} className="border-b border-border last:border-b-0">
-                      <td className="num px-4 py-2 text-muted-foreground">{pad2(r.race.round)}</td>
-                      <td className="px-4 py-2">
-                        <Link
-                          to="/race/$round"
-                          params={{ round: String(r.race.round) }}
-                          className="underline-offset-4 hover:underline"
-                        >
-                          {r.race.name}
-                        </Link>
-                      </td>
-                      {sources.map((s) => {
-                        const v = r.values[s.id];
-                        return (
-                          <td
-                            key={s.id}
-                            className={cn(
-                              "num px-4 py-2 text-right",
-                              v === best
-                                ? "font-semibold text-foreground"
-                                : "text-muted-foreground",
-                            )}
+                    <th scope="col" className="label-caps px-4 py-2 font-normal">
+                      Race
+                    </th>
+                    {sources.map((s) => (
+                      <th
+                        key={s.id}
+                        scope="col"
+                        className="label-caps px-4 py-2 text-right font-normal"
+                      >
+                        {s.label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => {
+                    const best = Math.min(...sources.map((s) => r.values[s.id] ?? Infinity));
+                    return (
+                      <tr key={r.race.id} className="border-b border-border last:border-b-0">
+                        <td className="num px-4 py-2 text-muted-foreground">
+                          {pad2(r.race.round)}
+                        </td>
+                        <td className="px-4 py-2">
+                          <Link
+                            to="/race/$round"
+                            params={{ round: String(r.race.round) }}
+                            className="underline-offset-4 hover:underline"
                           >
-                            {f(v)}
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                            {r.race.name}
+                          </Link>
+                        </td>
+                        {sources.map((s) => {
+                          const v = r.values[s.id];
+                          return (
+                            <td
+                              key={s.id}
+                              className={cn(
+                                "num px-4 py-2 text-right",
+                                v === best
+                                  ? "font-semibold text-foreground"
+                                  : "text-muted-foreground",
+                              )}
+                            >
+                              {f(v)}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
             <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground">
               Bold marks the best score in each race.{" "}
               {stage === "post_quali"

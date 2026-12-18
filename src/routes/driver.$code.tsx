@@ -62,14 +62,12 @@ function DriverPage() {
     .sort((a, b) => Number(a.is_reserve) - Number(b.is_reserve) || a.code.localeCompare(b.code));
 
   return (
-    <div className="mx-auto max-w-[900px] px-4 py-6 sm:px-6 sm:py-8">
+    <div className="page [--page-max:56.25rem]">
       <p className="label-caps">
         {driver.is_reserve ? "Reserve driver" : "Driver"} ·{" "}
         <TeamLink name={driver.team.name}>{driver.team.name}</TeamLink>
       </p>
-      <h1 className="mt-1 text-4xl font-semibold uppercase leading-none sm:text-5xl">
-        {driver.name}
-      </h1>
+      <h1 className="page-title mt-1">{driver.name}</h1>
       <div className="mt-6">
         <DriverProfile
           driver={driver}
