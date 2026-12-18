@@ -1,0 +1,1043 @@
+{
+ "season": 2027,
+ "round": 11,
+ "stage": "pre_season",
+ "model_version": "pitwall-model/r3@7d38484",
+ "generated_at": "2026-12-18T00:15:17Z",
+ "drivers": [
+  {
+   "driver_code": "ANT",
+   "p_win": 0.30073661859595324,
+   "p_podium": 0.6031802709269581,
+   "factors": [
+    {
+     "factor": "champ_points_share",
+     "raw_value": 0.1740842851516345,
+     "value": 2.1702316416812284,
+     "weight": 0.8542868640198295,
+     "contribution": 1.8540003833684628,
+     "field_mean": -0.05544635546908587
+    },
+    {
+     "factor": "team_race_pace_delta_pct",
+     "raw_value": 0.16077435694408115,
+     "value": -1.937314846760406,
+     "weight": -0.3795384305828683,
+     "contribution": 0.7352854364843344,
+     "field_mean": -0.05106886014367778
+    },
+    {
+     "factor": "champ_position",
+     "raw_value": 1.0,
+     "value": -1.6448163308800376,
+     "weight": -0.4188035184540697,
+     "contribution": 0.6888548665832731,
+     "field_mean": -0.06279062448840057
+    },
+    {
+     "factor": "team_quali_gap_pct",
+     "raw_value": 0.03022425299287295,
+     "value": -1.2864945574944673,
+     "weight": -0.45620172667133446,
+     "contribution": 0.5869010384822504,
+     "field_mean": -0.0861663244639201
+    },
+    {
+     "factor": "driver_seasons_since_2018",
+     "raw_value": 2.0,
+     "value": -0.760620235658981,
+     "weight": -0.20051129983273633,
+     "contribution": 0.1525129521310645,
+     "field_mean": -0.16849835552550366
+    }
+   ]
+  },
+  {
+   "driver_code": "VER",
+   "p_win": 0.23176391680207117,
+   "p_podium": 0.5733443477655484,
+   "factors": [
+    {
+     "factor": "champ_points_share",
+     "raw_value": 0.13430484442693974,
+     "value": 1.4798687462491866,
+     "weight": 0.8542868640198295,
+     "contribution": 1.2642324303941743,
+     "field_mean": -0.05544635546908587
+    },
+    {
+     "factor": "team_race_pace_delta_pct",
+     "raw_value": 0.25262861584774154,
+     "value": -1.7760380316584157,
+     "weight": -0.3795384305828683,
+     "contribution": 0.6740746871911216,
+     "field_mean": -0.05106886014367778
+    },
+    {
+     "factor": "champ_position",
+     "raw_value": 2.0,
+     "value": -1.4738882423859108,
+     "weight": -0.4188035184540697,
+     "contribution": 0.6172695817193041,
+     "field_mean": -0.06279062448840057
+    },
+    {
+     "factor": "driver_h2h_race",
+     "raw_value": 0.8832894196818879,
+     "value": 2.1233668363725933,
+     "weight": 0.2809211275979136,
+     "contribution": 0.5964986059778034,
+     "field_mean": -0.02644301720864757
+    },
+    {
+     "factor": "team_quali_gap_pct",
+     "raw_value": 0.35644744570149156,
+     "value": -1.0112497395152726,
+     "weight": -0.45620172667133446,
+     "contribution": 0.46133387726280456,
+     "field_mean": -0.0861663244639201
+    }
+   ]
+  },
+  {
+   "driver_code": "RUS",
+   "p_win": 0.14229584586200122,
+   "p_podium": 0.4884213036724754,
+   "factors": [
+    {
+     "factor": "champ_points_share",
+     "raw_value": 0.1157936195352501,
+     "value": 1.158610765206553,
+     "weight": 0.8542868640198295,
+     "contribution": 0.9897859572279211,
+     "field_mean": -0.05544635546908587
+    },
+    {
+     "factor": "team_race_pace_delta_pct",
+     "raw_value": 0.16077435694408115,
+     "value": -1.937314846760406,
+     "weight": -0.3795384305828683,
+     "contribution": 0.7352854364843344,
+     "field_mean": -0.05106886014367778
+    },
+    {
+     "factor": "team_quali_gap_pct",
+     "raw_value": 0.03022425299287295,
+     "value": -1.2864945574944673,
+     "weight": -0.45620172667133446,
+     "contribution": 0.5869010384822504,
+     "field_mean": -0.0861663244639201
+    },
+    {
+     "factor": "champ_position",
+     "raw_value": 3.0,
+     "value": -1.3029601538917839,
+     "weight": -0.4188035184540697,
+     "contribution": 0.5456842968553353,
+     "field_mean": -0.06279062448840057
+    },
+    {
+     "factor": "driver_seasons_since_2018",
+     "raw_value": 8.0,
+     "value": 1.6966728484096418,
+     "weight": -0.20051129983273633,
+     "contribution": -0.3402020782255285,
+     "field_mean": -0.16849835552550366
+    }
+   ]
+  },
+  {
+   "driver_code": "NOR",
+   "p_win": 0.10346901377475178,
+   "p_podium": 0.3683137318756266,
+   "factors": [
+    {
+     "factor": "champ_points_share",
+     "raw_value": 0.11185506104765655,
+     "value": 1.0902580032825884,
+     "weight": 0.8542868640198295,
+     "contribution": 0.9313930905968033,
+     "field_mean": -0.05544635546908587
+    },
+    {
+     "factor": "team_race_pace_delta_pct",
+     "raw_value": 0.44234963077449807,
+     "value": -1.4429277174442845,
+     "weight": -0.3795384305828683,
+     "contribution": 0.5476465213233241,
+     "field_mean": -0.05106886014367778
+    },
+    {
+     "factor": "champ_position",
+     "raw_value": 4.0,
+     "value": -1.132032065397657,
+     "weight": -0.4188035184540697,
+     "contribution": 0.4740990119913663,
+     "field_mean": -0.06279062448840057
+    },
+    {
+     "factor": "team_quali_gap_pct",
+     "raw_value": 0.47873681780650906,
+     "value": -0.9080703313120672,
+     "weight": -0.45620172667133446,
+     "contribution": 0.4142632530835758,
+     "field_mean": -0.0861663244639201
+    },
+    {
+     "factor": "driver_h2h_race",
+     "raw_value": 0.6313992749801335,
+     "value": 0.727425680433067,
+     "weight": 0.2809211275979136,
+     "contribution": 0.20434924239093674,
+     "field_mean": -0.02644301720864757
+    }
+   ]
+  },
+  {
+   "driver_code": "LEC",
+   "p_win": 0.07142512526970576,
+   "p_podium": 0.27019578480717926,
+   "factors": [
+    {
+     "factor": "champ_points_share",
+     "raw_value": 0.10319023237495077,
+     "value": 0.9398819270498664,
+     "weight": 0.8542868640198295,
+     "contribution": 0.8029287840083444,
+     "field_mean": -0.05544635546908587
+    },
+    {
+     "factor": "team_race_pace_delta_pct",
+     "raw_value": 0.17079705356949174,
+     "value": -1.9197170934305896,
+     "weight": -0.3795384305828683,
+     "contribution": 0.7286064128037515,
+     "field_mean": -0.05106886014367778
+    },
+    {
+     "factor": "champ_position",
+     "raw_value": 6.0,
+     "value": -0.7901758884094033,
+     "weight": -0.4188035184540697,
+     "contribution": 0.3309284422634285,
+     "field_mean": -0.06279062448840057
+    },
+    {
+     "factor": "team_quali_gap_pct",
+     "raw_value": 0.9251261006374849,
+     "value": -0.5314375852448097,
+     "weight": -0.45620172667133446,
+     "contribution": 0.24244274400672666,
+     "field_mean": -0.0861663244639201
+    },
+    {
+     "factor": "driver_seasons_since_2018",
+     "raw_value": 9.0,
+     "value": 2.1062216957544124,
+     "weight": -0.20051129983273633,
+     "contribution": -0.42232124995162734,
+     "field_mean": -0.16849835552550366
+    }
+   ]
+  },
+  {
+   "driver_code": "HAM",
+   "p_win": 0.04899175763329955,
+   "p_podium": 0.19756983240348697,
+   "factors": [
+    {
+     "factor": "champ_points_share",
+     "raw_value": 0.1114612051988972,
+     "value": 1.083422727090192,
+     "weight": 0.8542868640198295,
+     "contribution": 0.9255538039336916,
+     "field_mean": -0.05544635546908587
+    },
+    {
+     "factor": "team_race_pace_delta_pct",
+     "raw_value": 0.17079705356949174,
+     "value": -1.9197170934305896,
+     "weight": -0.3795384305828683,
+     "contribution": 0.7286064128037515,
+     "field_mean": -0.05106886014367778
+    },
+    {
+     "factor": "champ_position",
+     "raw_value": 5.0,
+     "value": -0.9611039769035301,
+     "weight": -0.4188035184540697,
+     "contribution": 0.40251372712739736,
+     "field_mean": -0.06279062448840057
+    },
+    {
+     "factor": "team_quali_gap_pct",
+     "raw_value": 0.9251261006374849,
+     "value": -0.5314375852448097,
+     "weight": -0.45620172667133446,
+     "contribution": 0.24244274400672666,
+     "field_mean": -0.0861663244639201
+    },
+    {
+     "factor": "driver_seasons_since_2018",
+     "raw_value": 9.0,
+     "value": 2.1062216957544124,
+     "weight": -0.20051129983273633,
+     "contribution": -0.42232124995162734,
+     "field_mean": -0.16849835552550366
+    }
+   ]
+  },
+  {
+   "driver_code": "HAD",
+   "p_win": 0.036090465020574114,
+   "p_podium": 0.19044671984030523,
+   "factors": [
+    {
+     "factor": "team_race_pace_delta_pct",
+     "raw_value": 0.25262861584774154,
+     "value": -1.7760380316584157,
+     "weight": -0.3795384305828683,
+     "contribution": 0.6740746871911216,
+     "field_mean": -0.05106886014367778
+    },
+    {
+     "factor": "team_quali_gap_pct",
+     "raw_value": 0.35644744570149156,
+     "value": -1.0112497395152726,
+     "weight": -0.45620172667133446,
+     "contribution": 0.46133387726280456,
+     "field_mean": -0.0861663244639201
+    },
+    {
+     "factor": "driver_seasons_since_2018",
+     "raw_value": 2.0,
+     "value": -0.760620235658981,
+     "weight": -0.20051129983273633,
+     "contribution": 0.1525129521310645,
+     "field_mean": -0.16849835552550366
+    },
+    {
+     "factor": "champ_position",
+     "raw_value": 8.0,
+     "value": -0.44831971142114957,
+     "weight": -0.4188035184540697,
+     "contribution": 0.18775787253549062,
+     "field_mean": -0.06279062448840057
+    },
+    {
+     "factor": "driver_h2h_race",
+     "raw_value": 0.37542081611178235,
+     "value": -0.6911723603572753,
+     "weight": 0.2809211275979136,
+     "contribution": -0.19416491883607723,
+     "field_mean": -0.02644301720864757
+    }
+   ]
+  },
+  {
+   "driver_code": "PIA",
+   "p_win": 0.03393668019910845,
+   "p_podium": 0.16346499921379273,
+   "factors": [
+    {
+     "factor": "team_race_pace_delta_pct",
+     "raw_value": 0.44234963077449807,
+     "value": -1.4429277174442845,
+     "weight": -0.3795384305828683,
+     "contribution": 0.5476465213233241,
+     "field_mean": -0.05106886014367778
+    },
+    {
+     "factor": "team_quali_gap_pct",
+     "raw_value": 0.47873681780650906,
+     "value": -0.9080703313120672,
+     "weight": -0.45620172667133446,
+     "contribution": 0.4142632530835758,
+     "field_mean": -0.0861663244639201
+    },
+    {
+     "factor": "champ_points_share",
+     "raw_value": 0.07877116975187082,
+     "value": 0.516094803121286,
+     "weight": 0.8542868640198295,
+     "contribution": 0.44089301089541466,
+     "field_mean": -0.05544635546908587
+    },
+    {
+     "factor": "champ_position",
+     "raw_value": 7.0,
+     "value": -0.6192477999152765,
+     "weight": -0.4188035184540697,
+     "contribution": 0.25934315739945957,
+     "field_mean": -0.06279062448840057
+    },
+    {
+     "factor": "driver_h2h_race",
+     "raw_value": 0.3745146493258339,
+     "value": -0.6961942142775572,
+     "weight": 0.2809211275979136,
+     "contribution": -0.19557566370199486,
+     "field_mean": -0.02644301720864757
+    }
+   ]
+  },
+  {
+   "driver_code": "LAW",
+   "p_win": 0.008087485927001663,
+   "p_podium": 0.04037871202409577,
+   "factors": [
+    {
+     "factor": "team_quali_gap_pct",
+     "raw_value": 0.9004378060707557,
+     "value": -0.5522678796448331,
+     "weight": -0.45620172667133446,
+     "contribution": 0.2519455602790896,
+     "field_mean": -0.0861663244639201
+    },
+    {
+     "factor": "champ_position",
+     "raw_value": 9.0,
+     "value": -0.27739162292702274,
+     "weight": -0.4188035184540697,
+     "contribution": 0.11617258767152172,
+     "field_mean": -0.06279062448840057
+    },
+    {
+     "factor": "driver_seasons_since_2018",
+     "raw_value": 4.0,
+     "value": 0.05847745903056001,
+     "weight": -0.20051129983273633,
+     "contribution": -0.011725391321133172,
+     "field_mean": -0.16849835552550366
+    },
+    {
+     "factor": "champ_points_share",
+     "raw_value": 0.03584088223710122,
+     "value": -0.22895030184992804,
+     "weight": 0.8542868640198295,
+     "contribution": -0.19558923538376838,
+     "field_mean": -0.05544635546908587
+    },
+    {
+     "factor": "driver_starts_here_since_2018",
+     "raw_value": 2.0,
+     "value": -0.08616096015671752,
+     "weight": 0.06647944123266321,
+     "contribution": -0.005727932487288339,
+     "field_mean": 0.13336496373674347
+    }
+   ]
+  },
+  {
+   "driver_code": "LIN",
+   "p_win": 0.006591295358106704,
+   "p_podium": 0.03696010960508582,
+   "factors": [
+    {
+     "factor": "champ_points_share",
+     "raw_value": 0.014966522252855455,
+     "value": -0.5912199400469403,
+     "weight": 0.8542868640198295,
+     "contribution": -0.5050714285286922,
+     "field_mean": -0.05544635546908587
+    },
+    {
+     "factor": "driver_seasons_since_2018",
+     "raw_value": 1.0,
+     "value": -1.1701690830037514,
+     "weight": -0.20051129983273633,
+     "contribution": 0.23463212385716334,
+     "field_mean": -0.16849835552550366
+    },
+    {
+     "factor": "driver_h2h_race",
+     "raw_value": 0.2648694918239845,
+     "value": -1.3038328659903053,
+     "weight": 0.2809211275979136,
+     "contribution": -0.36627419891321594,
+     "field_mean": -0.02644301720864757
+    },
+    {
+     "factor": "team_quali_gap_pct",
+     "raw_value": 0.9004378060707557,
+     "value": -0.5522678796448331,
+     "weight": -0.45620172667133446,
+     "contribution": 0.2519455602790896,
+     "field_mean": -0.0861663244639201
+    },
+    {
+     "factor": "driver_starts_here_since_2018",
+     "raw_value": 1.0,
+     "value": -0.5464602136085072,
+     "weight": 0.06647944123266321,
+     "contribution": -0.036328369656575335,
+     "field_mean": 0.13336496373674347
+    }
+   ]
+  },
+  {
+   "driver_code": "GAS",
+   "p_win": 0.003271561782501414,
+   "p_podium": 0.015118342375745393,
+   "factors": [
+    {
+     "factor": "champ_points_share",
+     "raw_value": 0.02126821583300512,
+     "value": -0.48185552096859696,
+     "weight": 0.8542868640198295,
+     "contribution": -0.4116428419189039,
+     "field_mean": -0.05544635546908587
+    },
+    {
+     "factor": "team_quali_gap_pct",
+     "raw_value": 2.5739389891836404,
+     "value": 0.8597179595879375,
+     "weight": -0.45620172667133446,
+     "contribution": -0.39220481761437365,
+     "field_mean": -0.0861663244639201
+    },
+    {
+     "factor": "driver_seasons_since_2018",
+     "raw_value": 9.0,
+     "value": 2.1062216957544124,
+     "weight": -0.20051129983273633,
+     "contribution": -0.42232124995162734,
+     "field_mean": -0.16849835552550366
+    },
+    {
+     "factor": "driver_starts_here_since_2018",
+     "raw_value": 11.0,
+     "value": 4.0565323209093895,
+     "weight": 0.06647944123266321,
+     "contribution": 0.26967600203629466,
+     "field_mean": 0.13336496373674347
+    },
+    {
+     "factor": "team_race_pace_delta_pct",
+     "raw_value": 1.5312530854239623,
+     "value": 0.46895838577506166,
+     "weight": -0.3795384305828683,
+     "contribution": -0.1779877297457422,
+     "field_mean": -0.05106886014367778
+    }
+   ]
+  },
+  {
+   "driver_code": "BEA",
+   "p_win": 0.002504291520560036,
+   "p_podium": 0.00827362651437329,
+   "factors": [
+    {
+     "factor": "champ_points_share",
+     "raw_value": 0.009452540370224497,
+     "value": -0.6869138067404906,
+     "weight": 0.8542868640198295,
+     "contribution": -0.5868214418122569,
+     "field_mean": -0.05544635546908587
+    },
+    {
+     "factor": "team_race_pace_delta_pct",
+     "raw_value": 1.8604804144875338,
+     "value": 1.0470125305654219,
+     "weight": -0.3795384305828683,
+     "contribution": -0.39738149265139766,
+     "field_mean": -0.05106886014367778
+    },
+    {
+     "factor": "driver_seasons_since_2018",
+     "raw_value": 3.0,
+     "value": -0.3510713883142105,
+     "weight": -0.20051129983273633,
+     "contribution": 0.07039378040496566,
+     "field_mean": -0.16849835552550366
+    },
+    {
+     "factor": "team_quali_gap_pct",
+     "raw_value": 2.2442528770398753,
+     "value": 0.5815513670356676,
+     "weight": -0.45620172667133446,
+     "contribution": -0.2653047377897465,
+     "field_mean": -0.0861663244639201
+    },
+    {
+     "factor": "driver_positions_gained",
+     "raw_value": 0.9475983038558021,
+     "value": 0.7449378461195632,
+     "weight": -0.19189920963734516,
+     "contribution": -0.14295298389929043,
+     "field_mean": 0.00801975725972827
+    }
+   ]
+  },
+  {
+   "driver_code": "BOR",
+   "p_win": 0.0024676837157100178,
+   "p_podium": 0.012090345611517775,
+   "factors": [
+    {
+     "factor": "champ_points_share",
+     "raw_value": 0.005907837731390311,
+     "value": -0.7484312924720589,
+     "weight": 0.8542868640198295,
+     "contribution": -0.639375021780263,
+     "field_mean": -0.05544635546908587
+    },
+    {
+     "factor": "driver_seasons_since_2018",
+     "raw_value": 2.0,
+     "value": -0.760620235658981,
+     "weight": -0.20051129983273633,
+     "contribution": 0.1525129521310645,
+     "field_mean": -0.16849835552550366
+    },
+    {
+     "factor": "team_race_pace_delta_pct",
+     "raw_value": 1.6286464868292292,
+     "value": 0.6399607734494911,
+     "weight": -0.3795384305828683,
+     "contribution": -0.24288970758961836,
+     "field_mean": -0.05106886014367778
+    },
+    {
+     "factor": "champ_position",
+     "raw_value": 14.0,
+     "value": 0.5772488195436115,
+     "weight": -0.4188035184540697,
+     "contribution": -0.24175383664832287,
+     "field_mean": -0.06279062448840057
+    },
+    {
+     "factor": "driver_starts_here_since_2018",
+     "raw_value": 2.0,
+     "value": -0.08616096015671752,
+     "weight": 0.06647944123266321,
+     "contribution": -0.005727932487288339,
+     "field_mean": 0.13336496373674347
+    }
+   ]
+  },
+  {
+   "driver_code": "HUL",
+   "p_win": 0.0020471771666072777,
+   "p_podium": 0.010472967249589194,
+   "factors": [
+    {
+     "factor": "champ_points_share",
+     "raw_value": 0.005513981882630957,
+     "value": -0.7552665686644553,
+     "weight": 0.8542868640198295,
+     "contribution": -0.6452143084433747,
+     "field_mean": -0.05544635546908587
+    },
+    {
+     "factor": "champ_position",
+     "raw_value": 15.0,
+     "value": 0.7481769080377384,
+     "weight": -0.4188035184540697,
+     "contribution": -0.3133391215122918,
+     "field_mean": -0.06279062448840057
+    },
+    {
+     "factor": "team_race_pace_delta_pct",
+     "raw_value": 1.6286464868292292,
+     "value": 0.6399607734494911,
+     "weight": -0.3795384305828683,
+     "contribution": -0.24288970758961836,
+     "field_mean": -0.05106886014367778
+    },
+    {
+     "factor": "driver_seasons_since_2018",
+     "raw_value": 8.0,
+     "value": 1.6966728484096418,
+     "weight": -0.20051129983273633,
+     "contribution": -0.3402020782255285,
+     "field_mean": -0.16849835552550366
+    },
+    {
+     "factor": "driver_h2h_race",
+     "raw_value": 0.5895068397210619,
+     "value": 0.49526346317001546,
+     "weight": 0.2809211275979136,
+     "contribution": 0.1391299705317685,
+     "field_mean": -0.02644301720864757
+    }
+   ]
+  },
+  {
+   "driver_code": "COL",
+   "p_win": 0.0017497877521929176,
+   "p_podium": 0.006565596271149443,
+   "factors": [
+    {
+     "factor": "champ_points_share",
+     "raw_value": 0.013784954706577392,
+     "value": -0.6117257686241296,
+     "weight": 0.8542868640198295,
+     "contribution": -0.5225892885180274,
+     "field_mean": -0.05544635546908587
+    },
+    {
+     "factor": "team_quali_gap_pct",
+     "raw_value": 2.5739389891836404,
+     "value": 0.8597179595879375,
+     "weight": -0.45620172667133446,
+     "contribution": -0.39220481761437365,
+     "field_mean": -0.0861663244639201
+    },
+    {
+     "factor": "driver_seasons_since_2018",
+     "raw_value": 3.0,
+     "value": -0.3510713883142105,
+     "weight": -0.20051129983273633,
+     "contribution": 0.07039378040496566,
+     "field_mean": -0.16849835552550366
+    },
+    {
+     "factor": "driver_h2h_quali",
+     "raw_value": 0.23395351186751426,
+     "value": -1.1551480539624868,
+     "weight": 0.15473604369010033,
+     "contribution": -0.17874303974647374,
+     "field_mean": 0.004364215859210301
+    },
+    {
+     "factor": "driver_starts_here_since_2018",
+     "raw_value": 2.0,
+     "value": -0.08616096015671752,
+     "weight": 0.06647944123266321,
+     "contribution": -0.005727932487288339,
+     "field_mean": 0.13336496373674347
+    }
+   ]
+  },
+  {
+   "driver_code": "ALO",
+   "p_win": 0.0012170670787035472,
+   "p_podium": 0.002836939492621604,
+   "factors": [
+    {
+     "factor": "team_race_pace_delta_pct",
+     "raw_value": 2.56961584870391,
+     "value": 2.2921056342650115,
+     "weight": -0.3795384305828683,
+     "contribution": -0.8699421751590923,
+     "field_mean": -0.05106886014367778
+    },
+    {
+     "factor": "champ_points_share",
+     "raw_value": 0.0027569909413154787,
+     "value": -0.8031135020112306,
+     "weight": 0.8542868640198295,
+     "contribution": -0.6860893150851571,
+     "field_mean": -0.05544635546908587
+    },
+    {
+     "factor": "team_quali_gap_pct",
+     "raw_value": 3.256543309601337,
+     "value": 1.4356527984483907,
+     "weight": -0.45620172667133446,
+     "contribution": -0.6549472855526891,
+     "field_mean": -0.0861663244639201
+    },
+    {
+     "factor": "team_dnf_rate",
+     "raw_value": 0.5,
+     "value": 3.6373863458972355,
+     "weight": 0.11729745893542044,
+     "contribution": 0.42665617554014,
+     "field_mean": 0.02094393659024812
+    },
+    {
+     "factor": "champ_position",
+     "raw_value": 17.0,
+     "value": 1.090033085025992,
+     "weight": -0.4188035184540697,
+     "contribution": -0.4565096912402296,
+     "field_mean": -0.06279062448840057
+    }
+   ]
+  },
+  {
+   "driver_code": "ALB",
+   "p_win": 0.0011437968467064542,
+   "p_podium": 0.0044758350527357715,
+   "factors": [
+    {
+     "factor": "champ_points_share",
+     "raw_value": 0.0019692792437967705,
+     "value": -0.8167840543960234,
+     "weight": 0.8542868640198295,
+     "contribution": -0.6977678884113806,
+     "field_mean": -0.05544635546908587
+    },
+    {
+     "factor": "champ_position",
+     "raw_value": 18.0,
+     "value": 1.260961173520119,
+     "weight": -0.4188035184540697,
+     "contribution": -0.5280949761041985,
+     "field_mean": -0.06279062448840057
+    },
+    {
+     "factor": "team_race_pace_delta_pct",
+     "raw_value": 1.9292897016345152,
+     "value": 1.1678272082184498,
+     "weight": -0.3795384305828683,
+     "contribution": -0.44323530579920295,
+     "field_mean": -0.05106886014367778
+    },
+    {
+     "factor": "team_quali_gap_pct",
+     "raw_value": 2.481058634748415,
+     "value": 0.7813518690653637,
+     "weight": -0.45620172667133446,
+     "contribution": -0.3564540718054934,
+     "field_mean": -0.0861663244639201
+    },
+    {
+     "factor": "driver_h2h_race",
+     "raw_value": 0.5959341740189643,
+     "value": 0.5308828816274029,
+     "weight": 0.2809211275979136,
+     "contribution": 0.14913621772919972,
+     "field_mean": -0.02644301720864757
+    }
+   ]
+  },
+  {
+   "driver_code": "SAI",
+   "p_win": 0.0010595238067186861,
+   "p_podium": 0.0046745141535323295,
+   "factors": [
+    {
+     "factor": "champ_points_share",
+     "raw_value": 0.004332414336352895,
+     "value": -0.7757723972416446,
+     "weight": 0.8542868640198295,
+     "contribution": -0.66273216843271,
+     "field_mean": -0.05544635546908587
+    },
+    {
+     "factor": "team_race_pace_delta_pct",
+     "raw_value": 1.9292897016345152,
+     "value": 1.1678272082184498,
+     "weight": -0.3795384305828683,
+     "contribution": -0.44323530579920295,
+     "field_mean": -0.05106886014367778
+    },
+    {
+     "factor": "champ_position",
+     "raw_value": 16.0,
+     "value": 0.9191049965318653,
+     "weight": -0.4188035184540697,
+     "contribution": -0.38492440637626074,
+     "field_mean": -0.06279062448840057
+    },
+    {
+     "factor": "team_quali_gap_pct",
+     "raw_value": 2.481058634748415,
+     "value": 0.7813518690653637,
+     "weight": -0.45620172667133446,
+     "contribution": -0.3564540718054934,
+     "field_mean": -0.0861663244639201
+    },
+    {
+     "factor": "driver_seasons_since_2018",
+     "raw_value": 9.0,
+     "value": 2.1062216957544124,
+     "weight": -0.20051129983273633,
+     "contribution": -0.42232124995162734,
+     "field_mean": -0.16849835552550366
+    }
+   ]
+  },
+  {
+   "driver_code": "CAM",
+   "p_win": 0.0005184649665322542,
+   "p_podium": 0.0016902955206459852,
+   "factors": [
+    {
+     "factor": "driver_h2h_race",
+     "raw_value": 0.0,
+     "value": -2.7717038103961453,
+     "weight": 0.2809211275979136,
+     "contribution": -0.7786301597839189,
+     "field_mean": -0.02644301720864757
+    },
+    {
+     "factor": "champ_position",
+     "raw_value": 22.0,
+     "value": 1.9446735274966263,
+     "weight": -0.4188035184540697,
+     "contribution": -0.8144361155600741,
+     "field_mean": -0.06279062448840057
+    },
+    {
+     "factor": "champ_points_share",
+     "raw_value": 0.0,
+     "value": -0.8509604353580057,
+     "weight": 0.8542868640198295,
+     "contribution": -0.7269643217269395,
+     "field_mean": -0.05544635546908587
+    },
+    {
+     "factor": "driver_seasons_since_2018",
+     "raw_value": 1.0,
+     "value": -1.1701690830037514,
+     "weight": -0.20051129983273633,
+     "contribution": 0.23463212385716334,
+     "field_mean": -0.16849835552550366
+    },
+    {
+     "factor": "team_race_pace_delta_pct",
+     "raw_value": 1.8604804144875338,
+     "value": 1.0470125305654219,
+     "weight": -0.3795384305828683,
+     "contribution": -0.39738149265139766,
+     "field_mean": -0.05106886014367778
+    }
+   ]
+  },
+  {
+   "driver_code": "STR",
+   "p_win": 0.00027544669890505334,
+   "p_podium": 0.0008344992768317291,
+   "factors": [
+    {
+     "factor": "team_race_pace_delta_pct",
+     "raw_value": 2.56961584870391,
+     "value": 2.2921056342650115,
+     "weight": -0.3795384305828683,
+     "contribution": -0.8699421751590923,
+     "field_mean": -0.05106886014367778
+    },
+    {
+     "factor": "champ_points_share",
+     "raw_value": 0.0,
+     "value": -0.8509604353580057,
+     "weight": 0.8542868640198295,
+     "contribution": -0.7269643217269395,
+     "field_mean": -0.05544635546908587
+    },
+    {
+     "factor": "team_quali_gap_pct",
+     "raw_value": 3.256543309601337,
+     "value": 1.4356527984483907,
+     "weight": -0.45620172667133446,
+     "contribution": -0.6549472855526891,
+     "field_mean": -0.0861663244639201
+    },
+    {
+     "factor": "champ_position",
+     "raw_value": 19.0,
+     "value": 1.4318892620142458,
+     "weight": -0.4188035184540697,
+     "contribution": -0.5996802609681675,
+     "field_mean": -0.06279062448840057
+    },
+    {
+     "factor": "team_dnf_rate",
+     "raw_value": 0.5,
+     "value": 3.6373863458972355,
+     "weight": 0.11729745893542044,
+     "contribution": 0.42665617554014,
+     "field_mean": 0.02094393659024812
+    }
+   ]
+  },
+  {
+   "driver_code": "BOT",
+   "p_win": 0.00021631184637711567,
+   "p_podium": 0.0004261462636731917,
+   "factors": [
+    {
+     "factor": "team_quali_gap_pct",
+     "raw_value": 4.628894348232309,
+     "value": 2.5935487429250594,
+     "weight": -0.45620172667133446,
+     "contribution": -1.183181414728681,
+     "field_mean": -0.0861663244639201
+    },
+    {
+     "factor": "team_race_pace_delta_pct",
+     "raw_value": 2.8135158004187484,
+     "value": 2.7203427991563482,
+     "weight": -0.3795384305828683,
+     "contribution": -1.0324746366392072,
+     "field_mean": -0.05106886014367778
+    },
+    {
+     "factor": "champ_points_share",
+     "raw_value": 0.0,
+     "value": -0.8509604353580057,
+     "weight": 0.8542868640198295,
+     "contribution": -0.7269643217269395,
+     "field_mean": -0.05544635546908587
+    },
+    {
+     "factor": "champ_position",
+     "raw_value": 20.0,
+     "value": 1.6028173505083727,
+     "weight": -0.4188035184540697,
+     "contribution": -0.6712655458321364,
+     "field_mean": -0.06279062448840057
+    },
+    {
+     "factor": "team_dnf_rate",
+     "raw_value": 0.37777777777777777,
+     "value": 2.321794414705724,
+     "weight": 0.11729745893542044,
+     "contribution": 0.27234058501543323,
+     "field_mean": 0.02094393659024812
+    }
+   ]
+  },
+  {
+   "driver_code": "PER",
+   "p_win": 0.00014068237591169147,
+   "p_podium": 0.0002650800830293293,
+   "factors": [
+    {
+     "factor": "team_quali_gap_pct",
+     "raw_value": 4.628894348232309,
+     "value": 2.5935487429250594,
+     "weight": -0.45620172667133446,
+     "contribution": -1.183181414728681,
+     "field_mean": -0.0861663244639201
+    },
+    {
+     "factor": "team_race_pace_delta_pct",
+     "raw_value": 2.8135158004187484,
+     "value": 2.7203427991563482,
+     "weight": -0.3795384305828683,
+     "contribution": -1.0324746366392072,
+     "field_mean": -0.05106886014367778
+    },
+    {
+     "factor": "champ_position",
+     "raw_value": 21.0,
+     "value": 1.7737454390024996,
+     "weight": -0.4188035184540697,
+     "contribution": -0.7428508306961054,
+     "field_mean": -0.06279062448840057
+    },
+    {
+     "factor": "champ_points_share",
+     "raw_value": 0.0,
+     "value": -0.8509604353580057,
+     "weight": 0.8542868640198295,
+     "contribution": -0.7269643217269395,
+     "field_mean": -0.05544635546908587
+    },
+    {
+     "factor": "team_dnf_rate",
+     "raw_value": 0.37777777777777777,
+     "value": 2.321794414705724,
+     "weight": 0.11729745893542044,
+     "contribution": 0.27234058501543323,
+     "field_mean": 0.02094393659024812
+    }
+   ]
+  }
+ ]
+}
