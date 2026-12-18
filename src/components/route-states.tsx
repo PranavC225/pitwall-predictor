@@ -24,6 +24,27 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
   );
 }
 
+export function NotFoundPanel({
+  label,
+  title,
+  text,
+}: {
+  label: string;
+  title: string;
+  text: string;
+}) {
+  return (
+    <div className="mx-auto max-w-md px-4 py-24 text-center">
+      <p className="label-caps">{label}</p>
+      <h1 className="mt-2 text-3xl font-semibold">{title}</h1>
+      <p className="mt-2 text-sm text-muted-foreground">{text}</p>
+      <Button asChild className="mt-6">
+        <Link to="/">Back to the season</Link>
+      </Button>
+    </div>
+  );
+}
+
 export function RouteNotFound() {
   return (
     <div className="mx-auto max-w-md px-4 py-24 text-center">

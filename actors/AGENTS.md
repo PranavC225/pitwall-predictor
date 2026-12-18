@@ -1,0 +1,3 @@
+# actors rules
+
+- `actors/f1-collector` saves every Jolpica (2018+) and OpenF1 (2023+) response as a raw snapshot with a sha256 manifest first, then builds Parquet only from snapshots (`rebuild` needs no network); a weekend with a finished snapshot is not fetched again unless refreshed. A table a source has nothing for is recorded as `missing` in `parquet/coverage` (unknown, never zero). Features and the backtest read history only through `history.read_before`, which cuts off by race date. Table folders are read with `history.read_folder`, never `pq.read_table(folder)`. Its tests and runs go through its `docker compose` `dev` service. Why: the spec's input_snapshots rule, and free-tier rate limits.

@@ -10,6 +10,7 @@ import type {
   RaceDetail,
   RaceLite,
   ScoreRow,
+  SeasonOdds,
   StoredResult,
 } from "@/lib/queries";
 import type { Backend } from "./backend";
@@ -40,7 +41,7 @@ export const supabaseBackend: Backend = {
     const { data, error } = await supabase
       .from("drivers")
       .select(
-        "id,code,name,number,wet_skill,is_reserve,team:teams(id,name,short_name,color,sort_order)",
+        "id,code,name,number,wet_skill,is_reserve,last_season_position,team:teams(id,name,short_name,color,sort_order)",
       )
       .order("code");
     if (error) fail("drivers", error.message);
@@ -55,6 +56,7 @@ export const supabaseBackend: Backend = {
           number: d.number,
           wet_skill: d.wet_skill,
           is_reserve: d.is_reserve,
+          last_season_position: d.last_season_position,
           team,
         });
     }
@@ -148,6 +150,64 @@ export const supabaseBackend: Backend = {
       news: news.data,
       grid: grid.data,
     };
+  },
+
+  preSeasonOdds: async (driverIds: string[]): Promise<SeasonOdds> => {
+    const out: SeasonOdds = { odds: [], factors: [] };
+    if (driverIds.length === 0) return out;
+    const owner = new Map<string, { driver_id: string; race_id: string }>();
+    // Continue until empty, even when the service returns fewer rows than requested.
+    for (let from = 0; ;) {
+      const { data, error } = await supabase
+        .from("predictions")
+        .select("id,race_id,driver_id,p_win,p_podium,races!inner(season)")
+        .eq("stage", "pre_season")
+        .eq("variant", "base")
+        .like("model_version", `${MODEL_VERSION_PREFIX}%`)
+        .eq("races.season", 2027)
+        .in("driver_id", driverIds)
+        .order("id")
+        .range(from, from + 999);
+      if (error) fail("pre-season odds", error.message);
+      if (data.length === 0) break;
+      for (const p of data) {
+        owner.set(p.id, { driver_id: p.driver_id, race_id: p.race_id });
+        out.odds.push({
+          driver_id: p.driver_id,
+          race_id: p.race_id,
+          p_win: p.p_win,
+          p_podium: p.p_podium,
+        });
+      }
+      from += data.length;
+    }
+    const ids = [...owner.keys()];
+    // 100 ids per request keeps the address short.
+    for (let at = 0; at < ids.length; at += 100) {
+      const chunk = ids.slice(at, at + 100);
+      for (let from = 0; ;) {
+        const { data, error } = await supabase
+          .from("prediction_factors")
+          .select("id,prediction_id,factor,contribution,field_mean")
+          .in("prediction_id", chunk)
+          .order("id")
+          .range(from, from + 999);
+        if (error) fail("pre-season factors", error.message);
+        if (data.length === 0) break;
+        for (const f of data) {
+          const o = owner.get(f.prediction_id);
+          if (o)
+            out.factors.push({
+              ...o,
+              factor: f.factor,
+              contribution: f.contribution,
+              field_mean: f.field_mean,
+            });
+        }
+        from += data.length;
+      }
+    }
+    return out;
   },
 
   scores: async (): Promise<{ scores: ScoreRow[]; hasResults: boolean }> => {

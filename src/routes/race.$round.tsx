@@ -3,6 +3,7 @@ import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, FlaskConical } from "lucide-react";
 import { z } from "zod";
 import { CircuitOutline } from "@/components/circuit-outline";
+import { DriverLink, TeamLink } from "@/components/entity-links";
 import { FetchNewsButton } from "@/components/fetch-news-button";
 import { PythonCheck } from "@/components/python-check";
 import { ResultEntry } from "@/components/result-entry";
@@ -194,10 +195,14 @@ function RacePage() {
     const capped = [...totals.values()].some((v) => Math.abs(v) > NEWS_CAP + 1e-9);
     return { notes, capped };
   };
-  const targetName = (n: (typeof news)[number]) =>
-    n.driver_id
-      ? (driverById.get(n.driver_id)?.name ?? "Driver")
-      : (drivers.find((d) => d.team.id === n.team_id)?.team.name ?? "Team");
+  const targetName = (n: (typeof news)[number]) => {
+    if (n.driver_id) {
+      const d = driverById.get(n.driver_id);
+      return d ? <DriverLink code={d.code}>{d.name}</DriverLink> : "Driver";
+    }
+    const team = drivers.find((d) => d.team.id === n.team_id)?.team;
+    return team ? <TeamLink name={team.name}>{team.name}</TeamLink> : "Team";
+  };
 
   return (
     <div className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 sm:py-8">
@@ -433,6 +438,7 @@ function RacePage() {
                     code={d.code}
                     name={d.name}
                     team={d.team.short_name}
+                    teamName={d.team.name}
                     color={d.team.color}
                     pWin={p.p_win}
                     pPodium={p.p_podium}

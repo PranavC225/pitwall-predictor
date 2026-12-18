@@ -13,8 +13,10 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as LabRouteImport } from './routes/lab'
 import { Route as NewsRouteImport } from './routes/news'
 import { Route as ScoreboardRouteImport } from './routes/scoreboard'
+import { Route as DriverCodeRouteImport } from './routes/driver.$code'
 import { Route as RaceIndexRouteImport } from './routes/race.index'
 import { Route as RaceRoundRouteImport } from './routes/race.$round'
+import { Route as TeamSlugRouteImport } from './routes/team.$slug'
 import { Route as ApiAdminPredictionsRouteImport } from './routes/api/admin/predictions'
 import { Route as ApiAdminResultsRouteImport } from './routes/api/admin/results'
 import { Route as ApiPublicSimulateRouteImport } from './routes/api/public/simulate'
@@ -39,6 +41,11 @@ const ScoreboardRoute = ScoreboardRouteImport.update({
   path: '/scoreboard',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DriverCodeRoute = DriverCodeRouteImport.update({
+  id: '/driver/$code',
+  path: '/driver/$code',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RaceIndexRoute = RaceIndexRouteImport.update({
   id: '/race/',
   path: '/race/',
@@ -47,6 +54,11 @@ const RaceIndexRoute = RaceIndexRouteImport.update({
 const RaceRoundRoute = RaceRoundRouteImport.update({
   id: '/race/$round',
   path: '/race/$round',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TeamSlugRoute = TeamSlugRouteImport.update({
+  id: '/team/$slug',
+  path: '/team/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAdminPredictionsRoute = ApiAdminPredictionsRouteImport.update({
@@ -70,7 +82,9 @@ export interface FileRoutesByFullPath {
   '/lab': typeof LabRoute
   '/news': typeof NewsRoute
   '/scoreboard': typeof ScoreboardRoute
+  '/driver/$code': typeof DriverCodeRoute
   '/race/$round': typeof RaceRoundRoute
+  '/team/$slug': typeof TeamSlugRoute
   '/race/': typeof RaceIndexRoute
   '/api/admin/predictions': typeof ApiAdminPredictionsRoute
   '/api/admin/results': typeof ApiAdminResultsRoute
@@ -81,7 +95,9 @@ export interface FileRoutesByTo {
   '/lab': typeof LabRoute
   '/news': typeof NewsRoute
   '/scoreboard': typeof ScoreboardRoute
+  '/driver/$code': typeof DriverCodeRoute
   '/race/$round': typeof RaceRoundRoute
+  '/team/$slug': typeof TeamSlugRoute
   '/race': typeof RaceIndexRoute
   '/api/admin/predictions': typeof ApiAdminPredictionsRoute
   '/api/admin/results': typeof ApiAdminResultsRoute
@@ -93,7 +109,9 @@ export interface FileRoutesById {
   '/lab': typeof LabRoute
   '/news': typeof NewsRoute
   '/scoreboard': typeof ScoreboardRoute
+  '/driver/$code': typeof DriverCodeRoute
   '/race/$round': typeof RaceRoundRoute
+  '/team/$slug': typeof TeamSlugRoute
   '/race/': typeof RaceIndexRoute
   '/api/admin/predictions': typeof ApiAdminPredictionsRoute
   '/api/admin/results': typeof ApiAdminResultsRoute
@@ -106,7 +124,9 @@ export interface FileRouteTypes {
     | '/lab'
     | '/news'
     | '/scoreboard'
+    | '/driver/$code'
     | '/race/$round'
+    | '/team/$slug'
     | '/race/'
     | '/api/admin/predictions'
     | '/api/admin/results'
@@ -117,7 +137,9 @@ export interface FileRouteTypes {
     | '/lab'
     | '/news'
     | '/scoreboard'
+    | '/driver/$code'
     | '/race/$round'
+    | '/team/$slug'
     | '/race'
     | '/api/admin/predictions'
     | '/api/admin/results'
@@ -128,7 +150,9 @@ export interface FileRouteTypes {
     | '/lab'
     | '/news'
     | '/scoreboard'
+    | '/driver/$code'
     | '/race/$round'
+    | '/team/$slug'
     | '/race/'
     | '/api/admin/predictions'
     | '/api/admin/results'
@@ -140,7 +164,9 @@ export interface RootRouteChildren {
   LabRoute: typeof LabRoute
   NewsRoute: typeof NewsRoute
   ScoreboardRoute: typeof ScoreboardRoute
+  DriverCodeRoute: typeof DriverCodeRoute
   RaceRoundRoute: typeof RaceRoundRoute
+  TeamSlugRoute: typeof TeamSlugRoute
   RaceIndexRoute: typeof RaceIndexRoute
   ApiAdminPredictionsRoute: typeof ApiAdminPredictionsRoute
   ApiAdminResultsRoute: typeof ApiAdminResultsRoute
@@ -177,6 +203,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ScoreboardRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/driver/$code': {
+      id: '/driver/$code'
+      path: '/driver/$code'
+      fullPath: '/driver/$code'
+      preLoaderRoute: typeof DriverCodeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/race/': {
       id: '/race/'
       path: '/race'
@@ -189,6 +222,13 @@ declare module '@tanstack/react-router' {
       path: '/race/$round'
       fullPath: '/race/$round'
       preLoaderRoute: typeof RaceRoundRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/team/$slug': {
+      id: '/team/$slug'
+      path: '/team/$slug'
+      fullPath: '/team/$slug'
+      preLoaderRoute: typeof TeamSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/admin/predictions': {
@@ -220,7 +260,9 @@ const rootRouteChildren: RootRouteChildren = {
   LabRoute: LabRoute,
   NewsRoute: NewsRoute,
   ScoreboardRoute: ScoreboardRoute,
+  DriverCodeRoute: DriverCodeRoute,
   RaceRoundRoute: RaceRoundRoute,
+  TeamSlugRoute: TeamSlugRoute,
   RaceIndexRoute: RaceIndexRoute,
   ApiAdminPredictionsRoute: ApiAdminPredictionsRoute,
   ApiAdminResultsRoute: ApiAdminResultsRoute,

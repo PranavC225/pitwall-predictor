@@ -6,6 +6,12 @@ export function pct(v: number, digits = 1): string {
   if (v > 0 && v * 100 < smallest) return `<${smallest.toFixed(digits)}%`;
   return `${(v * 100).toFixed(digits)}%`;
 }
+/** A team's address under /team/: its name in lower case with dashes ("Red Bull Racing" -> "red-bull-racing"). */
+export const teamSlug = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
 export const pad2 = (n: number) => String(n).padStart(2, "0");
 
 export function dateRange(start: string, end: string): string {

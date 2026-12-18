@@ -1,5 +1,6 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { TeamLink } from "@/components/entity-links";
 import { NewsSource } from "@/components/news-source";
 import { RouteError, RouteNotFound } from "@/components/route-states";
 import { pad2, utcDateTime } from "@/lib/format";
@@ -78,7 +79,7 @@ function NewsPage() {
                   {team && (
                     <span className="h-4 w-1" style={{ backgroundColor: team.color }} aria-hidden />
                   )}
-                  {team?.name ?? "General news"}
+                  {team ? <TeamLink name={team.name}>{team.name}</TeamLink> : "General news"}
                 </h2>
                 <span className="num text-xs text-muted-foreground">{news.length} items</span>
               </div>

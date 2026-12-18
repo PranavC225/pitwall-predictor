@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { teamSlug } from "@/lib/format";
 import {
+  frequentFactors,
   NEWS_CAP,
   newsAdjustment,
   newsForRace,
@@ -451,5 +453,35 @@ describe("news on the Python model's odds (log-odds)", () => {
     expect(isModelVersion("pitwall-model/r3@7d38484")).toBe(true);
     expect(isModelVersion("pitwall-linear-0.1")).toBe(false);
     expect(isModelVersion(null)).toBe(false);
+  });
+});
+
+describe("driver and team pages", () => {
+  it("ranks a driver's top factors by how often they appear and averages their contribution", () => {
+    const rows = [
+      { factor: "team_quali_gap_pct", contribution: 0.4 },
+      { factor: "team_quali_gap_pct", contribution: 0.2 },
+      { factor: "team_quali_gap_pct", contribution: 0.3 },
+      { factor: "is_rookie", contribution: -0.5 },
+      { factor: "is_rookie", contribution: -0.1 },
+      { factor: "champ_position", contribution: 0.1 },
+      { factor: "track_sc_rate", contribution: -0.6 },
+    ];
+    const out = frequentFactors(rows, 3);
+    expect(out.map((f) => [f.factor, f.count])).toEqual([
+      ["team_quali_gap_pct", 3],
+      ["is_rookie", 2],
+      // One appearance each: the larger effect comes first.
+      ["track_sc_rate", 1],
+    ]);
+    expect(out[0]?.mean).toBeCloseTo(0.3, 10);
+    expect(out[1]?.mean).toBeCloseTo(-0.3, 10);
+    expect(frequentFactors([])).toEqual([]);
+  });
+
+  it("builds a team's address from its name", () => {
+    expect(teamSlug("Red Bull Racing")).toBe("red-bull-racing");
+    expect(teamSlug("Haas F1 Team")).toBe("haas-f1-team");
+    expect(teamSlug("McLaren")).toBe("mclaren");
   });
 });
