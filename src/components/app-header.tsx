@@ -27,6 +27,9 @@ export function AppHeader() {
           <Link to="/scoreboard" className={linkClass}>
             Scoreboard
           </Link>
+          <Link to="/news" className={linkClass}>
+            News
+          </Link>
         </nav>
         <AdminDialog />
       </div>

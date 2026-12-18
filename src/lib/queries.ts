@@ -116,6 +116,18 @@ export interface NewsRow {
   source_name: string | null;
   source_url: string | null;
 }
+export interface NewsFeedRow extends NewsRow {
+  published_at: string;
+  team: TeamLite | null;
+  race: { id: string; name: string; round: number; season: number } | null;
+}
+
+/** All stored news, including samples and season-wide items, newest first. */
+export const newsQuery = queryOptions({
+  queryKey: ["news"],
+  queryFn: (): Promise<NewsFeedRow[]> => backend.news(),
+});
+
 export interface RaceDetail {
   race: RaceLite;
   predictions: PredictionRow[];

@@ -7,6 +7,7 @@ import type {
   DriverLite,
   FactorLite,
   Favourite,
+  NewsFeedRow,
   NewsRow,
   PredictionRow,
   RaceDetail,
@@ -123,6 +124,24 @@ export function createStaticBackend(load: LoadTable): Backend {
   }
 
   return {
+    async news(): Promise<NewsFeedRow[]> {
+      const [news, teams, races] = await tables("news", "news_events", "teams", "races");
+      const team = new Map(teams.map((t) => [t.id, t]));
+      const race = new Map(races.map((r) => [r.id, r]));
+      return [...news]
+        .sort(
+          (a, b) => Date.parse(b.published_at) - Date.parse(a.published_at) || byText(b.id, a.id),
+        )
+        .map((n) => {
+          const t = n.team_id ? team.get(n.team_id) : null;
+          const r = n.race_id ? race.get(n.race_id) : null;
+          return {
+            ...n,
+            team: t ? pick(t, ["id", "name", "short_name", "color", "sort_order"]) : null,
+            race: r ? pick(r, ["id", "name", "round", "season"]) : null,
+          };
+        });
+    },
     async drivers(): Promise<DriverLite[]> {
       const [drivers, teams] = await tables("drivers", "drivers", "teams");
       const team = new Map(teams.map((t) => [t.id, t]));

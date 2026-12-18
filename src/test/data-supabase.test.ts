@@ -61,6 +61,48 @@ describe("backend selection", () => {
 });
 
 describe("Supabase backend queries", () => {
+  it("news: keeps samples and all races, joins labels, and pages past a short service response", async () => {
+    state.respond = (q) => {
+      const from = q.chain.find(([m]) => m === "range")?.[1][0];
+      return {
+        data:
+          from === 0
+            ? [{ id: "new", is_sample: true, team: [{ id: "t1" }], race: [{ id: "r1" }] }]
+            : from === 1
+              ? [{ id: "old", team: null, race: null }]
+              : [],
+        error: null,
+      };
+    };
+    const items = await supabaseBackend.news();
+    expect(items.map((n) => n.id)).toEqual(["new", "old"]);
+    expect(items[0]).toMatchObject({ is_sample: true, team: { id: "t1" }, race: { id: "r1" } });
+    expect(items[1]).toMatchObject({ team: null, race: null });
+    expect(state.queries.map((q) => q.chain)).toEqual(
+      [0, 1, 2].map((from) => [
+        [
+          "select",
+          ["*,team:teams(id,name,short_name,color,sort_order),race:races(id,name,round,season)"],
+        ],
+        ["order", ["published_at", { ascending: false }]],
+        ["order", ["id", { ascending: false }]],
+        ["range", [from, from + 999]],
+      ]),
+    );
+  });
+
+  it("news: fails rather than returning a partial feed", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    state.respond = (q) => ({
+      data:
+        q.chain.find(([m]) => m === "range")?.[1][0] === 0
+          ? [{ id: "n1", team: null, race: null }]
+          : null,
+      error: q.chain.find(([m]) => m === "range")?.[1][0] === 0 ? null : { message: "failed" },
+    });
+    await expect(supabaseBackend.news()).rejects.toThrow("Could not load news");
+  });
+
   it("drivers: same select and order; a driver without a team is dropped", async () => {
     state.respond = () => ({
       data: [

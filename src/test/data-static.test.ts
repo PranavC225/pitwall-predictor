@@ -155,6 +155,26 @@ describe("static backend on synthetic tables", () => {
     expect(out[0]?.is_reserve).toBe(true);
   });
 
+  it("news: includes all races and samples, newest first with stable ties and joined labels", async () => {
+    const feed = createStaticBackend(
+      fromTables({
+        teams,
+        races: [race("r1", 2027, 1), race("old", 2026, 1)],
+        news_events: [
+          { ...news("a", "r1", "2026-12-12T00:00:00Z"), team_id: "t1", is_sample: true },
+          { ...news("b", "old", "2026-12-12T00:00:00Z"), team_id: "t1", is_sample: false },
+          { ...news("c", null, "2026-12-10T00:00:00Z"), team_id: null, is_sample: true },
+        ],
+      }),
+    );
+    const items = await feed.news();
+    expect(items.map((n) => n.id)).toEqual(["b", "a", "c"]);
+    expect(items[0]?.race).toEqual({ id: "old", name: "old", round: 1, season: 2026 });
+    expect(items[1]).toMatchObject({ team: teams[0], is_sample: true, race: { id: "r1" } });
+    expect(items[2]).toMatchObject({ team: null, race: null, is_sample: true });
+    expect(await createStaticBackend(fromTables({})).news()).toEqual([]);
+  });
+
   it("builds the calendar like the race_favourites view and the model-status query", async () => {
     const cal = await backend.calendar();
     expect(cal.races.map((r) => r.id)).toEqual(["r1", "r2"]);

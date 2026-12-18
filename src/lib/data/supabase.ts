@@ -6,6 +6,7 @@ import type {
   DriverLite,
   FactorLite,
   Favourite,
+  NewsFeedRow,
   RaceDetail,
   RaceLite,
   ScoreRow,
@@ -16,6 +17,25 @@ import { fail, one } from "./util";
 
 /** The Lovable build's backend: the app's database through the Supabase client. */
 export const supabaseBackend: Backend = {
+  news: async (): Promise<NewsFeedRow[]> => {
+    const items: NewsFeedRow[] = [];
+    // Continue until empty, even when the service returns fewer rows than requested.
+    for (let from = 0; ;) {
+      const { data, error } = await supabase
+        .from("news_events")
+        .select(
+          "*,team:teams(id,name,short_name,color,sort_order),race:races(id,name,round,season)",
+        )
+        .order("published_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, from + 999);
+      if (error) fail("news", error.message);
+      if (data.length === 0) break;
+      items.push(...data.map((n) => ({ ...n, team: one(n.team), race: one(n.race) })));
+      from += data.length;
+    }
+    return items;
+  },
   drivers: async (): Promise<DriverLite[]> => {
     const { data, error } = await supabase
       .from("drivers")
