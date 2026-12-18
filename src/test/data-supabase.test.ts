@@ -61,6 +61,48 @@ describe("backend selection", () => {
 });
 
 describe("Supabase backend queries", () => {
+  it("news: keeps samples and all races, joins labels, and pages past a short service response", async () => {
+    state.respond = (q) => {
+      const from = q.chain.find(([m]) => m === "range")?.[1][0];
+      return {
+        data:
+          from === 0
+            ? [{ id: "new", is_sample: true, team: [{ id: "t1" }], race: [{ id: "r1" }] }]
+            : from === 1
+              ? [{ id: "old", team: null, race: null }]
+              : [],
+        error: null,
+      };
+    };
+    const items = await supabaseBackend.news();
+    expect(items.map((n) => n.id)).toEqual(["new", "old"]);
+    expect(items[0]).toMatchObject({ is_sample: true, team: { id: "t1" }, race: { id: "r1" } });
+    expect(items[1]).toMatchObject({ team: null, race: null });
+    expect(state.queries.map((q) => q.chain)).toEqual(
+      [0, 1, 2].map((from) => [
+        [
+          "select",
+          ["*,team:teams(id,name,short_name,color,sort_order),race:races(id,name,round,season)"],
+        ],
+        ["order", ["published_at", { ascending: false }]],
+        ["order", ["id", { ascending: false }]],
+        ["range", [from, from + 999]],
+      ]),
+    );
+  });
+
+  it("news: fails rather than returning a partial feed", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    state.respond = (q) => ({
+      data:
+        q.chain.find(([m]) => m === "range")?.[1][0] === 0
+          ? [{ id: "n1", team: null, race: null }]
+          : null,
+      error: q.chain.find(([m]) => m === "range")?.[1][0] === 0 ? null : { message: "failed" },
+    });
+    await expect(supabaseBackend.news()).rejects.toThrow("Could not load news");
+  });
+
   it("drivers: same select and order; a driver without a team is dropped", async () => {
     state.respond = () => ({
       data: [
@@ -77,7 +119,7 @@ describe("Supabase backend queries", () => {
           [
             "select",
             [
-              "id,code,name,number,wet_skill,is_reserve,team:teams(id,name,short_name,color,sort_order)",
+              "id,code,name,number,wet_skill,is_reserve,last_season_position,team:teams(id,name,short_name,color,sort_order)",
             ],
           ],
           ["order", ["code"]],
@@ -86,6 +128,78 @@ describe("Supabase backend queries", () => {
     ]);
     expect(out.map((d) => d.id)).toEqual(["d1"]);
     expect(out[0]?.team).toEqual({ id: "t1" });
+  });
+
+  it("preSeasonOdds: the model's pre-season base odds for 2027, then their factors, paged to the end", async () => {
+    state.respond = (q) => {
+      const from = q.chain.find(([m]) => m === "range")?.[1][0];
+      if (q.table === "predictions")
+        return {
+          data:
+            from === 0
+              ? [{ id: "p1", race_id: "r1", driver_id: "d1", p_win: 0.2, p_podium: 0.5 }]
+              : from === 1
+                ? [{ id: "p2", race_id: "r2", driver_id: "d1", p_win: 0.1, p_podium: 0.4 }]
+                : [],
+          error: null,
+        };
+      return {
+        data:
+          from === 0
+            ? [
+                {
+                  id: "f1",
+                  prediction_id: "p2",
+                  factor: "grid",
+                  contribution: 0.3,
+                  field_mean: 0.1,
+                },
+                { id: "f2", prediction_id: "gone", factor: "x", contribution: 1, field_mean: null },
+              ]
+            : [],
+        error: null,
+      };
+    };
+    const out = await supabaseBackend.preSeasonOdds(["d1"]);
+    expect(out.odds).toEqual([
+      { driver_id: "d1", race_id: "r1", p_win: 0.2, p_podium: 0.5 },
+      { driver_id: "d1", race_id: "r2", p_win: 0.1, p_podium: 0.4 },
+    ]);
+    expect(out.factors).toEqual([
+      { driver_id: "d1", race_id: "r2", factor: "grid", contribution: 0.3, field_mean: 0.1 },
+    ]);
+    const preds = state.queries.filter((q) => q.table === "predictions");
+    expect(preds.map((q) => q.chain.at(-1))).toEqual([
+      ["range", [0, 999]],
+      ["range", [1, 1000]],
+      ["range", [2, 1001]],
+    ]);
+    expect(preds[0]?.chain.slice(0, -1)).toEqual([
+      ["select", ["id,race_id,driver_id,p_win,p_podium,races!inner(season)"]],
+      ["eq", ["stage", "pre_season"]],
+      ["eq", ["variant", "base"]],
+      ["like", ["model_version", "pitwall-model/%"]],
+      ["eq", ["races.season", 2027]],
+      ["in", ["driver_id", ["d1"]]],
+      ["order", ["id"]],
+    ]);
+    const factors = state.queries.filter((q) => q.table === "prediction_factors");
+    expect(factors[0]?.chain).toEqual([
+      ["select", ["id,prediction_id,factor,contribution,field_mean"]],
+      ["in", ["prediction_id", ["p1", "p2"]]],
+      ["order", ["id"]],
+      ["range", [0, 999]],
+    ]);
+  });
+
+  it("preSeasonOdds: no drivers, no request; a failed page fails the whole read", async () => {
+    expect(await supabaseBackend.preSeasonOdds([])).toEqual({ odds: [], factors: [] });
+    expect(state.queries).toEqual([]);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    state.respond = () => ({ data: null, error: { message: "failed" } });
+    await expect(supabaseBackend.preSeasonOdds(["d1"])).rejects.toThrow(
+      "Could not load pre-season odds",
+    );
   });
 
   it("calendar: the four queries as before", async () => {

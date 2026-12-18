@@ -19,6 +19,8 @@ export interface DriverLite {
   wet_skill: number;
   /** A stand-in stored from an ingest request; never part of the season line-up. */
   is_reserve: boolean;
+  /** Final position in the 2026 championship; null when he was not classified. */
+  last_season_position: number | null;
   team: TeamLite;
 }
 
@@ -116,6 +118,18 @@ export interface NewsRow {
   source_name: string | null;
   source_url: string | null;
 }
+export interface NewsFeedRow extends NewsRow {
+  published_at: string;
+  team: TeamLite | null;
+  race: { id: string; name: string; round: number; season: number } | null;
+}
+
+/** All stored news, including samples and season-wide items, newest first. */
+export const newsQuery = queryOptions({
+  queryKey: ["news"],
+  queryFn: (): Promise<NewsFeedRow[]> => backend.news(),
+});
+
 export interface RaceDetail {
   race: RaceLite;
   predictions: PredictionRow[];
@@ -135,6 +149,32 @@ export const raceQuery = (round: number) =>
     queryKey: ["race", round],
     queryFn: (): Promise<RaceDetail> => backend.race(round),
   });
+
+export interface SeasonOddsRow {
+  driver_id: string;
+  race_id: string;
+  p_win: number;
+  p_podium: number;
+}
+export interface SeasonFactorRow {
+  driver_id: string;
+  race_id: string;
+  factor: string;
+  contribution: number;
+  field_mean: number | null;
+}
+export interface SeasonOdds {
+  odds: SeasonOddsRow[];
+  factors: SeasonFactorRow[];
+}
+/** The Python model's pre-season base odds and stored top factors for these drivers, over the 2027 races. */
+export const preSeasonOddsQuery = (driverIds: string[]) => {
+  const ids = [...driverIds].sort();
+  return queryOptions({
+    queryKey: ["pre-season-odds", ids],
+    queryFn: (): Promise<SeasonOdds> => backend.preSeasonOdds(ids),
+  });
+};
 
 export interface ScoreRow {
   race_id: string;

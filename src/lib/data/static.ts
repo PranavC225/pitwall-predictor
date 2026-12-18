@@ -7,11 +7,13 @@ import type {
   DriverLite,
   FactorLite,
   Favourite,
+  NewsFeedRow,
   NewsRow,
   PredictionRow,
   RaceDetail,
   RaceLite,
   ScoreRow,
+  SeasonOdds,
   StoredResult,
   WeatherRow,
 } from "@/lib/queries";
@@ -129,6 +131,24 @@ export function createStaticBackend(load: LoadTable): Backend {
   }
 
   return {
+    async news(): Promise<NewsFeedRow[]> {
+      const [news, teams, races] = await tables("news", "news_events", "teams", "races");
+      const team = new Map(teams.map((t) => [t.id, t]));
+      const race = new Map(races.map((r) => [r.id, r]));
+      return [...news]
+        .sort(
+          (a, b) => Date.parse(b.published_at) - Date.parse(a.published_at) || byText(b.id, a.id),
+        )
+        .map((n) => {
+          const t = n.team_id ? team.get(n.team_id) : null;
+          const r = n.race_id ? race.get(n.race_id) : null;
+          return {
+            ...n,
+            team: t ? pick(t, ["id", "name", "short_name", "color", "sort_order"]) : null,
+            race: r ? pick(r, ["id", "name", "round", "season"]) : null,
+          };
+        });
+    },
     async drivers(): Promise<DriverLite[]> {
       const [drivers, teams] = await tables("drivers", "drivers", "teams");
       const team = new Map(teams.map((t) => [t.id, t]));
@@ -145,6 +165,7 @@ export function createStaticBackend(load: LoadTable): Backend {
               number: d.number,
               wet_skill: d.wet_skill,
               is_reserve: d.is_reserve,
+              last_season_position: d.last_season_position ?? null,
               team: pick(t, ["id", "name", "short_name", "color", "sort_order"]),
             },
           ];
@@ -277,6 +298,48 @@ export function createStaticBackend(load: LoadTable): Backend {
         grid: results
           .filter((r) => r.race_id === race.id)
           .map((r) => pick(r, ["driver_id", "grid_position", "finish_position", "is_sample"])),
+      };
+    },
+
+    async preSeasonOdds(driverIds: string[]): Promise<SeasonOdds> {
+      if (driverIds.length === 0) return { odds: [], factors: [] };
+      const [predictions, factors, races] = await tables(
+        "pre-season odds",
+        "predictions",
+        "prediction_factors",
+        "races",
+      );
+      const wanted = new Set(driverIds);
+      const season = new Set(races.filter((r) => r.season === SEASON).map((r) => r.id));
+      const mine = predictions
+        .filter(
+          (p) =>
+            p.stage === "pre_season" &&
+            p.variant === "base" &&
+            p.model_version.startsWith(MODEL_VERSION_PREFIX) &&
+            wanted.has(p.driver_id) &&
+            season.has(p.race_id),
+        )
+        .sort((a, b) => byText(a.id, b.id));
+      const owner = new Map(mine.map((p) => [p.id, p]));
+      return {
+        odds: mine.map((p) => pick(p, ["driver_id", "race_id", "p_win", "p_podium"])),
+        factors: factors
+          .filter((f) => owner.has(f.prediction_id))
+          .sort((a, b) => byText(a.id, b.id))
+          .flatMap((f) => {
+            const p = owner.get(f.prediction_id);
+            if (!p) return [];
+            return [
+              {
+                driver_id: p.driver_id,
+                race_id: p.race_id,
+                factor: f.factor,
+                contribution: f.contribution,
+                field_mean: f.field_mean,
+              },
+            ];
+          }),
       };
     },
 

@@ -1,3 +1,4 @@
+import { DriverLink, TeamLink } from "@/components/entity-links";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Play, RotateCcw } from "lucide-react";
@@ -339,10 +340,12 @@ function Lab({
                     style={{ backgroundColor: d.team.color }}
                     aria-hidden
                   />
-                  <span className="num text-sm font-semibold">{d.code}</span>
-                  <span className="truncate text-xs text-muted-foreground">
+                  <DriverLink code={d.code} className="num text-sm font-semibold">
+                    {d.code}
+                  </DriverLink>
+                  <TeamLink name={d.team.name} className="truncate text-xs text-muted-foreground">
                     {d.team.short_name}
-                  </span>
+                  </TeamLink>
                 </span>
                 <Select
                   value={strategies[d.code] ?? "standard"}
@@ -415,6 +418,7 @@ function Lab({
                 code={d.code}
                 name={d.name}
                 team={d.team.short_name}
+                teamName={d.team.name}
                 color={d.team.color}
                 pWin={s.pWin}
                 pPodium={s.pPodium}

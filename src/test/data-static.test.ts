@@ -153,6 +153,45 @@ describe("static backend on synthetic tables", () => {
     expect(out.map((d) => d.code)).toEqual(["ABE", "ZED"]);
     expect(out[0]?.team).toEqual(teams[0]);
     expect(out[0]?.is_reserve).toBe(true);
+    expect(out[0]?.last_season_position).toBeNull();
+  });
+
+  it("preSeasonOdds: only the model's pre-season base odds of 2027 races, with their factors", async () => {
+    // d1 also has a news variant (p3) and placeholder odds (p4); neither counts.
+    expect(await backend.preSeasonOdds(["d1"])).toEqual({
+      odds: [{ driver_id: "d1", race_id: "r1", p_win: 0.3, p_podium: 0.5 }],
+      factors: [
+        { driver_id: "d1", race_id: "r1", factor: "f2", contribution: 1, field_mean: null },
+      ],
+    });
+    const both = await backend.preSeasonOdds(["d1", "d2"]);
+    expect(both.odds.map((o) => o.driver_id)).toEqual(["d1", "d2"]);
+    expect(both.factors.map((f) => f.factor)).toEqual(["f1", "f2"]);
+    expect(await backend.preSeasonOdds([])).toEqual({ odds: [], factors: [] });
+    const old = createStaticBackend(
+      fromTables({ races: [race("old", 2026, 1)], predictions: [pred("p", "old", "d1", 0.5)] }),
+    );
+    expect((await old.preSeasonOdds(["d1"])).odds).toEqual([]);
+  });
+
+  it("news: includes all races and samples, newest first with stable ties and joined labels", async () => {
+    const feed = createStaticBackend(
+      fromTables({
+        teams,
+        races: [race("r1", 2027, 1), race("old", 2026, 1)],
+        news_events: [
+          { ...news("a", "r1", "2026-12-12T00:00:00Z"), team_id: "t1", is_sample: true },
+          { ...news("b", "old", "2026-12-12T00:00:00Z"), team_id: "t1", is_sample: false },
+          { ...news("c", null, "2026-12-10T00:00:00Z"), team_id: null, is_sample: true },
+        ],
+      }),
+    );
+    const items = await feed.news();
+    expect(items.map((n) => n.id)).toEqual(["b", "a", "c"]);
+    expect(items[0]?.race).toEqual({ id: "old", name: "old", round: 1, season: 2026 });
+    expect(items[1]).toMatchObject({ team: teams[0], is_sample: true, race: { id: "r1" } });
+    expect(items[2]).toMatchObject({ team: null, race: null, is_sample: true });
+    expect(await createStaticBackend(fromTables({})).news()).toEqual([]);
   });
 
   it("builds the calendar like the race_favourites view and the model-status query", async () => {
@@ -256,6 +295,14 @@ describe.skipIf(!existsSync(BACKUP))("static backend on the 18 December 2026 bac
     expect(cal.races.map((r) => r.round)).toEqual(Array.from({ length: 24 }, (_, i) => i + 1));
     expect(cal.lastRun?.model_version).toBe("pitwall-model/r3@7d38484");
     expect(cal.scoredRaceIds).toEqual([]);
+  });
+
+  it("reads a driver's pre-season odds for all 24 races with the stored factors", async () => {
+    const ver = (await backend.drivers()).find((d) => d.code === "VER");
+    const season = await backend.preSeasonOdds(ver ? [ver.id] : []);
+    expect(season.odds).toHaveLength(24);
+    expect(new Set(season.odds.map((o) => o.race_id)).size).toBe(24);
+    expect(season.factors).toHaveLength(120);
   });
 
   it("computes the same favourites as the race_favourites view", async () => {

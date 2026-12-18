@@ -540,3 +540,36 @@ export function applyNewsLogOdds(base: OddsRowLite[], shifts: Map<string, number
     p_podium: podium[i] ?? 0,
   }));
 }
+
+export interface FrequentFactor {
+  factor: string;
+  /** In how many predictions the factor was among the stored top factors. */
+  count: number;
+  /** Mean contribution over those predictions. */
+  mean: number;
+}
+/**
+ * A driver's most frequent top factors. Only each prediction's top factors are stored, so a
+ * factor is counted and averaged over the predictions that list it; ties go to the larger effect.
+ */
+export function frequentFactors(
+  rows: { factor: string; contribution: number }[],
+  limit = 5,
+): FrequentFactor[] {
+  const seen = new Map<string, { count: number; sum: number }>();
+  for (const r of rows) {
+    const s = seen.get(r.factor) ?? { count: 0, sum: 0 };
+    s.count += 1;
+    s.sum += r.contribution;
+    seen.set(r.factor, s);
+  }
+  return [...seen]
+    .map(([factor, s]) => ({ factor, count: s.count, mean: s.sum / s.count }))
+    .sort(
+      (a, b) =>
+        b.count - a.count ||
+        Math.abs(b.mean) - Math.abs(a.mean) ||
+        (a.factor < b.factor ? -1 : a.factor > b.factor ? 1 : 0),
+    )
+    .slice(0, limit);
+}

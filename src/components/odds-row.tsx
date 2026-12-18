@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowUp, Minus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { DriverLink, TeamLink } from "@/components/entity-links";
 import { NewsSource } from "@/components/news-source";
 import { pct } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -127,6 +128,7 @@ export function OddsRow({
   code,
   name,
   team,
+  teamName,
   color,
   pWin,
   pPodium,
@@ -143,6 +145,8 @@ export function OddsRow({
   code: string;
   name: string;
   team: string;
+  /** The team's full name: its page address comes from it. */
+  teamName: string;
   color: string;
   pWin: number;
   pPodium: number;
@@ -169,9 +173,12 @@ export function OddsRow({
           aria-hidden
         />
         <div className="min-w-0">
-          <div className="num text-sm font-semibold leading-tight">{code}</div>
+          <div className="num text-sm font-semibold leading-tight">
+            <DriverLink code={code}>{code}</DriverLink>
+          </div>
           <div className="truncate text-xs text-muted-foreground">
-            {name} · {team}
+            <DriverLink code={code}>{name}</DriverLink> ·{" "}
+            <TeamLink name={teamName}>{team}</TeamLink>
           </div>
         </div>
       </div>
