@@ -11,9 +11,12 @@ services:
       # The collector's code and data, read-only: the model reads its data only through pitwall_collect.history.
       - ../f1-collector:/collector:ro
       - ../../reports:/reports
+      # The ingest contract and its JSON Schema, read-only.
+      - ../../docs:/docs:ro
     environment:
       PYTHONPATH: /collector
       PITWALL_DATA: /collector/data
       PITWALL_REPORTS: /reports
+      PITWALL_DOCS: /docs
       PYTHONDONTWRITEBYTECODE: "1"
     command: pytest

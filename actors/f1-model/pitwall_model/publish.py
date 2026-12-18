@@ -1,0 +1,347 @@
+"""Sends the frozen model's odds to the app: one request per race and stage, as docs/predictions-ingest.md
+defines it. Every request is checked locally against the schema and the 8 rules first; nothing that fails is
+written or sent.
+
+    python -m pitwall_model publish --season 2027 --stage pre_season [--round N] [--dry-run]
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import socket
+import time
+import urllib.error
+import urllib.request
+import warnings
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+
+import numpy as np
+import pandas as pd
+from jsonschema import Draft202012Validator, FormatChecker
+
+from . import backtest, features
+
+STAGES = ('pre_season',)  # race_week and post_quali need that weekend's data, which comes later
+TOP_FACTORS = 5
+SUM_TOLERANCE = 1e-6
+COVER_TOLERANCE = 1e-9
+RETRIES = 3
+LOCAL_HOSTS = {'localhost', '127.0.0.1', '::1'}
+
+
+def load_schema(docs: Path) -> dict[str, Any]:
+    return json.loads((docs / 'predictions-ingest.schema.json').read_text())
+
+
+def load_lineup(path: Path) -> pd.DataFrame:
+    return pd.read_csv(path)[['driver_id', 'driver_code', 'driver_number', 'constructor_id']]
+
+
+def load_calendar(path: Path) -> pd.DataFrame:
+    return pd.read_csv(path, dtype={'season': int, 'round': int})
+
+
+def calendar_rounds(calendar: pd.DataFrame) -> set[tuple[int, int]]:
+    return {(int(s), int(r)) for s, r in zip(calendar['season'], calendar['round'], strict=True)}
+
+
+def load_config(env_path: Path) -> dict[str, str]:
+    """INGEST_URL and INGEST_TOKEN from the .env file; a variable already in the environment wins."""
+    values: dict[str, str] = {}
+    if env_path.exists():
+        for line in env_path.read_text().splitlines():
+            line = line.strip()
+            if not line or line.startswith('#') or '=' not in line:
+                continue
+            key, value = line.split('=', 1)
+            values[key.strip()] = value.strip().strip('"').strip("'")
+    return {key: os.environ.get(key, values.get(key, '')) for key in ('INGEST_URL', 'INGEST_TOKEN')}
+
+
+def check_url(url: str) -> None:
+    """The token only travels over https, or plain http to this machine (tests)."""
+    parsed = urlparse(url)
+    if parsed.scheme == 'https' or (parsed.scheme == 'http' and parsed.hostname in LOCAL_HOSTS):
+        return
+    raise ValueError('INGEST_URL must be an https URL')
+
+
+def factor(name: str, raw_value: float | None, value: float, weight: float, field_mean: float) -> dict[str, Any]:
+    return {'factor': name, 'raw_value': raw_value, 'value': value, 'weight': weight,
+            'contribution': value * weight, 'field_mean': field_mean}
+
+
+def build_request(season: int, round_number: int, stage: str, model_version: str, generated_at: str,
+                  drivers: list[dict[str, Any]]) -> dict[str, Any]:
+    return {'season': season, 'round': round_number, 'stage': stage, 'model_version': model_version,
+            'generated_at': generated_at, 'drivers': drivers}
+
+
+def _number(x: Any) -> bool:
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+
+def validate(request: dict[str, Any], schema: dict[str, Any], lineup: set[str],
+             rounds: set[tuple[int, int]]) -> list[str]:
+    """Every failed rule of docs/predictions-ingest.md, as 'rule N: ...'; empty when the request is valid."""
+    errors = [f"rule 1: {'/'.join(str(p) for p in e.absolute_path) or 'body'}: {e.message}"
+              for e in Draft202012Validator(schema, format_checker=FormatChecker()).iter_errors(request)]
+    if (request.get('season'), request.get('round')) not in rounds:
+        errors.append(f"rule 2: season {request.get('season')} round {request.get('round')} is not on the calendar")
+    drivers = [d for d in request.get('drivers', []) if isinstance(d, dict)]
+    codes = [d.get('driver_code') for d in drivers]
+    repeated = sorted({str(c) for c in codes if codes.count(c) > 1})
+    missing, extra = sorted(lineup - set(codes)), sorted({str(c) for c in codes} - lineup)
+    for label, found in (('repeated', repeated), ('missing', missing), ('not on the line-up', extra)):
+        if found:
+            errors.append(f"rule 3: drivers {label}: {', '.join(found)}")
+    for d in drivers:
+        for key in ('p_win', 'p_podium'):
+            if not (_number(d.get(key)) and 0 < d[key] < 1):
+                errors.append(f"rule 4: {d.get('driver_code')} {key} {d.get(key)!r} is not in (0, 1)")
+    odds = [d for d in drivers if _number(d.get('p_win')) and _number(d.get('p_podium'))]
+    win, podium = sum(d['p_win'] for d in odds), sum(d['p_podium'] for d in odds)
+    if abs(win - 1.0) > SUM_TOLERANCE:
+        errors.append(f'rule 5: win odds sum to {win:.9f}, not 1')
+    if abs(podium - 3.0) > SUM_TOLERANCE:
+        errors.append(f'rule 6: podium odds sum to {podium:.9f}, not 3')
+    for d in odds:
+        if d['p_podium'] < d['p_win'] - COVER_TOLERANCE:
+            errors.append(f"rule 7: {d['driver_code']} podium odds {d['p_podium']} are below win odds {d['p_win']}")
+    for d in drivers:
+        factors = [f for f in d.get('factors', []) if isinstance(f, dict)]
+        names = [f.get('factor') for f in factors]
+        if len(set(names)) < len(names):
+            errors.append(f"rule 8: {d.get('driver_code')} repeats a factor")
+        for f in factors:
+            parts = [f.get(k) for k in ('value', 'weight', 'contribution')]
+            if all(_number(x) for x in parts) and abs(parts[0] * parts[1] - parts[2]) > SUM_TOLERANCE:
+                errors.append(f"rule 8: {d.get('driver_code')} {f.get('factor')}: contribution is not value × weight")
+    return errors
+
+
+def race_dict(row: pd.Series) -> dict[str, Any]:
+    return {'race_id': f"{int(row['season'])}-{int(row['round']):02d}-{row['circuit_id']}",
+            'season': int(row['season']), 'round': int(row['round']), 'date': str(row['race_date']),
+            'circuit_id': row['circuit_id']}
+
+
+def predict_race(out: Path, tables: dict[str, pd.DataFrame], labels: pd.DataFrame, history: features.History,
+                 race: dict[str, Any], lineup: pd.DataFrame, stage: str,
+                 round_name: str = features.CURRENT_ROUND) -> list[dict[str, Any]]:
+    """One race's drivers for a request: odds from the frozen model (the backtest's own fit_predict) and the
+    win model's top factors, in log-odds."""
+    table = features.race_features(out, race, stage, entrants=lineup[['driver_id', 'driver_number',
+                                                                      'constructor_id']], history=history)
+    data = tables[stage].merge(labels[['race_id', 'driver_id', 'win', 'podium']], on=['race_id', 'driver_id'])
+    train = data[data['date'] < race['date']].dropna(subset=['win'])
+    weights = train['season'].map(lambda s: backtest.era_weight(int(s), race['season'])).to_numpy(dtype=float)
+    settings = backtest.SETTINGS[round_name]
+    spec = backtest.Spec(backtest.logistic, features.ROUNDS[round_name][stage], settings)
+    p_win, p_podium, _ = backtest.fit_predict(train, table, spec, weights)
+
+    # The same win model, refitted on the same inputs, to read its terms.
+    train, test = backtest.prepare(train, settings), backtest.prepare(table, settings)
+    columns = backtest.known_columns(train, spec.columns, settings.min_known_races)
+    w = weights * backtest.season_weights(train, race['season'], settings.season_decay)
+    model = backtest.logistic_model(train, columns, 'win', w)
+    imputer, scaler = model.named_steps['simpleimputer'], model.named_steps['standardscaler']
+    coef = model.named_steps['logisticregression'].coef_[0]
+    with warnings.catch_warnings():
+        warnings.filterwarnings('ignore', message='Skipping features without any observed values')
+        filled = imputer.transform(test[columns])
+        names = list(imputer.get_feature_names_out(columns))
+        check = backtest.normalise_win(model.predict_proba(test[columns])[:, 1])
+    if not np.allclose(check, p_win, rtol=0, atol=1e-9):
+        raise RuntimeError(f"{race['race_id']}: the explained win model does not reproduce the odds")
+    z = scaler.transform(filled)
+    contributions = z * coef
+    field_mean = contributions.mean(axis=0)
+
+    codes = dict(zip(lineup['driver_id'], lineup['driver_code'], strict=True))
+    drivers = []
+    for i, driver_id in enumerate(test['driver_id']):
+        top = np.argsort(-np.abs(contributions[i] - field_mean), kind='stable')[:TOP_FACTORS]
+        factors = []
+        for j in top:
+            name = names[j]
+            if name.startswith('missingindicator_'):
+                label, raw = 'missing:' + name.removeprefix('missingindicator_'), float(filled[i, j])
+            else:
+                value = test[name].iloc[i]
+                label, raw = name, None if pd.isna(value) else float(value)
+            factors.append(factor(label, raw, float(z[i, j]), float(coef[j]), float(field_mean[j])))
+        drivers.append({'driver_code': codes[driver_id], 'p_win': float(p_win[i]), 'p_podium': float(p_podium[i]),
+                        'factors': factors})
+    return sorted(drivers, key=lambda d: -d['p_win'])
+
+
+def _redact(text: str, token: str | None) -> str:
+    return text.replace(token, '***') if token else text
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect would carry the Authorization header to another address: treat it as an answer instead."""
+
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
+def _body(raw: bytes) -> dict[str, Any]:
+    try:
+        body = json.loads(raw or b'{}')
+        return body if isinstance(body, dict) else {'errors': [str(body)[:300]]}
+    except json.JSONDecodeError:
+        return {'errors': [raw[:300].decode('utf-8', 'replace')]}
+
+
+def _post(request: dict[str, Any], url: str, token: str, timeout: float, backoff: float,
+          retries: int, label: str) -> tuple[int, dict[str, Any]]:
+    """POSTs once, retrying 5xx answers and timeouts; returns the last status (0: no answer) and body."""
+    data = json.dumps(request).encode()
+    status, body = 0, {}
+    for attempt in range(retries + 1):
+        http = urllib.request.Request(url, data=data, method='POST', headers={
+            'Content-Type': 'application/json', 'Authorization': f'Bearer {token}'})
+        try:
+            with _OPENER.open(http, timeout=timeout) as response:
+                return response.status, _body(response.read())
+        except urllib.error.HTTPError as error:
+            status, body = error.code, _body(error.read())
+            if status < 500:
+                return status, body
+            reason = f'the app answered {status}'
+        except (urllib.error.URLError, TimeoutError, socket.timeout, ConnectionError) as error:
+            status, body = 0, {}
+            reason = f'no answer ({type(error).__name__})'
+        if attempt < retries:
+            wait = backoff * 2 ** attempt
+            print(f'{label}: {reason}; retry {attempt + 1} of {retries} in {wait:g} s')
+            time.sleep(wait)
+    return status, body
+
+
+def send_all(requests: list[dict[str, Any]], url: str, token: str, timeout: float = 30.0, backoff: float = 2.0,
+             retries: int = RETRIES) -> int:
+    """One POST per request, in order. Stops at the first answer that is not a success."""
+    check_url(url)
+    for request in requests:
+        label = f"round {request['round']}"
+        status, body = _post(request, url, token, timeout, backoff, retries, label)
+        if 200 <= status < 300:
+            stored = body.get('stored', {})
+            print(f"{label}: stored {stored.get('predictions', '?')} predictions, {stored.get('factors', '?')} factors")
+            continue
+        what = f'the app answered {status}' if status else 'no answer'
+        print(f'{label}: {what}; stopping, nothing after this round was sent.')
+        if status == 401:
+            print('  401: the app refused the token; check INGEST_TOKEN.')
+        for error in body.get('errors', []) or ([json.dumps(body)[:300]] if body else []):
+            print('  ' + _redact(str(error), token))
+        return 1
+    return 0
+
+
+def _summary(request: dict[str, Any], name: str, path: Path | None) -> str:
+    drivers = sorted(request['drivers'], key=lambda d: -d['p_win'])
+    top = ', '.join(f"{d['driver_code']} {d['p_win']:.1%}" for d in drivers[:3])
+    win, podium = sum(d['p_win'] for d in drivers), sum(d['p_podium'] for d in drivers)
+    where = f' -> {path}' if path else ''
+    return f"round {request['round']} {name}: {top} | sums win {win:.6f}, podium {podium:.6f}{where}"
+
+
+def run(out: Path, calendar: pd.DataFrame, lineup: pd.DataFrame, schema: dict[str, Any], stage: str,
+        rounds: list[int] | None, model_version: str, dry_run: bool, out_dir: Path, url: str | None = None,
+        token: str | None = None, cache: Path | None = None) -> int:
+    races = calendar.sort_values(['season', 'round'])
+    if rounds:
+        races = races[races['round'].isin(rounds)]
+    if races.empty:
+        print('no race on the calendar matches')
+        return 1
+    if cache is not None:
+        from .__main__ import load_features
+        tables = load_features(out, cache, False)
+    else:
+        tables = features.feature_tables(out, (stage,))
+    labels = features.labels(out)
+    history = features.History(out, '9999-12-31')
+    generated_at = datetime.now(UTC).replace(microsecond=0).isoformat().replace('+00:00', 'Z')
+    known, codes = calendar_rounds(calendar), set(lineup['driver_code'])
+
+    built, failed = [], 0
+    for row in races.to_dict('records'):
+        race = race_dict(pd.Series(row))
+        request = build_request(race['season'], race['round'], stage, model_version, generated_at,
+                                predict_race(out, tables, labels, history, race, lineup, stage))
+        errors = validate(json.loads(json.dumps(request)), schema, codes, known)
+        if errors:
+            failed += 1
+            print(f"round {race['round']} {row['name']}: fails local validation")
+            for error in errors[:20]:
+                print('  ' + error)
+        built.append((request, row['name']))
+    if failed:
+        print(f'{failed} of {len(built)} requests failed local validation: nothing was written or sent.')
+        return 1
+
+    if dry_run:
+        out_dir.mkdir(parents=True, exist_ok=True)
+        for request, name in built:
+            path = out_dir / f"{request['season']}-{request['round']}-{request['stage']}.json"
+            path.write_text(json.dumps(request, indent=1) + '\n')
+            print(_summary(request, name, path))
+        print(f'dry run: {len(built)} requests written, nothing sent ({model_version}, generated_at {generated_at}).')
+        return 0
+    if not url or not token:
+        print('INGEST_URL and INGEST_TOKEN must be set (actors/f1-model/.env) to send.')
+        return 1
+    for request, name in built:
+        print(_summary(request, name, None))
+    return send_all([request for request, _ in built], url, token)
+
+
+def model_version(reports: Path, round_name: str = features.CURRENT_ROUND) -> str:
+    """The frozen round and the commit it was frozen at, from reports/rounds.json."""
+    entry = next(e for e in backtest.read_rounds(reports / 'rounds.json') if e['round'] == round_name)
+    return f"pitwall-model/{round_name}@{entry['commit']}"
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog='pitwall_model publish')
+    parser.add_argument('--season', type=int, required=True)
+    parser.add_argument('--stage', choices=STAGES, required=True)
+    parser.add_argument('--round', type=int, action='append', dest='rounds', help='one race (repeatable)')
+    parser.add_argument('--dry-run', action='store_true', help='write the requests to --out and send nothing')
+    parser.add_argument('--lineup', type=Path)
+    parser.add_argument('--calendar', type=Path)
+    parser.add_argument('--out', type=Path, default=Path('out/requests'))
+    parser.add_argument('--env', type=Path, default=Path('.env'))
+    parser.add_argument('--data', type=Path, default=Path(os.environ.get('PITWALL_DATA', 'data')))
+    parser.add_argument('--cache', type=Path, default=Path('data/features'))
+    parser.add_argument('--docs', type=Path, default=Path(os.environ.get('PITWALL_DOCS', '../../docs')))
+    parser.add_argument('--reports', type=Path, default=Path(os.environ.get('PITWALL_REPORTS', 'reports')))
+    args = parser.parse_args(argv)
+
+    calendar = load_calendar(args.calendar or Path(f'calendar_{args.season}.csv'))
+    calendar = calendar[calendar['season'] == args.season]
+    lineup = load_lineup(args.lineup or Path(f'lineup_{args.season}.csv'))
+    config = {'INGEST_URL': '', 'INGEST_TOKEN': ''} if args.dry_run else load_config(args.env)
+    if not args.dry_run:
+        try:
+            check_url(config['INGEST_URL'])
+        except ValueError as error:
+            print(error)
+            return 1
+    return run(args.data, calendar, lineup, load_schema(args.docs), args.stage, args.rounds,
+               model_version(args.reports), args.dry_run, args.out, url=config['INGEST_URL'],
+               token=config['INGEST_TOKEN'], cache=args.cache)

@@ -14,7 +14,7 @@ import pandas as pd
 from scipy.optimize import minimize_scalar
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
-from sklearn.pipeline import make_pipeline
+from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 from .features import CURRENT_ROUND, FEATURES, ROOKIE_DEFAULTS, era
@@ -218,17 +218,24 @@ BASELINES = {'post_quali': ('grid', 'grid'), 'race_week': ('champ', 'champ_posit
              'pre_season': ('champ', 'champ_position')}
 
 
-def logistic(train: pd.DataFrame, test: pd.DataFrame, columns: list[str], target: str,
-             weights: np.ndarray) -> np.ndarray:
-    """L2 logistic regression; imputation and missing-value indicators are fitted on training rows only."""
-    if train[target].nunique() < 2:
-        return np.full(len(test), float(train[target].mean()) if len(train) else 0.5)
+def logistic_model(train: pd.DataFrame, columns: list[str], target: str, weights: np.ndarray) -> Pipeline:
+    """The fitted L2 logistic regression; imputation and missing-value indicators are fitted on training rows
+    only. Its steps: simpleimputer, standardscaler, logisticregression."""
     model = make_pipeline(SimpleImputer(strategy='median', add_indicator=True), StandardScaler(),
                           LogisticRegression(alpha=ALPHA, max_iter=2000))
     with warnings.catch_warnings():
         # A feature with no value yet in training (e.g. OpenF1 features before the first 2023 race) is dropped.
         warnings.filterwarnings('ignore', message='Skipping features without any observed values')
-        model.fit(train[columns], train[target], logisticregression__sample_weight=weights)
+        return model.fit(train[columns], train[target], logisticregression__sample_weight=weights)
+
+
+def logistic(train: pd.DataFrame, test: pd.DataFrame, columns: list[str], target: str,
+             weights: np.ndarray) -> np.ndarray:
+    if train[target].nunique() < 2:
+        return np.full(len(test), float(train[target].mean()) if len(train) else 0.5)
+    model = logistic_model(train, columns, target, weights)
+    with warnings.catch_warnings():
+        warnings.filterwarnings('ignore', message='Skipping features without any observed values')
         return model.predict_proba(test[columns])[:, 1]
 
 
