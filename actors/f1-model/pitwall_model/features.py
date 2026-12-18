@@ -538,8 +538,10 @@ def _weekend_long_runs(out: Path, race: dict[str, Any], entrants: pd.DataFrame,
     return rows[['constructor_id', 'team_fp_longrun_delta_pct']].astype({'team_fp_longrun_delta_pct': float})
 
 
-def race_features(out: Path, race: dict[str, Any], stage: str, entrants: pd.DataFrame | None = None) -> pd.DataFrame:
-    return _compute(out, race, (stage,), entrants=entrants)[stage]
+def race_features(out: Path, race: dict[str, Any], stage: str, entrants: pd.DataFrame | None = None,
+                  history: History | None = None) -> pd.DataFrame:
+    """history: one History(out, '9999-12-31') read, cut at this race, for many races in a row."""
+    return _compute(out, race, (stage,), everything=history, entrants=entrants)[stage]
 
 
 def feature_tables(out: Path, stages: tuple[str, ...] = STAGES) -> dict[str, pd.DataFrame]:

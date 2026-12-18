@@ -21,16 +21,20 @@ Features and a walk-forward backtest for Pitwall, built from the data `actors/f1
 
 ## Run
 
-All commands run in Docker, from this folder. The `dev` service mounts `../f1-collector` read-only (its code and `data/`) and `../../reports`.
+All commands run in Docker, from this folder. The `dev` service mounts `../f1-collector` read-only (its code and `data/`), `../../reports`, and `../../docs` read-only (the ingest schema).
 
 ```bash
 docker compose build dev
-docker compose run --rm dev pytest                        # 57 tests on a synthetic collector output, plus 48 season-opener checks on the real data
+docker compose run --rm dev pytest                        # 113 tests (synthetic collector output, a fake ingest endpoint, real-data checks), 13 strict xfails
 docker compose run --rm dev python -m pitwall_model --rebuild   # features (about 3 min), dev backtest, report
 docker compose run --rm dev python -m pitwall_model       # reuses data/features
 docker compose run --rm dev python -m pitwall_model tune  # choose the current round's settings on dev only; writes reports/tuning_<round>.json
 docker compose run --rm dev python -m pitwall_model dryrun  # 2027 opener sanity check: top 5 with a placeholder line-up; writes nothing
 docker compose run --rm dev python -m pitwall_model dryrun --lineup lineup_2027.csv  # the same with the 2027 line-up
+# Send the frozen model's odds to the app (docs/predictions-ingest.md), one request per race on calendar_2027.csv.
+# Every request is validated locally (schema + the 8 rules) first; nothing that fails is written or sent.
+docker compose run --rm dev python -m pitwall_model publish --season 2027 --stage pre_season --dry-run  # writes out/requests/, sends nothing
+docker compose run --rm dev python -m pitwall_model publish --season 2027 --stage pre_season [--round N]  # needs .env (see .env.example)
 # Once per feature round, after its features are committed: score 2026 and log it in reports/rounds.json.
 # It refuses a round that is already logged.
 docker compose run --rm dev python -m pitwall_model test --round r1 --commit "$(git rev-parse --short HEAD)"

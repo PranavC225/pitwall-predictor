@@ -32,7 +32,7 @@ Each entry in `factors` explains the **win** model, a logistic regression, in lo
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `factor` | string | A feature name such as `team_quali_gap_pct`, or `missing:<feature>` for the flag the model adds when that feature is unknown. |
-| `raw_value` | number or null | The feature in its own units (a percentage gap, a rate, a position). `null` when it was unknown and filled in; `1` for a `missing:` flag. |
+| `raw_value` | number or null | The feature in its own units (a percentage gap, a rate, a position). `null` when it was unknown and filled in. For a `missing:` flag, the flag's actual value: `1` when the input was unknown for this driver, `0` when it was known (a flag can rank in the top 5 either way, since the factor is ranked against the field). |
 | `value` | number | The input as the model sees it: filled in if unknown, then standardised on the training rows. |
 | `weight` | number | The win model's coefficient for this input. |
 | `contribution` | number | `value × weight`, the input's share of the driver's log-odds of winning. |
