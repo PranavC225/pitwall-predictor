@@ -598,6 +598,15 @@ export type Database = {
         }
         Returns: Json
       }
+      replace_race_predictions: {
+        Args: {
+          p_factors: Json
+          p_predictions: Json
+          p_race_id: string
+          p_scores: Json
+        }
+        Returns: Json
+      }
     }
     Enums: {
       [_ in never]: never

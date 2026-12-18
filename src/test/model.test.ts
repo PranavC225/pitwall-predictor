@@ -235,10 +235,11 @@ describe("news adjustments", () => {
 });
 
 describe("sample news gives way to real news", () => {
-  const row = (id: string, race_id: string | null, is_sample: boolean) => ({
+  const row = (id: string, race_id: string | null, is_sample: boolean, stage = "race_week") => ({
     id,
     race_id,
     is_sample,
+    stage,
     direction: "up",
     size: "large",
     confidence: 1,
@@ -248,7 +249,7 @@ describe("sample news gives way to real news", () => {
 
   it("counts sample items while the race has no real news", () => {
     const rows = [row("s1", "r1", true), row("season", null, true), row("real-r2", "r2", false)];
-    expect(ids(newsForRace(rows, "r1"))).toEqual(["s1", "season"]);
+    expect(ids(newsForRace(rows, "r1", "race_week"))).toEqual(["s1", "season"]);
   });
 
   it("drops every sample item once the race has one real item", () => {
@@ -258,16 +259,30 @@ describe("sample news gives way to real news", () => {
       row("real", "r1", false),
       row("s-r2", "r2", true),
     ];
-    expect(ids(newsForRace(rows, "r1"))).toEqual(["real"]);
+    expect(ids(newsForRace(rows, "r1", "race_week"))).toEqual(["real"]);
     // Another race with no real news of its own still uses its samples.
-    expect(ids(newsForRace(rows, "r2"))).toEqual(["season", "s-r2"]);
+    expect(ids(newsForRace(rows, "r2", "race_week"))).toEqual(["season", "s-r2"]);
+  });
+
+  it("keeps samples counting at a stage the real news has not reached yet", () => {
+    const rows = [
+      row("season", null, true, "pre_season"),
+      row("s1", "r1", true, "race_week"),
+      row("real", "r1", false, "race_week"),
+    ];
+    // Pre-season: the real item is from race week, so it is not listed and the sample counts.
+    expect(ids(newsForRace(rows, "r1", "pre_season"))).toEqual(["season"]);
+    expect(ids(newsForRace(rows, "r1", "race_week"))).toEqual(["real"]);
+    expect(ids(newsForRace(rows, "r1", "post_quali"))).toEqual(["real"]);
   });
 
   it("the excluded sample items stop moving the rating", () => {
     const sample = { ...row("s1", "r1", true), size: "medium" };
     const real = { ...row("real", "r1", false), size: "small" };
-    expect(sumNewsAdjustments(newsForRace([sample], "r1")).team_pace).toBeCloseTo(0.05, 10);
-    expect(sumNewsAdjustments(newsForRace([sample, real], "r1")).team_pace).toBeCloseTo(0.02, 10);
+    const pace = (rows: (typeof sample)[]) =>
+      sumNewsAdjustments(newsForRace(rows, "r1", "race_week")).team_pace;
+    expect(pace([sample])).toBeCloseTo(0.05, 10);
+    expect(pace([sample, real])).toBeCloseTo(0.02, 10);
   });
 });
 
@@ -292,6 +307,9 @@ describe("news on the Python model's odds (log-odds)", () => {
   it("returns the base odds unchanged when no driver has news", () => {
     expect(applyNewsLogOdds(base, new Map())).toEqual(base);
     expect(applyNewsLogOdds(base, new Map([["a", 0]]))).toEqual(base);
+    // Whatever else a stored row carries (its id above all) is not copied.
+    const stored = base.map((b, i) => ({ ...b, id: `row-${i}` }));
+    expect(applyNewsLogOdds(stored, new Map())).toEqual(base);
   });
 
   it("renormalises each race: win sums to 1, podium to 3", () => {

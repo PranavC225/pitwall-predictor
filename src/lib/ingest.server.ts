@@ -6,7 +6,8 @@ import { runPredict } from "./predict.server";
 
 /**
  * POST /api/admin/predictions: one race and stage from the Python model.
- * 401 without the ingest token, 422 with every failed rule, 200 with the stored counts.
+ * 401 without the ingest token, 422 with every failed rule, 200 with the stored counts,
+ * 500 with the reason when storing or the refresh that follows fails.
  */
 export async function handleIngest(request: Request): Promise<Response> {
   const expected = process.env["INGEST_TOKEN"];
@@ -77,10 +78,19 @@ export async function handleIngest(request: Request): Promise<Response> {
   }
 
   // The news variant and the scores are the app's own: refresh them from the new base odds.
+  // That refresh is all or nothing. If it fails the sender must hear about it: the model's base
+  // odds are stored, but this race's news odds and other stages are not up to date.
   try {
     await runPredict(race.id);
   } catch (e) {
-    console.error("[ingest] stored, but the news variant was not refreshed", e);
+    console.error("[ingest] stored, but the refresh failed", e);
+    const reason = e instanceof Error ? e.message : "unknown error";
+    return Response.json(
+      {
+        error: `The base odds were stored, but refreshing the news odds, the other stages and the scores failed: ${reason}`,
+      },
+      { status: 500 },
+    );
   }
   const factors = data.drivers.reduce((n, d) => n + d.factors.length, 0);
   return Response.json({ stored: { predictions: data.drivers.length, factors } });

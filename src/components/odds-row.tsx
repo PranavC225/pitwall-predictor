@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp, Minus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { NewsSource } from "@/components/news-source";
+import { pct } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export function useTween(target: number, ms = 800): number {
@@ -32,7 +33,8 @@ export function useTween(target: number, ms = 800): number {
 
 export function AnimatedPct({ value, className }: { value: number; className?: string }) {
   const v = useTween(value);
-  return <span className={cn("num", className)}>{(v * 100).toFixed(1)}%</span>;
+  // Decide "<0.1%" from the real value, not from a frame of the animation.
+  return <span className={cn("num", className)}>{value < 0.001 ? pct(value) : pct(v)}</span>;
 }
 
 /** Change in percentage points versus a reference (previous stage or baseline). */

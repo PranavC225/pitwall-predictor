@@ -1,2 +1,2 @@
 # Current work
-All requested tasks are complete: line-up, ingest endpoint, protected model predictions, news in log-odds, factor fields and labels, model version on the race page.
+All requested tasks are complete: all-or-nothing model runs, ingest 500 on a failed refresh, per-stage sample news, opening stage, "<0.1%" odds; Bahrain re-run.

@@ -129,7 +129,7 @@ Rules 3 to 8 are beyond what JSON Schema can express, so the app checks them in 
 
 ## What the app stores
 
-- **Replacement:** a valid request replaces the stored predictions for its race and stage, with `variant` = `base`, in one transaction. The `news` variant stays the app's own: the app clears it in the same transaction and recomputes it from the new base odds (the capped news adjustment added in log-odds, then renormalised so win sums to 1 and podium to 3), and rescores the race.
+- **Replacement:** a valid request replaces the stored predictions for its race and stage, with `variant` = `base`, in one transaction. The `news` variant stays the app's own: the app clears it in the same transaction, then refreshes the whole race in a second all-or-nothing step: a news variant for every stage that has base odds (for the model's stages, the capped news adjustment added in log-odds, then renormalised so win sums to 1 and podium to 3), the built-in placeholder odds for stages the model has not sent, and the race's scores.
 - **Predictions:** one `predictions` row per driver, with `driver_id` looked up by `driver_code`, and `model_version` and `generated_at` from the request.
 - **Factors:** one `prediction_factors` row per factor, with `factor`, `value`, `weight`, `contribution`, `raw_value` and `field_mean`.
 - **Responses:**
@@ -137,6 +137,7 @@ Rules 3 to 8 are beyond what JSON Schema can express, so the app checks them in 
   - `422` with `{"errors": ["…", …]}` when a rule fails.
   - `401` without a valid token.
   - `500` with `{"error": "…"}` if the database cannot be reached; nothing is stored.
+  - `500` with `{"error": "The base odds were stored, but refreshing … failed: <reason>"}` if the refresh after storing fails. The base odds of that race and stage are stored, its news variant is missing and the rest of the race is unchanged. The sender should stop and report it; sending the same request again repeats both steps.
 
 ## Open points for the app
 

@@ -1,6 +1,11 @@
 import { format, parseISO } from "date-fns";
 
-export const pct = (v: number, digits = 1) => `${(v * 100).toFixed(digits)}%`;
+/** A probability as a percentage. Anything above zero that would round to nothing reads "<0.1%". */
+export function pct(v: number, digits = 1): string {
+  const smallest = 10 ** -digits;
+  if (v > 0 && v * 100 < smallest) return `<${smallest.toFixed(digits)}%`;
+  return `${(v * 100).toFixed(digits)}%`;
+}
 export const pad2 = (n: number) => String(n).padStart(2, "0");
 
 export function dateRange(start: string, end: string): string {

@@ -185,15 +185,34 @@ export function newsApplies(
 }
 
 /**
- * The news that counts for one race. Items for other races are dropped; once the race has
- * any real item (its own or a season-wide one), every sample item is dropped too.
+ * The news that counts for one race at one stage. Items for other races or for later stages
+ * are dropped; once a real item (the race's own or a season-wide one) applies at that stage,
+ * every sample item is dropped too. Before that, the samples still count.
  */
-export function newsForRace<T extends { race_id: string | null; is_sample: boolean }>(
-  items: T[],
-  raceId: string,
-): T[] {
-  const forRace = items.filter((n) => !n.race_id || n.race_id === raceId);
-  return forRace.some((n) => !n.is_sample) ? forRace.filter((n) => !n.is_sample) : forRace;
+export function newsForRace<
+  T extends { race_id: string | null; is_sample: boolean; stage: string },
+>(items: T[], raceId: string, stage: Stage): T[] {
+  const stageIdx = STAGES.indexOf(stage);
+  const applies = items.filter(
+    (n) =>
+      (!n.race_id || n.race_id === raceId) &&
+      (isStage(n.stage) ? STAGES.indexOf(n.stage) : 1) <= stageIdx,
+  );
+  return applies.some((n) => !n.is_sample) ? applies.filter((n) => !n.is_sample) : applies;
+}
+
+/**
+ * The stage a race page opens on: the latest stage with stored odds that the weekend has
+ * reached (post-quali once there is a grid, race week before). If none of those has odds,
+ * the latest stage that does.
+ */
+export function defaultStage(withOdds: ReadonlySet<string>, hasGrid: boolean): Stage {
+  const reached: Stage = hasGrid ? "post_quali" : "race_week";
+  for (let i = STAGES.indexOf(reached); i >= 0; i--) {
+    const s = STAGES[i];
+    if (s && withOdds.has(s)) return s;
+  }
+  return [...STAGES].reverse().find((s) => withOdds.has(s)) ?? reached;
 }
 
 export interface ScoreOptions {
@@ -444,11 +463,13 @@ export interface OddsRowLite {
 /**
  * News variant of a model prediction: each driver's shift is added to the log-odds of their
  * base win and podium odds, then the race is renormalised so win sums to 1 and podium to 3.
- * With no shift at all, the base odds come back unchanged.
+ * With no shift at all, the base odds come back unchanged. Only driver_id, p_win and p_podium
+ * are returned, whatever else the base rows carry (a stored row's id must never be copied).
  */
 export function applyNewsLogOdds(base: OddsRowLite[], shifts: Map<string, number>): OddsRowLite[] {
   const shift = base.map((b) => shifts.get(b.driver_id) ?? 0);
-  if (shift.every((s) => s === 0)) return base.map((b) => ({ ...b }));
+  if (shift.every((s) => s === 0))
+    return base.map((b) => ({ driver_id: b.driver_id, p_win: b.p_win, p_podium: b.p_podium }));
   const win = shiftLogOddsToSum(
     base.map((b, i) => logit(b.p_win) + (shift[i] ?? 0)),
     1,

@@ -22,6 +22,7 @@ import {
   utcDateTime,
 } from "@/lib/format";
 import {
+  defaultStage,
   isFactor,
   isModelVersion,
   isStage,
@@ -97,7 +98,9 @@ function RacePage() {
   const { race, predictions, factors, weather, news, grid } = data;
 
   const hasGrid = grid.some((g) => g.grid_position !== null);
-  const stage: Stage = isStage(search.stage) ? search.stage : hasGrid ? "post_quali" : "race_week";
+  const stage: Stage = isStage(search.stage)
+    ? search.stage
+    : defaultStage(new Set(predictions.map((p) => p.stage)), hasGrid);
   const variant = isVariant(search.variant) ? search.variant : "base";
   const stageIdx = STAGES.indexOf(stage);
   const prevStage = stageIdx > 0 ? STAGES[stageIdx - 1] : undefined;
@@ -162,7 +165,8 @@ function RacePage() {
   const stageNews = news.filter(
     (n) => (isStage(n.stage) ? STAGES.indexOf(n.stage) : 1) <= stageIdx,
   );
-  const countedIds = new Set(newsForRace(news, race.id).map((n) => n.id));
+  // Samples only step aside at a stage where a real item is listed.
+  const countedIds = new Set(newsForRace(news, race.id, stage).map((n) => n.id));
   const samplesRetired = stageNews.some((n) => !countedIds.has(n.id));
   const newsFor = (driverId: string, teamId: string): { notes: NewsNote[]; capped: boolean } => {
     const totals = new Map<string, number>();

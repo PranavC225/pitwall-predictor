@@ -1,23 +1,6 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import {
-  MODEL_VERSION,
-  applyNewsLogOdds,
-  isModelVersion,
-  MODEL_VERSION_PREFIX,
-  newsApplies,
-  newsLogOddsShift,
-  newsForRace,
-  sumNewsAdjustments,
-  predictRace,
-  scoreRace,
-  STAGES,
-  VARIANTS,
-  isStage,
-  type DriverInput,
-  type Factor,
-  type ScoreRaceInput,
-  type Stage,
-} from "./model";
+import { MODEL_VERSION, MODEL_VERSION_PREFIX, isModelVersion, type DriverInput } from "./model";
+import { planRace, type ModelBaseRow } from "./predict-core";
 
 function check<T>(res: { data: T | null; error: { message: string } | null }, what: string): T {
   if (res.error || res.data === null) {
@@ -27,39 +10,16 @@ function check<T>(res: { data: T | null; error: { message: string } | null }, wh
   return res.data;
 }
 
-async function insertChunked<T>(
-  rows: T[],
-  size: number,
-  insert: (chunk: T[]) => PromiseLike<{ error: { message: string } | null }>,
-  what: string,
-) {
-  for (let i = 0; i < rows.length; i += size) {
-    const { error } = await insert(rows.slice(i, i + size));
-    if (error) {
-      console.error(`[predict] ${what} failed`, error.message);
-      throw new Error(`Could not ${what}`);
-    }
-  }
-}
-
-interface ModelBaseRow {
-  race_id: string;
-  stage: string;
-  driver_id: string;
-  p_win: number;
-  p_podium: number;
-  model_version: string;
-  generated_at: string | null;
-}
+type StoredModelRow = ModelBaseRow & { race_id: string };
 
 /** Base predictions the Python model sent for these races. runPredict reads them, never writes them. */
-async function loadModelBase(raceIds: string[]): Promise<ModelBaseRow[]> {
-  const out: ModelBaseRow[] = [];
+async function loadModelBase(raceIds: string[]): Promise<StoredModelRow[]> {
+  const out: StoredModelRow[] = [];
   const page = 1000;
   for (let from = 0; ; from += page) {
     const { data, error } = await supabaseAdmin
       .from("predictions")
-      .select("id,race_id,stage,driver_id,p_win,p_podium,model_version,generated_at")
+      .select("race_id,stage,driver_id,p_win,p_podium,model_version,generated_at")
       .in("race_id", raceIds)
       .eq("variant", "base")
       .like("model_version", `${MODEL_VERSION_PREFIX}%`)
@@ -127,197 +87,62 @@ export async function runPredict(raceId?: string): Promise<PredictSummary> {
   }
   const teamOfDriver = new Map(drivers.map((d) => [d.id, d.team_id]));
 
-  const predictionRows: {
-    id: string;
-    race_id: string;
-    stage: Stage;
-    driver_id: string;
-    variant: string;
-    p_win: number;
-    p_podium: number;
-    model_version: string;
-    generated_at: string | null;
-  }[] = [];
-  const factorRows: {
-    prediction_id: string;
-    factor: string;
-    value: number;
-    weight: number;
-    contribution: number;
-    field_mean: number;
-  }[] = [];
-  const scoreRows: {
-    race_id: string;
-    stage: string;
-    source: string;
-    brier_win: number;
-    brier_podium: number;
-    log_loss_win: number;
-    n_drivers: number;
-    computed_at: string;
-  }[] = [];
   const now = new Date().toISOString();
-
-  const modelByStage = new Map<string, ModelBaseRow[]>();
+  const modelByRace = new Map<string, StoredModelRow[]>();
   for (const r of await loadModelBase(races.map((x) => x.id))) {
-    const k = `${r.race_id}|${r.stage}`;
-    const list = modelByStage.get(k) ?? [];
+    const list = modelByRace.get(r.race_id) ?? [];
     list.push(r);
-    modelByStage.set(k, list);
+    modelByRace.set(r.race_id, list);
   }
 
+  let nPredictions = 0;
+  let nFactors = 0;
+  let nModelStages = 0;
+  let nScored = 0;
   for (const race of races) {
     const circuit = circuitById.get(race.circuit_id);
     if (!circuit) continue;
     const sunday = weather.find((w) => w.race_id === race.id && w.session === "sunday");
-    const raceResults = results.filter((r) => r.race_id === race.id);
-    const grid = new Map<string, number>();
-    for (const r of raceResults) if (r.grid_position) grid.set(r.driver_id, r.grid_position);
-
-    const racePredictions: ScoreRaceInput["predictions"] = [];
-    const raceNews = newsForRace(news, race.id);
-
-    STAGES.forEach((stage, stageIdx) => {
-      const rainProb =
-        stage === "pre_season" || !sunday ? circuit.rain_prob_base : sunday.rain_prob;
-      const adjustments = new Map<string, Partial<Record<Factor, number>>>();
-      const stageNews = raceNews.filter(
-        (n) => (isStage(n.stage) ? STAGES.indexOf(n.stage) : 1) <= stageIdx,
-      );
-
-      // The Python model owns this stage's base odds: keep them as stored and only
-      // derive the news variant from them, in log-odds.
-      const modelRows = modelByStage.get(`${race.id}|${stage}`);
-      const first = modelRows?.[0];
-      if (modelRows && first) {
-        const shifts = new Map<string, number>();
-        for (const r of modelRows) {
-          const items = stageNews.filter((n) =>
-            newsApplies(n, r.driver_id, teamOfDriver.get(r.driver_id)),
-          );
-          if (items.length > 0) shifts.set(r.driver_id, newsLogOddsShift(items));
-        }
-        for (const r of modelRows)
-          racePredictions.push({
-            stage,
-            variant: "base",
-            driver_id: r.driver_id,
-            p_win: r.p_win,
-            p_podium: r.p_podium,
-          });
-        for (const r of applyNewsLogOdds(modelRows, shifts)) {
-          racePredictions.push({ stage, variant: "news", ...r });
-          predictionRows.push({
-            id: crypto.randomUUID(),
-            race_id: race.id,
-            stage,
-            variant: "news",
-            ...r,
-            model_version: first.model_version,
-            generated_at: first.generated_at,
-          });
-        }
-        return;
-      }
-      for (const d of inputs) {
-        const items = stageNews.filter((n) => newsApplies(n, d.id, teamOfDriver.get(d.id)));
-        if (items.length > 0) adjustments.set(d.id, sumNewsAdjustments(items));
-      }
-      for (const variant of VARIANTS) {
-        const preds = predictRace(inputs, circuit, stage, {
-          rainProb,
-          ...(variant === "news" ? { adjustments } : {}),
-          ...(stage === "post_quali" && grid.size > 0 ? { grid } : {}),
-        });
-        const fieldMean = new Map<string, number>();
-        for (const p of preds)
-          for (const f of p.factors)
-            fieldMean.set(f.factor, (fieldMean.get(f.factor) ?? 0) + f.contribution / preds.length);
-        for (const p of preds) {
-          racePredictions.push({
-            stage,
-            variant,
-            driver_id: p.driver_id,
-            p_win: p.p_win,
-            p_podium: p.p_podium,
-          });
-          const id = crypto.randomUUID();
-          predictionRows.push({
-            id,
-            race_id: race.id,
-            stage,
-            driver_id: p.driver_id,
-            variant,
-            p_win: p.p_win,
-            p_podium: p.p_podium,
-            model_version: MODEL_VERSION,
-            generated_at: now,
-          });
-          for (const f of p.factors)
-            factorRows.push({
-              prediction_id: id,
-              ...f,
-              field_mean: fieldMean.get(f.factor) ?? 0,
-            });
-        }
-      }
-    });
-
-    // Score every stage once the race has a winner.
-    const raceScores = scoreRace({
-      results: raceResults,
-      predictions: racePredictions,
+    const plan = planRace({
+      raceId: race.id,
+      circuit,
+      sundayRainProb: sunday ? sunday.rain_prob : null,
+      drivers: inputs,
+      teamOfDriver,
+      news,
+      results: results.filter((r) => r.race_id === race.id),
       odds: odds.filter((o) => o.race_id === race.id),
+      modelBase: modelByRace.get(race.id) ?? [],
+      now,
+      newId: () => crypto.randomUUID(),
     });
-    for (const sc of raceScores) scoreRows.push({ race_id: race.id, ...sc, computed_at: now });
-  }
 
-  const raceIds = races.map((r) => r.id);
-  // Never touch the Python model's base odds: clear every news variant (rebuilt above)
-  // and only those base rows that are not the model's.
-  const delNews = await db
-    .from("predictions")
-    .delete()
-    .in("race_id", raceIds)
-    .eq("variant", "news");
-  const delBase = await db
-    .from("predictions")
-    .delete()
-    .in("race_id", raceIds)
-    .eq("variant", "base")
-    .not("model_version", "like", `${MODEL_VERSION_PREFIX}%`);
-  const delError = delNews.error ?? delBase.error;
-  if (delError) {
-    console.error("[predict] clear failed", delError.message);
-    throw new Error("Could not clear old predictions");
-  }
-  await insertChunked(
-    predictionRows,
-    1000,
-    (c) => db.from("predictions").insert(c),
-    "save predictions",
-  );
-  await insertChunked(
-    factorRows,
-    2500,
-    (c) => db.from("prediction_factors").insert(c),
-    "save factors",
-  );
-  const delScores = await db.from("scores").delete().in("race_id", raceIds);
-  if (delScores.error) throw new Error("Could not clear old scores");
-  if (scoreRows.length > 0) {
-    await insertChunked(scoreRows, 500, (c) => db.from("scores").insert(c), "save scores");
+    // One database call, one transaction per race: its old news odds, placeholder odds,
+    // factors and scores go and the new ones arrive together, or nothing changes.
+    const saved = await db.rpc("replace_race_predictions", {
+      p_race_id: race.id,
+      p_predictions: plan.predictions,
+      p_factors: plan.factors,
+      p_scores: plan.scores.map((sc) => ({ ...sc })),
+    });
+    if (saved.error) {
+      console.error(`[predict] save round ${race.round} failed`, saved.error.message);
+      throw new Error(
+        `Could not save predictions for round ${race.round} (nothing changed for it): ${saved.error.message}`,
+      );
+    }
+    nPredictions += plan.predictions.length;
+    nFactors += plan.factors.length;
+    nModelStages += plan.modelStages.length;
+    if (plan.scores.length > 0) nScored += 1;
   }
 
   return {
     model_version: MODEL_VERSION,
     races: races.length,
-    model_stages: races.reduce(
-      (n, r) => n + STAGES.filter((st) => modelByStage.has(`${r.id}|${st}`)).length,
-      0,
-    ),
-    predictions: predictionRows.length,
-    factors: factorRows.length,
-    scored_races: new Set(scoreRows.map((s) => s.race_id)).size,
+    model_stages: nModelStages,
+    predictions: nPredictions,
+    factors: nFactors,
+    scored_races: nScored,
   };
 }
