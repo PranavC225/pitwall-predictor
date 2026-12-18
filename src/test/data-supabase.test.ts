@@ -1,0 +1,265 @@
+import { isNotFound } from "@tanstack/react-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// A Supabase client that records each query's chain of calls and answers from `respond`. The assertions pin the
+// queries the Lovable build sends, so the move into src/lib/data/supabase.ts cannot change them.
+type Call = [string, unknown[]];
+type Query = { table: string; chain: Call[] };
+const state = vi.hoisted(() => ({
+  queries: [] as { table: string; chain: [string, unknown[]][] }[],
+  respond: (() => ({ data: [], error: null })) as (q: {
+    table: string;
+    chain: [string, unknown[]][];
+  }) => { data: unknown; error: unknown; count?: number },
+}));
+
+vi.mock("@/integrations/supabase/client", () => {
+  const builder = (query: Query): unknown =>
+    new Proxy(
+      {},
+      {
+        get(_, prop: string) {
+          if (prop === "then")
+            return (ok: (v: unknown) => unknown, ko: (e: unknown) => unknown) =>
+              Promise.resolve(state.respond(query)).then(ok, ko);
+          return (...args: unknown[]) => {
+            query.chain.push([prop, args]);
+            return builder(query);
+          };
+        },
+      },
+    );
+  return {
+    supabase: {
+      from(table: string) {
+        const query: Query = { table, chain: [] };
+        state.queries.push(query);
+        return builder(query);
+      },
+    },
+  };
+});
+
+const { supabaseBackend } = await import("@/lib/data/supabase");
+const { backend, DATA_SOURCE } = await import("@/lib/data");
+
+const RACE_SELECT =
+  "id,round,name,start_date,race_date,is_sprint,news_fetched_at,circuit:circuits(id,name,location,country,length_km,laps,turns,rain_prob_base,overtaking,outline_points)";
+const circuit = { id: "c1", name: "Ring" };
+const raceRow = { id: "r1", round: 1, name: "One", circuit };
+
+beforeEach(() => {
+  state.queries.length = 0;
+  state.respond = () => ({ data: [], error: null });
+});
+
+describe("backend selection", () => {
+  it("uses the Supabase backend when VITE_DATA_SOURCE is unset", () => {
+    expect(DATA_SOURCE).toBe("supabase");
+    expect(backend).toBe(supabaseBackend);
+  });
+});
+
+describe("Supabase backend queries", () => {
+  it("drivers: same select and order; a driver without a team is dropped", async () => {
+    state.respond = () => ({
+      data: [
+        { id: "d1", code: "ABE", team: [{ id: "t1" }] },
+        { id: "d2", code: "NOT", team: null },
+      ],
+      error: null,
+    });
+    const out = await supabaseBackend.drivers();
+    expect(state.queries).toEqual([
+      {
+        table: "drivers",
+        chain: [
+          [
+            "select",
+            [
+              "id,code,name,number,wet_skill,is_reserve,team:teams(id,name,short_name,color,sort_order)",
+            ],
+          ],
+          ["order", ["code"]],
+        ],
+      },
+    ]);
+    expect(out.map((d) => d.id)).toEqual(["d1"]);
+    expect(out[0]?.team).toEqual({ id: "t1" });
+  });
+
+  it("calendar: the four queries as before", async () => {
+    state.respond = (q) => {
+      if (q.table === "races") return { data: [raceRow], error: null };
+      if (q.table === "race_favourites")
+        return {
+          data: [
+            {
+              race_id: "r1",
+              stage: "pre_season",
+              driver_id: "d1",
+              p_win: 0.4,
+              model_version: null,
+            },
+            { race_id: null, stage: "pre_season", driver_id: "d1", p_win: 0.4, model_version: "x" },
+          ],
+          error: null,
+        };
+      if (q.table === "scores") return { data: [{ race_id: "r1" }], error: null };
+      return { data: [{ created_at: "t", model_version: "pitwall-model/r3" }], error: null };
+    };
+    const cal = await supabaseBackend.calendar();
+    expect(state.queries).toEqual([
+      {
+        table: "races",
+        chain: [
+          ["select", [RACE_SELECT]],
+          ["eq", ["season", 2027]],
+          ["order", ["round"]],
+        ],
+      },
+      {
+        table: "race_favourites",
+        chain: [["select", ["race_id,stage,driver_id,p_win,model_version"]]],
+      },
+      {
+        table: "scores",
+        chain: [
+          ["select", ["race_id"]],
+          ["eq", ["source", "model"]],
+        ],
+      },
+      {
+        table: "predictions",
+        chain: [
+          ["select", ["created_at,model_version"]],
+          ["eq", ["variant", "base"]],
+          ["like", ["model_version", "pitwall-model/%"]],
+          ["order", ["created_at", { ascending: false }]],
+          ["limit", [1]],
+        ],
+      },
+    ]);
+    expect(cal.races).toEqual([raceRow]);
+    expect(cal.favourites).toEqual([
+      { race_id: "r1", stage: "pre_season", driver_id: "d1", p_win: 0.4, model_version: "" },
+    ]);
+    expect(cal.scoredRaceIds).toEqual(["r1"]);
+    expect(cal.lastRun).toEqual({ created_at: "t", model_version: "pitwall-model/r3" });
+  });
+
+  it("race: the race, then predictions, factors, weather, news and grid", async () => {
+    state.respond = (q) =>
+      q.table === "races" ? { data: raceRow, error: null } : { data: [], error: null };
+    await supabaseBackend.race(7);
+    const chains = Object.fromEntries(state.queries.map((q) => [q.table, q.chain])) as Record<
+      "races" | "predictions" | "prediction_factors" | "weather" | "news_events" | "results",
+      Call[]
+    >;
+    expect(chains.races).toEqual([
+      ["select", [RACE_SELECT]],
+      ["eq", ["season", 2027]],
+      ["eq", ["round", 7]],
+      ["maybeSingle", []],
+    ]);
+    expect(chains.predictions).toEqual([
+      [
+        "select",
+        ["id,stage,variant,driver_id,p_win,p_podium,model_version,generated_at,created_at"],
+      ],
+      ["eq", ["race_id", "r1"]],
+    ]);
+    expect(chains.prediction_factors).toEqual([
+      [
+        "select",
+        [
+          "id,prediction_id,factor,value,weight,contribution,raw_value,field_mean,predictions!inner(race_id)",
+        ],
+      ],
+      ["eq", ["predictions.race_id", "r1"]],
+      ["order", ["id"]],
+      ["range", [0, 999]],
+    ]);
+    expect(chains.weather).toEqual([
+      ["select", ["session,rain_prob,air_temp_c,track_temp_c,wind_kph,humidity,is_sample"]],
+      ["eq", ["race_id", "r1"]],
+    ]);
+    expect(chains.news_events).toEqual([
+      [
+        "select",
+        [
+          "id,race_id,team_id,driver_id,headline,summary,factor,stage,is_sample,type,direction,size,confidence,source_name,source_url",
+        ],
+      ],
+      ["or", ["race_id.eq.r1,race_id.is.null"]],
+      ["order", ["published_at", { ascending: false }]],
+    ]);
+    expect(chains.results).toEqual([
+      ["select", ["driver_id,grid_position,finish_position,is_sample"]],
+      ["eq", ["race_id", "r1"]],
+    ]);
+  });
+
+  it("race: pages factors 1,000 at a time", async () => {
+    let page = 0;
+    state.respond = (q) => {
+      if (q.table === "races") return { data: raceRow, error: null };
+      if (q.table !== "prediction_factors") return { data: [], error: null };
+      page += 1;
+      const n = page === 1 ? 1000 : 3;
+      return {
+        data: Array.from({ length: n }, (_, i) => ({ prediction_id: `p${i}` })),
+        error: null,
+      };
+    };
+    const detail = await supabaseBackend.race(1);
+    expect(detail.factors).toHaveLength(1003);
+    const ranges = state.queries
+      .filter((q) => q.table === "prediction_factors")
+      .map((q) => q.chain.find(([m]) => m === "range")?.[1]);
+    expect(ranges).toEqual([
+      [0, 999],
+      [1000, 1999],
+    ]);
+  });
+
+  it("race: notFound when the round has no row", async () => {
+    state.respond = () => ({ data: null, error: null });
+    await expect(supabaseBackend.race(99)).rejects.toSatisfy(isNotFound);
+  });
+
+  it("scores and results: same queries; errors fail as before", async () => {
+    state.respond = (q) =>
+      q.table === "results" ? { data: null, error: null, count: 3 } : { data: [], error: null };
+    expect(await supabaseBackend.scores()).toEqual({ scores: [], hasResults: true });
+    expect(state.queries.map((q) => [q.table, q.chain])).toEqual([
+      ["scores", [["select", ["race_id,stage,source,brier_win,brier_podium"]]]],
+      ["results", [["select", ["id", { count: "exact", head: true }]]]],
+    ]);
+
+    state.queries.length = 0;
+    state.respond = () => ({ data: [], error: null });
+    await supabaseBackend.results("r1");
+    const cols = "driver_id,grid_position,finish_position,status,points";
+    expect(state.queries.map((q) => [q.table, q.chain])).toEqual([
+      [
+        "results",
+        [
+          ["select", [cols]],
+          ["eq", ["race_id", "r1"]],
+        ],
+      ],
+      [
+        "sprint_results",
+        [
+          ["select", [cols]],
+          ["eq", ["race_id", "r1"]],
+        ],
+      ],
+    ]);
+
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    state.respond = () => ({ data: null, error: { message: "boom" } });
+    await expect(supabaseBackend.drivers()).rejects.toThrow("Could not load drivers");
+  });
+});
