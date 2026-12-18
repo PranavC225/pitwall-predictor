@@ -103,7 +103,7 @@ function NewsPage() {
                     </div>
                     <h3
                       className={cn(
-                        "text-sm font-semibold leading-snug",
+                        "font-sans text-sm font-semibold leading-snug",
                         n.is_sample && "text-muted-foreground",
                       )}
                     >
