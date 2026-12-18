@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pct, stageArrival } from "@/lib/format";
+import { pct, scoringStarts, stageArrival } from "@/lib/format";
 import { defaultStage, MODEL_VERSION, previousStageWithOdds, STAGES } from "@/lib/model";
 import { planRace, type ModelBaseRow, type PlanNews } from "@/lib/predict-core";
 
@@ -177,6 +177,14 @@ describe("what a stage shows before its odds arrive", () => {
     expect(stageArrival("race_week", bahrain)).toBe("Race-week odds arrive on Monday 8 March 2027");
     expect(stageArrival("post_quali", bahrain)).toBe(
       "Post-qualifying odds arrive after qualifying on Saturday 13 March 2027",
+    );
+  });
+});
+
+describe("the scoreboard before the first real result", () => {
+  it("names the season's first race and its date", () => {
+    expect(scoringStarts({ name: "Bahrain Grand Prix", race_date: "2027-03-14" })).toBe(
+      "Scoring starts after the Bahrain Grand Prix on Sunday 14 March 2027",
     );
   });
 });

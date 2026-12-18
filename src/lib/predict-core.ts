@@ -71,6 +71,8 @@ export interface RacePlanInput {
   news: PlanNews[];
   results: (ScoreRaceInput["results"][number] & { race_id?: string })[];
   odds: NonNullable<ScoreRaceInput["odds"]>;
+  /** Championship position of each driver before this race. */
+  championship?: Map<string, number>;
   /** This race's base rows from the Python model, any stage. */
   modelBase: ModelBaseRow[];
   now: string;
@@ -189,8 +191,11 @@ export function planRace(input: RacePlanInput): RacePlan {
     }
   }
 
-  const scores = scoreRace({ results: input.results, predictions: scored, odds: input.odds }).map(
-    (s) => ({ ...s, computed_at: now }),
-  );
+  const scores = scoreRace({
+    results: input.results,
+    predictions: scored,
+    odds: input.odds,
+    ...(input.championship ? { championship: input.championship } : {}),
+  }).map((s) => ({ ...s, computed_at: now }));
   return { predictions, factors, scores, modelStages };
 }

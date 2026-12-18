@@ -35,6 +35,10 @@ export function stageArrival(stage: string, race: { start_date: string; race_dat
   return "Pre-season odds have not arrived yet";
 }
 
+/** What the scoreboard says until the season's first real result exists. */
+export const scoringStarts = (first: { name: string; race_date: string }) =>
+  `Scoring starts after the ${first.name} on ${format(parseISO(first.race_date), "EEEE d MMMM yyyy")}`;
+
 /** Labels for the built-in heuristic's factors and for every factor the Python model sends
  *  (docs/predictions-ingest.md, "Factor names and labels", feature round r3). */
 export const FACTOR_LABEL: Record<string, string> = {

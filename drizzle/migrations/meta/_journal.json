@@ -71,6 +71,13 @@
       "when": 1797587247104,
       "tag": "0009_race_favourites_model_version",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797587730437,
+      "tag": "0010_real_results_only_and_championship_baseline",
+      "breakpoints": true
     }
   ]
 }

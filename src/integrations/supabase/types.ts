@@ -72,6 +72,7 @@ export type Database = {
           driver_skill: number
           experience: number
           id: string
+          last_season_position: number | null
           name: string
           number: number
           team_id: string
@@ -83,6 +84,7 @@ export type Database = {
           driver_skill?: number
           experience?: number
           id?: string
+          last_season_position?: number | null
           name: string
           number: number
           team_id: string
@@ -93,6 +95,7 @@ export type Database = {
           driver_skill?: number
           experience?: number
           id?: string
+          last_season_position?: number | null
           name?: string
           number?: number
           team_id?: string

@@ -341,7 +341,46 @@ export function gridBaseline(gridPositions: (number | null)[]): {
   };
 }
 
-export const SCORE_SOURCES = ["model", "news", "grid", "bookmaker"] as const;
+const RACE_POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
+
+/**
+ * The championship order before a race, as position 1..n among the entrants. Points come from
+ * the season's earlier race finishes; ties go to more wins, then more second places and so on,
+ * then to last season's final order. Before the season's first result, the order is last
+ * season's. Drivers with no points and no last season go to the back.
+ */
+export function championshipOrder(
+  entrants: { id: string; last_season_position: number | null }[],
+  earlierResults: { driver_id: string; finish_position: number | null }[],
+): Map<string, number> {
+  const points = new Map<string, number>();
+  const finishes = new Map<string, number[]>();
+  for (const r of earlierResults) {
+    const pos = r.finish_position;
+    if (pos === null || pos < 1) continue;
+    points.set(r.driver_id, (points.get(r.driver_id) ?? 0) + (RACE_POINTS[pos - 1] ?? 0));
+    const list = finishes.get(r.driver_id) ?? [];
+    list[pos] = (list[pos] ?? 0) + 1;
+    finishes.set(r.driver_id, list);
+  }
+  const last = (d: { last_season_position: number | null }) =>
+    d.last_season_position ?? Number.POSITIVE_INFINITY;
+  const sorted = [...entrants].sort((a, b) => {
+    const byPoints = (points.get(b.id) ?? 0) - (points.get(a.id) ?? 0);
+    if (byPoints !== 0) return byPoints;
+    const fa = finishes.get(a.id) ?? [];
+    const fb = finishes.get(b.id) ?? [];
+    for (let pos = 1; pos < Math.max(fa.length, fb.length); pos++) {
+      const diff = (fb[pos] ?? 0) - (fa[pos] ?? 0);
+      if (diff !== 0) return diff;
+    }
+    if (last(a) !== last(b)) return last(a) < last(b) ? -1 : 1;
+    return a.id.localeCompare(b.id);
+  });
+  return new Map(sorted.map((d, i) => [d.id, i + 1]));
+}
+
+export const SCORE_SOURCES = ["model", "news", "grid", "bookmaker", "championship"] as const;
 export type ScoreSource = (typeof SCORE_SOURCES)[number];
 /** Which model variant each scored model source reads. */
 const VARIANT_SOURCE: Record<Variant, ScoreSource> = { base: "model", news: "news" };
@@ -365,11 +404,15 @@ export interface ScoreRaceInput {
     p_podium: number;
   }[];
   odds?: { driver_id: string; p_win: number; p_podium: number }[];
+  /** Championship position of each driver before the race (see championshipOrder). */
+  championship?: Map<string, number>;
 }
 
 /**
  * Scores one finished race. Every stage gets "model" (base variant) and "news" (news variant).
  * The grid and bookmaker baselines only exist after qualifying, so they appear under post_quali only.
+ * Before qualifying the baseline is the championship order, turned into odds the same way as the
+ * grid: it is scored under pre_season and race_week.
  * Returns nothing until the race has a winner.
  */
 export function scoreRace(input: ScoreRaceInput): RaceScore[] {
@@ -417,6 +460,11 @@ export function scoreRace(input: ScoreRaceInput): RaceScore[] {
     push("post_quali", "grid", gb.p_win, gb.p_podium);
   }
   pushRows("post_quali", "bookmaker", input.odds ?? []);
+  if (input.championship && input.championship.size > 0) {
+    const cb = gridBaseline(ids.map((id) => input.championship?.get(id) ?? null));
+    push("pre_season", "championship", cb.p_win, cb.p_podium);
+    push("race_week", "championship", cb.p_win, cb.p_podium);
+  }
   return out;
 }
 

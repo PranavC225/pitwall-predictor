@@ -11,7 +11,7 @@ import {
 } from "recharts";
 import { z } from "zod";
 import { RouteError, RouteNotFound } from "@/components/route-states";
-import { pad2 } from "@/lib/format";
+import { pad2, scoringStarts } from "@/lib/format";
 import { isStage, type Stage, STAGES } from "@/lib/model";
 import { calendarQuery, scoresQuery } from "@/lib/queries";
 import { cn } from "@/lib/utils";
@@ -32,13 +32,13 @@ export const Route = createFileRoute("/scoreboard")({
       {
         name: "description",
         content:
-          "Brier scores per race and prediction stage for the Pitwall model, its news-adjusted version, a grid-position baseline and the bookmakers, with a running season total.",
+          "Brier scores per race and prediction stage for the Pitwall model, its news-adjusted version, the championship-order and grid baselines and the bookmakers, scored on real results only.",
       },
       { property: "og:title", content: "Scoreboard — Pitwall 2027" },
       {
         property: "og:description",
         content:
-          "Brier scores per race and prediction stage for the Pitwall model, its news-adjusted version, a grid-position baseline and the bookmakers, with a running season total.",
+          "Brier scores per race and prediction stage for the Pitwall model, its news-adjusted version, the championship-order and grid baselines and the bookmakers, scored on real results only.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -49,9 +49,18 @@ export const Route = createFileRoute("/scoreboard")({
   notFoundComponent: RouteNotFound,
 });
 
+// `stages`: where a source is scored. The grid and the bookmakers only exist after qualifying
+// and are listed at every stage; the championship order is the baseline before qualifying.
 const SOURCES = [
   { id: "model", label: "Model", stroke: "var(--chart-1)", dash: undefined, staged: true },
   { id: "news", label: "Model + news", stroke: "var(--chart-1)", dash: "9 3 2 3", staged: true },
+  {
+    id: "championship",
+    label: "Championship order",
+    stroke: "var(--chart-3)",
+    dash: "12 4",
+    staged: true,
+  },
   { id: "grid", label: "Grid baseline", stroke: "var(--chart-2)", dash: "6 4", staged: false },
   { id: "bookmaker", label: "Bookmakers", stroke: "var(--chart-2)", dash: "1 4", staged: false },
 ] as const;
@@ -76,12 +85,15 @@ function ScoreboardPage() {
   const { data } = useSuspenseQuery(scoresQuery);
   const { data: cal } = useSuspenseQuery(calendarQuery);
 
+  // The championship order is only a baseline before qualifying; after it, the grid takes over.
+  const sources = SOURCES.filter((s) => s.id !== "championship" || stage !== "post_quali");
+  const first = cal.races[0];
   const rows = cal.races
     .map((race) => {
       const values: Partial<Record<SourceId, number>> = {};
       for (const s of data.scores) {
         if (s.race_id !== race.id) continue;
-        const src = SOURCES.find((x) => x.id === s.source);
+        const src = sources.find((x) => x.id === s.source);
         // Model sources follow the chosen stage; the baselines only exist after qualifying.
         if (src && s.stage === (src.staged ? stage : "post_quali"))
           values[src.id] = metric === "win" ? s.brier_win : s.brier_podium;
@@ -90,12 +102,19 @@ function ScoreboardPage() {
     })
     .filter((r) => Object.keys(r.values).length > 0);
 
-  const running: Record<SourceId, number> = { model: 0, news: 0, grid: 0, bookmaker: 0 };
-  const counts: Record<SourceId, number> = { model: 0, news: 0, grid: 0, bookmaker: 0 };
+  const zero = (): Record<SourceId, number> => ({
+    model: 0,
+    news: 0,
+    championship: 0,
+    grid: 0,
+    bookmaker: 0,
+  });
+  const running = zero();
+  const counts = zero();
   const chart = rows.map((r) => {
     // A source only has a point at races it was scored for: a missing score is not a zero.
     const point: Partial<Record<SourceId, number>> = {};
-    for (const s of SOURCES) {
+    for (const s of sources) {
       const v = r.values[s.id];
       if (v === undefined) continue;
       running[s.id] += v;
@@ -106,7 +125,7 @@ function ScoreboardPage() {
   });
   const totals = { ...running };
   // "Best" only compares sources scored on every listed race.
-  const complete = SOURCES.filter((s) => counts[s.id] === rows.length);
+  const complete = sources.filter((s) => counts[s.id] === rows.length);
   const bestTotal = complete.length > 1 ? Math.min(...complete.map((s) => totals[s.id])) : NaN;
   const f = (v: number | undefined) => (v === undefined ? "—" : v.toFixed(4));
 
@@ -155,26 +174,26 @@ function ScoreboardPage() {
         </div>
       </div>
 
-      {data.sample && rows.length > 0 && (
-        <p className="mt-4 rounded-[2px] border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-          <span className="label-caps mr-2 text-foreground">Sample data</span>
-          The 2027 season hasn't started. Results and bookmaker odds for the scored rounds are
-          made-up samples so this page has something to show; replace them with real ones as races
-          happen.
-        </p>
-      )}
-
       {rows.length === 0 ? (
         <div className="panel mt-6 px-4 py-16 text-center">
-          <p className="text-lg font-medium">No races scored yet</p>
+          <p className="text-lg font-medium" data-testid="scoring-starts">
+            {!data.hasResults && first ? scoringStarts(first) : "No races scored yet"}
+          </p>
           <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
-            Scores appear here once a race has a result and the model has sent its odds.
+            {data.hasResults
+              ? "Scores appear here once the model has been re-run after a result is entered."
+              : "Only real race results are scored. Each race is added once its result is entered."}
           </p>
         </div>
       ) : (
         <>
-          <dl className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {SOURCES.map((s) => (
+          <dl
+            className={cn(
+              "mt-6 grid gap-3 sm:grid-cols-2",
+              sources.length > 4 ? "lg:grid-cols-5" : "lg:grid-cols-4",
+            )}
+          >
+            {sources.map((s) => (
               <div key={s.id} className="panel p-4">
                 <dt className="flex items-center gap-2">
                   <svg width="28" height="6" aria-hidden>
@@ -197,7 +216,7 @@ function ScoreboardPage() {
                   <span className="text-xs text-muted-foreground">
                     {counts[s.id] > 0
                       ? `total over ${counts[s.id]} ${counts[s.id] === 1 ? "race" : "races"}`
-                      : "no model odds scored yet"}
+                      : "not scored at this stage yet"}
                     {counts[s.id] === rows.length && totals[s.id] === bestTotal ? " · best" : ""}
                   </span>
                 </dd>
@@ -243,7 +262,7 @@ function ScoreboardPage() {
                     itemStyle={{ color: "var(--foreground)" }}
                     formatter={(v: number) => v.toFixed(4)}
                   />
-                  {SOURCES.map((s) => (
+                  {sources.map((s) => (
                     <Line
                       key={s.id}
                       type="monotone"
@@ -274,7 +293,7 @@ function ScoreboardPage() {
                   <th scope="col" className="label-caps px-4 py-2 font-normal">
                     Race
                   </th>
-                  {SOURCES.map((s) => (
+                  {sources.map((s) => (
                     <th
                       key={s.id}
                       scope="col"
@@ -287,7 +306,7 @@ function ScoreboardPage() {
               </thead>
               <tbody>
                 {rows.map((r) => {
-                  const best = Math.min(...SOURCES.map((s) => r.values[s.id] ?? Infinity));
+                  const best = Math.min(...sources.map((s) => r.values[s.id] ?? Infinity));
                   return (
                     <tr key={r.race.id} className="border-b border-border last:border-b-0">
                       <td className="num px-4 py-2 text-muted-foreground">{pad2(r.race.round)}</td>
@@ -300,7 +319,7 @@ function ScoreboardPage() {
                           {r.race.name}
                         </Link>
                       </td>
-                      {SOURCES.map((s) => {
+                      {sources.map((s) => {
                         const v = r.values[s.id];
                         return (
                           <td
@@ -322,10 +341,13 @@ function ScoreboardPage() {
               </tbody>
             </table>
             <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground">
-              Bold marks the best score in each race. Model and Model + news show the{" "}
-              {STAGE_LABEL[stage]} prediction, and only where the model has sent odds for that
-              stage. Grid baseline (odds from grid slot alone) and Bookmakers only exist after
-              qualifying, so they stay the same at every stage.
+              Bold marks the best score in each race.{" "}
+              {stage === "post_quali"
+                ? ""
+                : "Championship order is the baseline before qualifying: odds from each driver's championship position before the race (last season's final order before the first race). "}{" "}
+              Model and Model + news show the {STAGE_LABEL[stage]} prediction, and only where the
+              model has sent odds for that stage. Grid baseline (odds from grid slot alone) and
+              Bookmakers only exist after qualifying, so they stay the same at every stage.
             </p>
           </section>
         </>
