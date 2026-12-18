@@ -195,7 +195,9 @@ function Lab({
     };
   });
   const maxWin = Math.max(0.01, ...shown.map((s) => Math.max(s.pWin, s.base.p_win)));
-  const ordered = [...drivers].sort(
+  // A reserve only takes part where he has odds.
+  const field = drivers.filter((d) => !d.is_reserve || baseline.some((b) => b.driver_id === d.id));
+  const ordered = [...field].sort(
     (a, b) => a.team.sort_order - b.team.sort_order || a.code.localeCompare(b.code),
   );
   const movers = result
@@ -311,7 +313,7 @@ function Lab({
             </h2>
             <Select
               onValueChange={(v) =>
-                setStrategies(Object.fromEntries(drivers.map((d) => [d.code, v])))
+                setStrategies(Object.fromEntries(field.map((d) => [d.code, v])))
               }
             >
               <SelectTrigger

@@ -1,12 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { factorLabel, isKnownFactor } from "@/lib/format";
 import { bearerToken, validateIngest } from "@/lib/ingest-core";
+import { HIR, LINEUP, LINEUP_TEAMS } from "./lineup";
 
-const LINEUP =
-  "ALB ALO ANT BEA BOR BOT CAM COL GAS HAD HAM HUL LAW LEC LIN NOR PER PIA RUS SAI STR VER".split(
-    " ",
-  );
-const ctx = { raceFound: true, lineup: LINEUP };
+const ctx = { raceFound: true, lineup: LINEUP_TEAMS };
 
 /** A valid request: 22 drivers, win sums to 1, podium to 3. */
 function body() {
@@ -71,14 +68,53 @@ describe("prediction ingest validation", () => {
     ]);
   });
 
-  it("rule 3: every line-up driver exactly once", () => {
+  it("rule 3: each driver once, on the line-up or in reserves, two per team", () => {
     const b = body();
     b.drivers[0]!.driver_code = "OCO"; // replaces ALB
     b.drivers[1]!.driver_code = "ANT"; // replaces ALO, repeats ANT
-    const e = errorsOf(b);
-    expect(e).toContain("Rule 3 (line-up): repeated: ANT.");
-    expect(e).toContain("Rule 3 (line-up): missing: ALB, ALO.");
-    expect(e).toContain("Rule 3 (line-up): not on the line-up: OCO.");
+    expect(errorsOf(b)).toEqual([
+      "Rule 3 (line-up): repeated: ANT.",
+      "Rule 3 (line-up): not on the line-up or in reserves: OCO.",
+      "Rule 3 (line-up): Aston Martin has 1 driver (STR), not two; missing: ALO.",
+      "Rule 3 (line-up): Williams has 1 driver (SAI), not two; missing: ALB.",
+    ]);
+  });
+
+  it("rule 3: a reserve named in reserves may stand in for a line-up driver of his team", () => {
+    const b = body();
+    const cam = b.drivers.find((d) => d.driver_code === "CAM")!;
+    cam.driver_code = "HIR";
+    // Without the reserves list the stand-in is refused, as before.
+    expect(errorsOf(b)).toEqual([
+      "Rule 3 (line-up): not on the line-up or in reserves: HIR.",
+      "Rule 3 (line-up): Haas F1 Team has 1 driver (BEA), not two; missing: CAM.",
+    ]);
+    const withReserve = { ...b, reserves: [HIR] };
+    expect(validateIngest(withReserve, ctx)).toEqual({ ok: true, data: withReserve });
+  });
+
+  it("rule 3: a reserve must drive, be off the line-up, name a line-up team, be listed once", () => {
+    // HIR is listed but CAM still drives: Haas would have three, and HIR is not in drivers.
+    expect(errorsOf({ ...body(), reserves: [HIR] })).toEqual([
+      "Rule 3 (line-up): reserve HIR is not in drivers.",
+    ]);
+    const b = body();
+    b.drivers.find((d) => d.driver_code === "CAM")!.driver_code = "HIR";
+    expect(errorsOf({ ...b, reserves: [{ ...HIR, team: "Haas" }] })).toEqual([
+      "Rule 3 (line-up): Haas F1 Team has 1 driver (BEA), not two; missing: CAM.",
+      "Rule 3 (line-up): reserve HIR names a team that is not on the line-up: Haas.",
+    ]);
+    expect(errorsOf({ ...b, reserves: [HIR, HIR] })).toContain(
+      "Rule 3 (line-up): reserve HIR is listed more than once.",
+    );
+    // A reserve for the wrong team leaves one team with three drivers and one with one.
+    expect(errorsOf({ ...b, reserves: [{ ...HIR, team: "Ferrari" }] })).toEqual([
+      "Rule 3 (line-up): Ferrari has 3 drivers (HAM, HIR, LEC), not two.",
+      "Rule 3 (line-up): Haas F1 Team has 1 driver (BEA), not two; missing: CAM.",
+    ]);
+    expect(errorsOf({ ...body(), reserves: [{ ...HIR, driver_code: "CAM" }] })).toEqual([
+      "Rule 3 (line-up): reserve CAM is on the season line-up.",
+    ]);
   });
 
   it("rules 4 to 6: probabilities strictly inside (0, 1), sums of 1 and 3", () => {

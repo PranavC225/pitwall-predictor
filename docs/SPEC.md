@@ -182,13 +182,13 @@ The model passes v1 if it beats the grid-order baseline on Brier score over a wa
 | --- | --- |
 | Model (base) | Python model, no news |
 | Model (news-adjusted) | Same model plus capped news nudges |
-| Championship-order baseline | Before qualifying (`pre_season`, `race_week`): odds from the championship order before the race, made the same way as the grid baseline. Before a season's first race it is last season's final order. In the app the order counts race points only (sprint results are not stored there) |
+| Championship-order baseline | Before qualifying (`pre_season`, `race_week`): odds from the championship order before the race, made the same way as the grid baseline. Before a season's first race it is last season's final order. In the app the order counts the stored points of earlier races and sprints (`results.points`, `sprint_results.points`) |
 | Grid baseline | Historical win and podium rate for each grid slot, from Jolpica results. The slot is the actual starting grid (`results.grid`, which includes penalties and the sprint-set grids of 2021–2022), not the qualifying order; grid 0 (pit-lane start) counts as the back of the grid |
 | Bookmakers | Implied probabilities from prices, with the margin removed so they add up to 100% |
 
 - **Metrics:** Brier score for win and for podium, log-loss, how often the favourite wins, and a calibration plot (do 20% predictions come true about 20% of the time?).
 - **Backtest:** train on everything up to round k−1 of 2026, predict round k, repeat. This mimics live use and avoids leaking future results.
-- **Live:** from the 2027 opener, the scoreboard updates after every race, with each of the three stages scored separately. Only real results are scored: the sample results and sample bookmaker odds were removed on 18 December 2026, the database refuses new sample rows, and a result is entered by an admin only (no entry screen yet).
+- **Live:** from the 2027 opener, the scoreboard updates after every race, with each of the three stages scored separately. Only real results are scored: the sample results and sample bookmaker odds were removed on 18 December 2026, the database refuses new sample rows, and a result arrives from the Python job at `POST /api/admin/results` (`docs/results-ingest.md`) or is entered by an admin on the race page, for races stopped early or changed by the stewards.
 
 ## Data contracts
 
@@ -203,7 +203,8 @@ Lovable and the Python side meet only at these tables and one simulation endpoin
 | prediction\_factors | prediction\_id, factor, contribution |
 | news\_events | id, team\_id, race\_id, type, size, confidence, summary, source\_url, published\_at |
 | weather | race\_id, stage, rain\_prob, air\_temp\_c, track\_temp\_c, wind\_kph, source |
-| results | race\_id, driver\_id, grid, finish, status |
+| results | race\_id, driver\_id, grid, finish, status, points |
+| sprint\_results | the same columns, for the sprint of a sprint weekend |
 | odds | race\_id, driver\_id, bookmaker, p\_win, p\_podium, captured\_at |
 | scores | race\_id, stage, competitor, brier\_win, brier\_podium, log\_loss |
 

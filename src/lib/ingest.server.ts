@@ -2,7 +2,24 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { checkAdminToken } from "./admin-token";
 import { isKnownFactor } from "./format";
 import { bearerToken, ingestRaceKey, validateIngest } from "./ingest-core";
+import type { LineupDriver } from "./lineup-core";
 import { runPredict } from "./predict.server";
+
+/** The season line-up from the drivers table: everyone who is not a reserve. */
+export function seasonLineup(
+  drivers: {
+    code: string;
+    is_reserve: boolean;
+    team: { name: string } | { name: string }[] | null;
+  }[],
+): LineupDriver[] {
+  const out: LineupDriver[] = [];
+  for (const d of drivers) {
+    const team = Array.isArray(d.team) ? d.team[0] : d.team;
+    if (!d.is_reserve && team) out.push({ code: d.code, team: team.name });
+  }
+  return out;
+}
 
 /**
  * POST /api/admin/predictions: one race and stage from the Python model.
@@ -33,7 +50,7 @@ export async function handleIngest(request: Request): Promise<Response> {
     key
       ? db.from("races").select("id").eq("season", key.season).eq("round", key.round).maybeSingle()
       : Promise.resolve({ data: null, error: null }),
-    db.from("drivers").select("id,code"),
+    db.from("drivers").select("code,is_reserve,team:teams(name)"),
   ]);
   if (raceR.error || driversR.error) {
     console.error("[ingest] lookup failed", raceR.error?.message ?? driversR.error?.message);
@@ -44,13 +61,12 @@ export async function handleIngest(request: Request): Promise<Response> {
 
   const checked = validateIngest(body, {
     raceFound: race !== null,
-    lineup: drivers.map((d) => d.code),
+    lineup: seasonLineup(drivers),
   });
   if (!checked.ok) return Response.json({ errors: checked.errors }, { status: 422 });
   if (!race) return Response.json({ errors: ["Rule 2 (race): race not found."] }, { status: 422 });
   const data = checked.data;
 
-  const idByCode = new Map(drivers.map((d) => [d.code, d.id]));
   const unknown = new Set<string>();
   for (const d of data.drivers)
     for (const f of d.factors) if (!isKnownFactor(f.factor)) unknown.add(f.factor);
@@ -65,8 +81,10 @@ export async function handleIngest(request: Request): Promise<Response> {
     p_stage: data.stage,
     p_model_version: data.model_version,
     p_generated_at: data.generated_at,
+    // Reserves are stored first, in the same transaction; drivers are looked up by code there.
+    p_reserves: data.reserves ?? [],
     p_drivers: data.drivers.map((d) => ({
-      driver_id: idByCode.get(d.driver_code) ?? null,
+      driver_code: d.driver_code,
       p_win: d.p_win,
       p_podium: d.p_podium,
       factors: d.factors,

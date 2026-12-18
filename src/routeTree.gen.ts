@@ -15,6 +15,7 @@ import { Route as ScoreboardRouteImport } from './routes/scoreboard'
 import { Route as RaceIndexRouteImport } from './routes/race.index'
 import { Route as RaceRoundRouteImport } from './routes/race.$round'
 import { Route as ApiAdminPredictionsRouteImport } from './routes/api/admin/predictions'
+import { Route as ApiAdminResultsRouteImport } from './routes/api/admin/results'
 import { Route as ApiPublicSimulateRouteImport } from './routes/api/public/simulate'
 
 const IndexRoute = IndexRouteImport.update({
@@ -47,6 +48,11 @@ const ApiAdminPredictionsRoute = ApiAdminPredictionsRouteImport.update({
   path: '/api/admin/predictions',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAdminResultsRoute = ApiAdminResultsRouteImport.update({
+  id: '/api/admin/results',
+  path: '/api/admin/results',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicSimulateRoute = ApiPublicSimulateRouteImport.update({
   id: '/api/public/simulate',
   path: '/api/public/simulate',
@@ -60,6 +66,7 @@ export interface FileRoutesByFullPath {
   '/race/$round': typeof RaceRoundRoute
   '/race/': typeof RaceIndexRoute
   '/api/admin/predictions': typeof ApiAdminPredictionsRoute
+  '/api/admin/results': typeof ApiAdminResultsRoute
   '/api/public/simulate': typeof ApiPublicSimulateRoute
 }
 export interface FileRoutesByTo {
@@ -69,6 +76,7 @@ export interface FileRoutesByTo {
   '/race/$round': typeof RaceRoundRoute
   '/race': typeof RaceIndexRoute
   '/api/admin/predictions': typeof ApiAdminPredictionsRoute
+  '/api/admin/results': typeof ApiAdminResultsRoute
   '/api/public/simulate': typeof ApiPublicSimulateRoute
 }
 export interface FileRoutesById {
@@ -79,6 +87,7 @@ export interface FileRoutesById {
   '/race/$round': typeof RaceRoundRoute
   '/race/': typeof RaceIndexRoute
   '/api/admin/predictions': typeof ApiAdminPredictionsRoute
+  '/api/admin/results': typeof ApiAdminResultsRoute
   '/api/public/simulate': typeof ApiPublicSimulateRoute
 }
 export interface FileRouteTypes {
@@ -90,6 +99,7 @@ export interface FileRouteTypes {
     | '/race/$round'
     | '/race/'
     | '/api/admin/predictions'
+    | '/api/admin/results'
     | '/api/public/simulate'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -99,6 +109,7 @@ export interface FileRouteTypes {
     | '/race/$round'
     | '/race'
     | '/api/admin/predictions'
+    | '/api/admin/results'
     | '/api/public/simulate'
   id:
     | '__root__'
@@ -108,6 +119,7 @@ export interface FileRouteTypes {
     | '/race/$round'
     | '/race/'
     | '/api/admin/predictions'
+    | '/api/admin/results'
     | '/api/public/simulate'
   fileRoutesById: FileRoutesById
 }
@@ -118,6 +130,7 @@ export interface RootRouteChildren {
   RaceRoundRoute: typeof RaceRoundRoute
   RaceIndexRoute: typeof RaceIndexRoute
   ApiAdminPredictionsRoute: typeof ApiAdminPredictionsRoute
+  ApiAdminResultsRoute: typeof ApiAdminResultsRoute
   ApiPublicSimulateRoute: typeof ApiPublicSimulateRoute
 }
 
@@ -165,6 +178,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAdminPredictionsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/admin/results': {
+      id: '/api/admin/results'
+      path: '/api/admin/results'
+      fullPath: '/api/admin/results'
+      preLoaderRoute: typeof ApiAdminResultsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/simulate': {
       id: '/api/public/simulate'
       path: '/api/public/simulate'
@@ -182,6 +202,7 @@ const rootRouteChildren: RootRouteChildren = {
   RaceRoundRoute: RaceRoundRoute,
   RaceIndexRoute: RaceIndexRoute,
   ApiAdminPredictionsRoute: ApiAdminPredictionsRoute,
+  ApiAdminResultsRoute: ApiAdminResultsRoute,
   ApiPublicSimulateRoute: ApiPublicSimulateRoute,
 }
 export const routeTree = rootRouteImport

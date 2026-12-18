@@ -25,6 +25,8 @@ export interface DriverLite {
   name: string;
   number: number;
   wet_skill: number;
+  /** A stand-in stored from an ingest request; never part of the season line-up. */
+  is_reserve: boolean;
   team: TeamLite;
 }
 
@@ -34,7 +36,9 @@ export const driversQuery = queryOptions({
   queryFn: async (): Promise<DriverLite[]> => {
     const { data, error } = await supabase
       .from("drivers")
-      .select("id,code,name,number,wet_skill,team:teams(id,name,short_name,color,sort_order)")
+      .select(
+        "id,code,name,number,wet_skill,is_reserve,team:teams(id,name,short_name,color,sort_order)",
+      )
       .order("code");
     if (error) fail("drivers", error.message);
     const out: DriverLite[] = [];
@@ -47,6 +51,7 @@ export const driversQuery = queryOptions({
           name: d.name,
           number: d.number,
           wet_skill: d.wet_skill,
+          is_reserve: d.is_reserve,
           team,
         });
     }
@@ -298,3 +303,26 @@ export const scoresQuery = queryOptions({
     return { scores: scores.data, hasResults: (results.count ?? 0) > 0 };
   },
 });
+
+export interface StoredResult {
+  driver_id: string;
+  grid_position: number | null;
+  finish_position: number | null;
+  status: string;
+  points: number;
+}
+/** A race weekend's stored race and sprint result, for the admin entry form. */
+export const resultsQuery = (raceId: string) =>
+  queryOptions({
+    queryKey: ["results", raceId],
+    queryFn: async (): Promise<{ race: StoredResult[]; sprint: StoredResult[] }> => {
+      const cols = "driver_id,grid_position,finish_position,status,points";
+      const [race, sprint] = await Promise.all([
+        supabase.from("results").select(cols).eq("race_id", raceId),
+        supabase.from("sprint_results").select(cols).eq("race_id", raceId),
+      ]);
+      if (race.error) fail("results", race.error.message);
+      if (sprint.error) fail("sprint results", sprint.error.message);
+      return { race: race.data, sprint: sprint.data };
+    },
+  });

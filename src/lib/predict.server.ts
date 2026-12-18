@@ -51,20 +51,27 @@ export interface PredictSummary {
   scored_races: number;
 }
 
-export async function runPredict(raceId?: string): Promise<PredictSummary> {
+/**
+ * Refreshes one race, or every race. With `laterScored`, the season's later rounds that already
+ * have a result are refreshed too: their championship baseline depends on this race's points.
+ */
+export async function runPredict(
+  raceId?: string,
+  opts: { laterScored?: boolean } = {},
+): Promise<PredictSummary> {
   const db = supabaseAdmin;
-  const [circuitsR, racesR, teamsR, driversR, weatherR, newsR, resultsR, oddsR] = await Promise.all(
-    [
+  const [circuitsR, racesR, teamsR, driversR, weatherR, newsR, resultsR, oddsR, sprintsR] =
+    await Promise.all([
       db.from("circuits").select("*"),
       db.from("races").select("*").order("round"),
       db.from("teams").select("*"),
       db.from("drivers").select("*").order("code"),
       db.from("weather").select("race_id,session,rain_prob"),
       db.from("news_events").select("*"),
-      db.from("results").select("race_id,driver_id,grid_position,finish_position,status"),
+      db.from("results").select("race_id,driver_id,grid_position,finish_position,status,points"),
       db.from("odds").select("race_id,driver_id,p_win,p_podium"),
-    ],
-  );
+      db.from("sprint_results").select("race_id,driver_id,points"),
+    ]);
   const circuits = check(circuitsR, "load circuits");
   const allRaces = check(racesR, "load races");
   const teams = check(teamsR, "load teams");
@@ -73,8 +80,21 @@ export async function runPredict(raceId?: string): Promise<PredictSummary> {
   const news = check(newsR, "load news");
   const results = check(resultsR, "load results");
   const odds = check(oddsR, "load odds");
+  const sprints = check(sprintsR, "load sprint results");
 
-  const races = raceId ? allRaces.filter((r) => r.id === raceId) : allRaces;
+  const target = raceId ? allRaces.find((r) => r.id === raceId) : undefined;
+  const withResult = new Set(results.map((r) => r.race_id));
+  const races = raceId
+    ? allRaces.filter(
+        (r) =>
+          r.id === raceId ||
+          (opts.laterScored === true &&
+            target !== undefined &&
+            r.season === target.season &&
+            r.round > target.round &&
+            withResult.has(r.id)),
+      )
+    : allRaces;
   if (races.length === 0) throw new Error("Race not found");
 
   const teamById = new Map(teams.map((t) => [t.id, t]));
@@ -82,7 +102,8 @@ export async function runPredict(raceId?: string): Promise<PredictSummary> {
   const inputs: DriverInput[] = [];
   for (const d of drivers) {
     const t = teamById.get(d.team_id);
-    if (!t) continue;
+    // The placeholder model rates the season line-up only; a reserve has no rating.
+    if (!t || d.is_reserve) continue;
     inputs.push({
       id: d.id,
       driver_skill: d.driver_skill,
@@ -109,13 +130,15 @@ export async function runPredict(raceId?: string): Promise<PredictSummary> {
     const circuit = circuitById.get(race.circuit_id);
     if (!circuit) continue;
     const sunday = weather.find((w) => w.race_id === race.id && w.session === "sunday");
-    // Championship order before this race: the season's earlier results, else last season's order.
+    // Championship order before this race: the points of the season's earlier races and sprints,
+    // else last season's order.
     const earlier = new Set(
       allRaces.filter((r) => r.season === race.season && r.round < race.round).map((r) => r.id),
     );
     const championship = championshipOrder(
       drivers,
       results.filter((r) => earlier.has(r.race_id)),
+      sprints.filter((r) => earlier.has(r.race_id)),
     );
     const plan = planRace({
       raceId: race.id,

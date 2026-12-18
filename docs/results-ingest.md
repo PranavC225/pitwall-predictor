@@ -1,6 +1,6 @@
 # Results ingest: Python job to app
 
-After each race, the Python job (`actors/f1-model`, `python -m pitwall_model publish-results`) sends that weekend's results to the app as JSON: the race and, on a sprint weekend, the sprint. The app checks the request, stores it, and answers. This document is the contract; the schema is `docs/results-ingest.schema.json` (JSON Schema 2020-12). The sender was built on 18 December 2026; the app side is not built yet.
+After each race, the Python job (`actors/f1-model`, `python -m pitwall_model publish-results`) sends that weekend's results to the app as JSON: the race and, on a sprint weekend, the sprint. The app checks the request, stores it, and answers. This document is the contract; the schema is `docs/results-ingest.schema.json` (JSON Schema 2020-12). The sender and the app side (`src/lib/results-core.ts`, `src/lib/results.server.ts`) were built on 18 December 2026.
 
 The data comes from Jolpica through the collector (`actors/f1-collector`, tables `results` and `sprint_results`).
 
@@ -95,18 +95,30 @@ Rules 2 to 8 are beyond what JSON Schema can express, so the app checks them in 
 - **Replacement:** a valid request replaces the stored results of that race (race and sprint), in one transaction. Sending the same weekend again is safe; that is how a result changed by the stewards after the race is corrected.
 - **Race results:** one `results` row per driver: `grid_position` ← `grid`, `finish_position`, `status`, and `points` (a new column), with `driver_id` looked up by `driver_code` and `is_sample` false.
 - **Reserves:** stored before the results, as in `docs/predictions-ingest.md`: a driver in `reserves` whom the app does not know is added to `drivers` as a reserve of the team named; a known one is reused.
-- **Sprint results:** the same shape in a sprint table of the app's choosing.
-- **After storing:** the app rescores the race (its scoreboard of base and news odds against the result).
+- **Sprint results:** the same shape in `sprint_results`.
+- **After storing:** the app rescores the race (its scoreboard of base and news odds against the result), and the season's later rounds that already have a result, since their championship-order baseline counts this weekend's race and sprint points.
 - **Responses:**
   - `200` with `{"stored": {"race": n, "sprint": m}}`; `m` is 0 on a weekend without a sprint.
   - `422` with `{"errors": ["…", …]}` when a rule fails.
   - `401` without a valid token.
   - `500` with `{"error": "…"}` if the database cannot be reached; nothing is stored.
+  - `500` with `{"error": "The results were stored, but re-scoring the race failed: <reason>"}` if the re-score after storing fails. The results are stored and each race's scores are either fully refreshed or unchanged; sending the same request again repeats both steps.
 
 The sender prints the stored counts, stops at the first `401` or `422` and prints the app's errors, and retries `5xx` answers and timeouts up to 3 times.
 
+## Manual entry in the app
+
+An admin can enter or correct a result by hand on the race page (Admin unlock, "Enter result"), for a race stopped early or changed by the stewards. The form saves one session at a time, race or sprint, through the same code as this endpoint: rules 4 to 8 for that session, the same single transaction (the other session stays as stored) and the same re-score. Two differences:
+
+- **Rule 3** only refuses a sprint result on a weekend without a sprint; a race can be saved before or after its sprint.
+- **Reduced points:** when the admin ticks "reduced points", rule 7 accepts any points from 0 up to the full table value for the position (still 0 when not classified). Without the tick, points follow the position.
+
+A reserve can be chosen in a seat only if the app already knows him (stored from an earlier request's `reserves`).
+
 ## Open points for the app
 
-- **Table changes:** `results` needs a `points` column, a sprint table is needed, and the sample rows (`is_sample` true) for a race should go when its real result arrives.
-- **Reserves:** the endpoint accepts `reserves` and stores them as above (the same handling as the predictions endpoint).
-- **Shortened races (decided 18 December 2026: stop and fix by hand):** a race stopped early scores reduced points (2021 Belgium). Rule 7 then fails locally and nothing is sent; that race's result is entered in the app by hand. The contract has no reduced-points scale.
+All closed on 18 December 2026.
+
+- **Table changes:** `results` has a `points` column, sprints are stored in `sprint_results` (same columns), and no sample rows exist any more (the database refuses them).
+- **Reserves:** the endpoint accepts `reserves` and stores them as above, in the same transaction as the results (the same handling as the predictions endpoint). A reserve is a `drivers` row marked `is_reserve`; the line-up is every driver without that mark.
+- **Shortened races (decided 18 December 2026: stop and fix by hand):** a race stopped early scores reduced points (2021 Belgium). Rule 7 then fails locally and nothing is sent; that race's result is entered in the app by hand, with "reduced points" ticked (see Manual entry). The contract has no reduced-points scale.

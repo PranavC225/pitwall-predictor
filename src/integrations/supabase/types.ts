@@ -72,6 +72,7 @@ export type Database = {
           driver_skill: number
           experience: number
           id: string
+          is_reserve: boolean
           last_season_position: number | null
           name: string
           number: number
@@ -84,6 +85,7 @@ export type Database = {
           driver_skill?: number
           experience?: number
           id?: string
+          is_reserve?: boolean
           last_season_position?: number | null
           name: string
           number: number
@@ -95,6 +97,7 @@ export type Database = {
           driver_skill?: number
           experience?: number
           id?: string
+          is_reserve?: boolean
           last_season_position?: number | null
           name?: string
           number?: number
@@ -392,6 +395,7 @@ export type Database = {
           grid_position: number | null
           id: string
           is_sample: boolean
+          points: number
           race_id: string
           status: string
         }
@@ -402,6 +406,7 @@ export type Database = {
           grid_position?: number | null
           id?: string
           is_sample?: boolean
+          points?: number
           race_id: string
           status?: string
         }
@@ -411,6 +416,7 @@ export type Database = {
           grid_position?: number | null
           id?: string
           is_sample?: boolean
+          points?: number
           race_id?: string
           status?: string
         }
@@ -469,6 +475,55 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "scores_race_id_fkey"
+            columns: ["race_id"]
+            isOneToOne: false
+            referencedRelation: "races"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sprint_results: {
+        Row: {
+          driver_id: string
+          finish_position: number | null
+          grid_position: number | null
+          id: string
+          is_sample: boolean
+          points: number
+          race_id: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          driver_id: string
+          finish_position?: number | null
+          grid_position?: number | null
+          id?: string
+          is_sample?: boolean
+          points?: number
+          race_id: string
+          status?: string
+        }
+        Update: {
+          driver_id?: string
+          finish_position?: number | null
+          grid_position?: number | null
+          id?: string
+          is_sample?: boolean
+          points?: number
+          race_id?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sprint_results_driver_id_fkey"
+            columns: ["driver_id"]
+            isOneToOne: false
+            referencedRelation: "drivers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sprint_results_race_id_fkey"
             columns: ["race_id"]
             isOneToOne: false
             referencedRelation: "races"
@@ -598,7 +653,17 @@ export type Database = {
           p_generated_at: string
           p_model_version: string
           p_race_id: string
+          p_reserves?: Json
           p_stage: string
+        }
+        Returns: Json
+      }
+      ingest_results: {
+        Args: {
+          p_race: Json
+          p_race_id: string
+          p_reserves: Json
+          p_sprint: Json
         }
         Returns: Json
       }
@@ -611,6 +676,7 @@ export type Database = {
         }
         Returns: Json
       }
+      store_reserves: { Args: { p_reserves: Json }; Returns: number }
     }
     Enums: {
       [_ in never]: never

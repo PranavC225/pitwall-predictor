@@ -305,27 +305,50 @@ describe("championship-order baseline", () => {
     expect(m.get("c")).toBe(3);
   });
 
+  const PTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
+  const race = (driver_id: string, finish_position: number | null) => ({
+    driver_id,
+    finish_position,
+    points: finish_position === null ? 0 : (PTS[finish_position - 1] ?? 0),
+  });
+
   it("orders by points from the season's earlier races, then wins, then last season", () => {
+    // Race 1: c wins, rookie second, a third. Race 2: rookie wins, c second.
     const earlier = [
-      // Race 1: c wins, rookie second, a third. Race 2: rookie wins, c second.
-      { driver_id: "c", finish_position: 1 },
-      { driver_id: "rookie", finish_position: 2 },
-      { driver_id: "a", finish_position: 3 },
-      { driver_id: "b", finish_position: null },
-      { driver_id: "rookie", finish_position: 1 },
-      { driver_id: "c", finish_position: 2 },
+      race("c", 1),
+      race("rookie", 2),
+      race("a", 3),
+      race("b", null),
+      race("rookie", 1),
+      race("c", 2),
     ];
     // c and rookie both have 43 points and one win each: last season's order decides.
     expect(order(championshipOrder(entrants, earlier))).toEqual(["c", "rookie", "a", "b"]);
-    const tie = [
-      { driver_id: "b", finish_position: 1 },
-      { driver_id: "a", finish_position: 2 },
-      { driver_id: "a", finish_position: 8 },
-      { driver_id: "a", finish_position: 9 },
-      { driver_id: "a", finish_position: 10 },
-    ];
+    const tie = [race("b", 1), race("a", 2), race("a", 8), race("a", 9), race("a", 10)];
     // 25 points each: b has the win.
     expect(order(championshipOrder(entrants, tie)).slice(0, 2)).toEqual(["b", "a"]);
+  });
+
+  it("counts sprint points as well as race points, from the stored points", () => {
+    // Race: a wins (25), b second (18). Sprint: b wins (8), a scores nothing: b leads 26 to 25.
+    const races = [race("a", 1), race("b", 2)];
+    expect(order(championshipOrder(entrants, races)).slice(0, 2)).toEqual(["a", "b"]);
+    const sprints = [
+      { driver_id: "b", points: 8 },
+      { driver_id: "a", points: 0 },
+    ];
+    expect(order(championshipOrder(entrants, races, sprints)).slice(0, 2)).toEqual(["b", "a"]);
+    // The stored points count, not the position: a race stopped early scored half points.
+    const half = [
+      { driver_id: "a", finish_position: 1, points: 12.5 },
+      { driver_id: "c", finish_position: 2, points: 9 },
+    ];
+    const cSprint = [{ driver_id: "c", points: 4 }];
+    expect(order(championshipOrder(entrants, half, cSprint)).slice(0, 2)).toEqual(["c", "a"]);
+    // A sprint win is not a race win: level on points, the race winner stays ahead.
+    const level = [race("a", 1), race("b", 2)];
+    const bSprint = [{ driver_id: "b", points: 7 }];
+    expect(order(championshipOrder(entrants, level, bSprint)).slice(0, 2)).toEqual(["a", "b"]);
   });
 
   it("is scored at pre_season and race_week only, with odds made like the grid baseline", () => {

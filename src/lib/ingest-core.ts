@@ -1,6 +1,13 @@
 // Pure checks for the prediction ingest (docs/predictions-ingest.md, "Validation rules").
 import { Validator, type Schema } from "@cfworker/json-schema";
 import schema from "../../docs/predictions-ingest.schema.json";
+import {
+  lineupErrors,
+  reserveErrors,
+  reserveTeams,
+  type LineupDriver,
+  type Reserve,
+} from "./lineup-core";
 import type { Stage } from "./model";
 
 // A type alias, not an interface, so it can be passed to the database as JSON.
@@ -25,13 +32,14 @@ export interface IngestBody {
   model_version: string;
   generated_at: string;
   drivers: IngestDriver[];
+  reserves?: Reserve[];
 }
 
 export interface IngestContext {
   /** Whether `season` and `round` name a race in the races table. */
   raceFound: boolean;
-  /** Driver codes on the season's line-up (the drivers table). */
-  lineup: string[];
+  /** The season line-up: drivers that are not reserves, with their team's name. */
+  lineup: LineupDriver[];
 }
 
 export type IngestCheck = { ok: true; data: IngestBody } | { ok: false; errors: string[] };
@@ -81,20 +89,14 @@ export function validateIngest(body: unknown, ctx: IngestContext): IngestCheck {
   const drivers =
     isObj(body) && Array.isArray(body["drivers"]) ? body["drivers"].filter(isObj) : [];
   if (drivers.length > 0) {
-    // Rule 3: every line-up driver exactly once.
-    const counts = new Map<string, number>();
-    for (const d of drivers) {
-      const code = d["driver_code"];
-      if (typeof code === "string") counts.set(code, (counts.get(code) ?? 0) + 1);
-    }
-    const lineup = new Set(ctx.lineup);
-    const repeated = [...counts].filter(([, n]) => n > 1).map(([c]) => c);
-    const missing = ctx.lineup.filter((c) => !counts.has(c));
-    const outside = [...counts.keys()].filter((c) => !lineup.has(c));
-    if (repeated.length) errors.push(`Rule 3 (line-up): repeated: ${repeated.sort().join(", ")}.`);
-    if (missing.length) errors.push(`Rule 3 (line-up): missing: ${missing.sort().join(", ")}.`);
-    if (outside.length)
-      errors.push(`Rule 3 (line-up): not on the line-up: ${outside.sort().join(", ")}.`);
+    // Rule 3: two drivers per team, each on the line-up or named in reserves.
+    const codes: string[] = [];
+    for (const d of drivers) if (typeof d["driver_code"] === "string") codes.push(d["driver_code"]);
+    const reserves = isObj(body) ? body["reserves"] : undefined;
+    errors.push(
+      ...lineupErrors("Rule 3 (line-up)", codes, ctx.lineup, reserveTeams(reserves)),
+      ...reserveErrors("Rule 3 (line-up)", reserves, ctx.lineup, new Set(codes), "drivers"),
+    );
 
     let sumWin = 0;
     let sumPodium = 0;

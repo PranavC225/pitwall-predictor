@@ -1,9 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { HIR, LINEUP, LINEUP_TEAMS } from "./lineup";
 
-const LINEUP =
-  "ALB ALO ANT BEA BOR BOT CAM COL GAS HAD HAM HUL LAW LEC LIN NOR PER PIA RUS SAI STR VER".split(
-    " ",
-  );
 const mocks = vi.hoisted(() => ({ rpc: vi.fn(), runPredict: vi.fn() }));
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: {
@@ -18,7 +15,11 @@ vi.mock("@/integrations/supabase/client.server", () => ({
           }
         : {
             select: async () => ({
-              data: LINEUP.map((code) => ({ id: `id-${code}`, code })),
+              data: LINEUP_TEAMS.map((d) => ({
+                code: d.code,
+                is_reserve: false,
+                team: { name: d.team },
+              })),
               error: null,
             }),
           },
@@ -28,7 +29,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({
 vi.mock("@/lib/predict.server", () => ({ runPredict: mocks.runPredict }));
 import { handleIngest } from "@/lib/ingest.server";
 
-const request = () =>
+const request = (reserve = false) =>
   new Request("http://app.test/api/admin/predictions", {
     method: "POST",
     headers: { authorization: "Bearer test-ingest-token", "content-type": "application/json" },
@@ -38,8 +39,9 @@ const request = () =>
       stage: "pre_season",
       model_version: "pitwall-model/r3@7d38484",
       generated_at: "2026-12-18T09:31:23Z",
-      drivers: LINEUP.map((driver_code) => ({
-        driver_code,
+      ...(reserve ? { reserves: [HIR] } : {}),
+      drivers: LINEUP.map((code) => ({
+        driver_code: reserve && code === "CAM" ? "HIR" : code,
         p_win: 1 / LINEUP.length,
         p_podium: 3 / LINEUP.length,
         factors: [
@@ -70,6 +72,20 @@ describe("ingest: the refresh after storing", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ stored: { predictions: 22, factors: 22 } });
     expect(mocks.runPredict).toHaveBeenCalledWith("race-1");
+  });
+
+  it("stores a reserve with the odds, in the same database call, drivers by code", async () => {
+    mocks.runPredict.mockResolvedValue({});
+    const res = await handleIngest(request(true));
+    expect(res.status).toBe(200);
+    const [fn, args] = mocks.rpc.mock.calls[0] as [
+      string,
+      { p_reserves: unknown; p_drivers: { driver_code: string }[] },
+    ];
+    expect(fn).toBe("ingest_predictions");
+    expect(args.p_reserves).toEqual([HIR]);
+    expect(args.p_drivers.map((d) => d.driver_code)).toContain("HIR");
+    expect(args.p_drivers.map((d) => d.driver_code)).not.toContain("CAM");
   });
 
   it("answers 500 with the reason, not 200, when the refresh fails", async () => {

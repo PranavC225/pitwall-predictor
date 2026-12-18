@@ -162,7 +162,7 @@ Rules 3 to 8 are beyond what JSON Schema can express, so the app checks them in 
 
 ## Open points for the app
 
-- **Reserves (opened 18 December 2026):** the endpoint has to accept `reserves` and store reserves as described above. Until it does, a request with a reserve gets a 422; a request without one is unchanged.
+- **Reserves (opened and closed 18 December 2026):** the endpoint accepts `reserves` and stores reserves as described above, in the same transaction as the predictions. A reserve is a `drivers` row marked `is_reserve`; the line-up is every driver without that mark.
 
 The four earlier points were closed on 18 December 2026.
 
