@@ -14,6 +14,7 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { AppHeader } from "@/components/app-header";
 import { BASE, FONT_LINKS } from "@/lib/site";
+import { SiteFooter } from "@/components/site-footer";
 import { Toaster } from "@/components/ui/sonner";
 
 function NotFoundComponent() {
@@ -139,6 +140,7 @@ function RootComponent() {
         <main>
           <Outlet />
         </main>
+        <SiteFooter />
       </div>
       <Toaster theme="dark" />
     </QueryClientProvider>
