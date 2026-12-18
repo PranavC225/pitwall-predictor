@@ -129,6 +129,20 @@ const origin = `http://127.0.0.1:${server.address().port}`;
 const values = await paramValues();
 const routes = (await routePaths()).flatMap((r) => expand(r, values));
 
+// The nav item each page should mark active (labels from NAV in src/components/app-header.tsx). Driver and
+// team pages have no item of their own.
+const NAV_FOR = {
+  "": "Season",
+  race: "Race",
+  lab: "Strategy lab",
+  scoreboard: "Scoreboard",
+  news: "News",
+};
+function activeNav(route) {
+  const label = NAV_FOR[route.replace(/#.*/, "").split("/")[1]];
+  return label ? [label] : [];
+}
+
 const browser = await chromium.launch();
 const failures = [];
 const checked = [];
@@ -170,6 +184,14 @@ async function check(route, act) {
     const text = await page.locator("body").innerText();
     for (const marker of BROKEN) if (text.includes(marker)) problems.push(`page shows "${marker}"`);
     if (text.trim().length < 50) problems.push("page is empty");
+    const active = await page
+      .locator('nav[aria-label="Main"] a[data-status="active"]')
+      .evaluateAll((links) => links.map((a) => a.textContent.trim()));
+    const want = activeNav(route);
+    if (active.join(" | ") !== want.join(" | "))
+      problems.push(
+        `active nav item: ${active.join(" | ") || "none"}, expected ${want.join(" | ") || "none"}`,
+      );
   } catch (err) {
     problems.push(String(err.message ?? err).split("\n")[0]);
   }
