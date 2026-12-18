@@ -1,0 +1,123 @@
+[
+ {
+  "id": "19de24d9-f922-4810-944a-0133977c758b",
+  "name": "Alpine",
+  "short_name": "ALP",
+  "color": "#00A1E8",
+  "team_pace": 0.62,
+  "power": 0.7,
+  "downforce": 0.6,
+  "grip": 0.64,
+  "sort_order": 6
+ },
+ {
+  "id": "3b1e291d-a917-4d70-9849-0686278bdf25",
+  "name": "Aston Martin",
+  "short_name": "AMR",
+  "color": "#229971",
+  "team_pace": 0.7,
+  "power": 0.74,
+  "downforce": 0.72,
+  "grip": 0.68,
+  "sort_order": 5
+ },
+ {
+  "id": "3f323a8f-8aed-4458-a62b-899aedd62934",
+  "name": "McLaren",
+  "short_name": "MCL",
+  "color": "#F47600",
+  "team_pace": 0.92,
+  "power": 0.85,
+  "downforce": 0.92,
+  "grip": 0.9,
+  "sort_order": 1
+ },
+ {
+  "id": "46f6b8e7-f4bc-4d29-8e9c-c9b0aab6ccf7",
+  "name": "Audi",
+  "short_name": "AUD",
+  "color": "#F50537",
+  "team_pace": 0.66,
+  "power": 0.68,
+  "downforce": 0.66,
+  "grip": 0.66,
+  "sort_order": 10
+ },
+ {
+  "id": "78786a07-0001-4523-a99f-7fc7a9788b6a",
+  "name": "Mercedes",
+  "short_name": "MER",
+  "color": "#00D7B6",
+  "team_pace": 0.89,
+  "power": 0.92,
+  "downforce": 0.85,
+  "grip": 0.84,
+  "sort_order": 4
+ },
+ {
+  "id": "a8a984f0-645a-4009-a5cc-5b51fe4186b7",
+  "name": "Williams",
+  "short_name": "WIL",
+  "color": "#1868DB",
+  "team_pace": 0.72,
+  "power": 0.8,
+  "downforce": 0.66,
+  "grip": 0.7,
+  "sort_order": 7
+ },
+ {
+  "id": "bb82cd45-d6c1-461a-b814-d296854fee68",
+  "name": "Racing Bulls",
+  "short_name": "RB",
+  "color": "#6C98FF",
+  "team_pace": 0.68,
+  "power": 0.72,
+  "downforce": 0.68,
+  "grip": 0.7,
+  "sort_order": 8
+ },
+ {
+  "id": "c492c177-612e-43ca-8782-cf2c5dad0d21",
+  "name": "Red Bull Racing",
+  "short_name": "RBR",
+  "color": "#4781D7",
+  "team_pace": 0.87,
+  "power": 0.84,
+  "downforce": 0.9,
+  "grip": 0.82,
+  "sort_order": 3
+ },
+ {
+  "id": "eb8b9e3a-055d-43e3-b642-8b84c6241381",
+  "name": "Haas F1 Team",
+  "short_name": "HAA",
+  "color": "#9C9FA2",
+  "team_pace": 0.64,
+  "power": 0.7,
+  "downforce": 0.62,
+  "grip": 0.66,
+  "sort_order": 9
+ },
+ {
+  "id": "f039df76-a93d-4ef3-bce7-61756dcf234a",
+  "name": "Cadillac",
+  "short_name": "CAD",
+  "color": "#909090",
+  "team_pace": 0.55,
+  "power": 0.62,
+  "downforce": 0.54,
+  "grip": 0.58,
+  "sort_order": 11
+ },
+ {
+  "id": "f1de0589-d6ed-44c7-8ea4-0b458eb47732",
+  "name": "Ferrari",
+  "short_name": "FER",
+  "color": "#ED1131",
+  "team_pace": 0.88,
+  "power": 0.88,
+  "downforce": 0.86,
+  "grip": 0.88,
+  "sort_order": 2
+ }
+]

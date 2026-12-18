@@ -1,0 +1,194 @@
+[
+ {
+  "race_id": "02e9c7ea-57eb-4f8f-bc3e-4863bdcc8fb7",
+  "stage": "pre_season",
+  "driver_id": "c1c4e624-2e4c-490c-b3a4-e76eee91d466",
+  "p_win": 0.3087071019747412,
+  "p_podium": 0.620628469085234,
+  "model_version": "pitwall-model/r3@7d38484"
+ },
+ {
+  "race_id": "10fd7ec0-a178-4998-b947-290b612bfea0",
+  "stage": "pre_season",
+  "driver_id": "c1c4e624-2e4c-490c-b3a4-e76eee91d466",
+  "p_win": 0.30907056985802334,
+  "p_podium": 0.6205527055941125,
+  "model_version": "pitwall-model/r3@7d38484"
+ },
+ {
+  "race_id": "122ed51d-0d02-4091-8947-60ede3fb640c",
+  "stage": "pre_season",
+  "driver_id": "c1c4e624-2e4c-490c-b3a4-e76eee91d466",
+  "p_win": 0.32732450606071034,
+  "p_podium": 0.6578782357958727,
+  "model_version": "pitwall-model/r3@7d38484"
+ },
+ {
+  "race_id": "1d77053e-0616-451d-82d4-f5ed7d48fead",
+  "stage": "pre_season",
+  "driver_id": "c1c4e624-2e4c-490c-b3a4-e76eee91d466",
+  "p_win": 0.325014928393866,
+  "p_podium": 0.6437028695120324,
+  "model_version": "pitwall-model/r3@7d38484"
+ },
+ {
+  "race_id": "20a38a30-e42b-4ea8-8eee-c4a10b955cbe",
+  "stage": "pre_season",
+  "driver_id": "c1c4e624-2e4c-490c-b3a4-e76eee91d466",
+  "p_win": 0.31604256868136565,
+  "p_podium": 0.6290626950112406,
+  "model_version": "pitwall-model/r3@7d38484"
+ },
+ {
+  "race_id": "53976573-8fb6-4f27-998e-4169a92388d2",
+  "stage": "pre_season",
+  "driver_id": "c1c4e624-2e4c-490c-b3a4-e76eee91d466",
+  "p_win": 0.32757717697357447,
+  "p_podium": 0.6504174333446443,
+  "model_version": "pitwall-model/r3@7d38484"
+ },
+ {
+  "race_id": "67debe9b-300b-4d35-92d2-df70d13d05eb",
+  "stage": "pre_season",
+  "driver_id": "c1c4e624-2e4c-490c-b3a4-e76eee91d466",
+  "p_win": 0.30073661859595324,
+  "p_podium": 0.6031802709269581,
+  "model_version": "pitwall-model/r3@7d38484"
+ },
+ {
+  "race_id": "68cbb1e3-e527-44e1-be3b-755ba408a73c",
+  "stage": "pre_season",
+  "driver_id": "c1c4e624-2e4c-490c-b3a4-e76eee91d466",
+  "p_win": 0.3498120378358466,
+  "p_podium": 0.6832027620912128,
+  "model_version": "pitwall-model/r3@7d38484"
+ },
+ {
+  "race_id": "7846544b-7ee3-47f0-8e0f-91c449a0f98c",
+  "stage": "pre_season",
+  "driver_id": "c1c4e624-2e4c-490c-b3a4-e76eee91d466",
+  "p_win": 0.3057364824653106,
+  "p_podium": 0.620628469085234,
+  "model_version": "pitwall-model/r3@7d38484"
+ },
+ {
+  "race_id": "7978484f-2cee-4f49-a493-6876ea4e79c1",
+  "stage": "pre_season",
+  "driver_id": "c1c4e624-2e4c-490c-b3a4-e76eee91d466",
+  "p_win": 0.31195472589355155,
+  "p_podium": 0.6299903028582763,
+  "model_version": "pitwall-model/r3@7d38484"
+ },
+ {
+  "race_id": "7cc9ccd4-a31d-485d-8afe-1d15d28ccce2",
+  "stage": "pre_season",
+  "driver_id": "c1c4e624-2e4c-490c-b3a4-e76eee91d466",
+  "p_win": 0.315530432800938,
+  "p_podium": 0.6304135625739875,
+  "model_version": "pitwall-model/r3@7d38484"
+ },
+ {
+  "race_id": "8eeba6c5-1b78-44aa-8e63-29bc05041824",
+  "stage": "pre_season",
+  "driver_id": "c1c4e624-2e4c-490c-b3a4-e76eee91d466",
+  "p_win": 0.331417450629595,
+  "p_podium": 0.6580045168099125,
+  "model_version": "pitwall-model/r3@7d38484"
+ },
+ {
+  "race_id": "9bdd24a1-ddf1-42d4-848d-b054d0f330d7",
+  "stage": "pre_season",
+  "driver_id": "c1c4e624-2e4c-490c-b3a4-e76eee91d466",
+  "p_win": 0.3159884246749555,
+  "p_podium": 0.6289322665051924,
+  "model_version": "pitwall-model/r3@7d38484"
+ },
+ {
+  "race_id": "9e7f9f3d-8df7-449d-8c7f-4f761244c6cb",
+  "stage": "pre_season",
+  "driver_id": "c1c4e624-2e4c-490c-b3a4-e76eee91d466",
+  "p_win": 0.32725129115756285,
+  "p_podium": 0.6495196887906728,
+  "model_version": "pitwall-model/r3@7d38484"
+ },
+ {
+  "race_id": "a5ddcd73-bc5a-4329-a8c4-227dfb77389a",
+  "stage": "pre_season",
+  "driver_id": "c1c4e624-2e4c-490c-b3a4-e76eee91d466",
+  "p_win": 0.30499826372399036,
+  "p_podium": 0.6118943605049675,
+  "model_version": "pitwall-model/r3@7d38484"
+ },
+ {
+  "race_id": "ad8d2473-c8a5-498b-a558-8ab6146838e5",
+  "stage": "pre_season",
+  "driver_id": "c1c4e624-2e4c-490c-b3a4-e76eee91d466",
+  "p_win": 0.32087722019684084,
+  "p_podium": 0.6386971968163281,
+  "model_version": "pitwall-model/r3@7d38484"
+ },
+ {
+  "race_id": "bdb721a3-d4c5-4da8-b99a-34d171fdf585",
+  "stage": "pre_season",
+  "driver_id": "c1c4e624-2e4c-490c-b3a4-e76eee91d466",
+  "p_win": 0.32033069142458953,
+  "p_podium": 0.6371308845049629,
+  "model_version": "pitwall-model/r3@7d38484"
+ },
+ {
+  "race_id": "c45a82a5-4086-4f5f-91db-d46936645794",
+  "stage": "pre_season",
+  "driver_id": "c1c4e624-2e4c-490c-b3a4-e76eee91d466",
+  "p_win": 0.309001391113374,
+  "p_podium": 0.6215211502267315,
+  "model_version": "pitwall-model/r3@7d38484"
+ },
+ {
+  "race_id": "cf34bdfe-5946-45fe-84ef-6c864ed97354",
+  "stage": "pre_season",
+  "driver_id": "c1c4e624-2e4c-490c-b3a4-e76eee91d466",
+  "p_win": 0.3146906354472323,
+  "p_podium": 0.6286653759386821,
+  "model_version": "pitwall-model/r3@7d38484"
+ },
+ {
+  "race_id": "d7df7edc-3cd8-4ba4-917f-1ae4553b3819",
+  "stage": "pre_season",
+  "driver_id": "c1c4e624-2e4c-490c-b3a4-e76eee91d466",
+  "p_win": 0.31886769062376075,
+  "p_podium": 0.637021654188828,
+  "model_version": "pitwall-model/r3@7d38484"
+ },
+ {
+  "race_id": "da38c35b-597c-4202-91dc-5ed974810e71",
+  "stage": "pre_season",
+  "driver_id": "c1c4e624-2e4c-490c-b3a4-e76eee91d466",
+  "p_win": 0.31996436664984906,
+  "p_podium": 0.6389736967483524,
+  "model_version": "pitwall-model/r3@7d38484"
+ },
+ {
+  "race_id": "e5b5db82-e657-48c5-b3e5-9b554d8523a9",
+  "stage": "pre_season",
+  "driver_id": "c1c4e624-2e4c-490c-b3a4-e76eee91d466",
+  "p_win": 0.3072489582512792,
+  "p_podium": 0.6145208504875547,
+  "model_version": "pitwall-model/r3@7d38484"
+ },
+ {
+  "race_id": "e6e8e2dc-81a8-4671-b523-b5bba849c04f",
+  "stage": "pre_season",
+  "driver_id": "c1c4e624-2e4c-490c-b3a4-e76eee91d466",
+  "p_win": 0.3097230405152779,
+  "p_podium": 0.6200669243711459,
+  "model_version": "pitwall-model/r3@7d38484"
+ },
+ {
+  "race_id": "f5ed6af2-037d-49d0-9e5a-6228cb895513",
+  "stage": "pre_season",
+  "driver_id": "c1c4e624-2e4c-490c-b3a4-e76eee91d466",
+  "p_win": 0.3091658424243256,
+  "p_podium": 0.6205527055941124,
+  "model_version": "pitwall-model/r3@7d38484"
+ }
+]

@@ -159,6 +159,16 @@ flowchart TB
 
 The app only ever reads the database or calls the simulate endpoint. Whatever produces the predictions, first a heuristic edge function and later the Python model, can change without touching the screens. The Python model writes through the app's ingest endpoint (`docs/predictions-ingest.md`), not straight into the database; the heuristic only fills races and stages the model has not sent. Apify was the one unverified piece; it passed on 17 December 2026, when Lovable's Apify connector ran the private Python Actor actors/openf1-laps.
 
+## Hosting
+
+Decided 18 December 2026. The Lovable plan ends on 31 December 2026, so a static version of the app goes live on GitHub Pages before then. The plan, its steps and their status are in `docs/MIGRATION.md`.
+
+- **One codebase, two data sources.** Every data read goes through `src/lib/queries.ts`, which picks a backend at build time: `VITE_DATA_SOURCE=supabase` (the Lovable build, unchanged) or `VITE_DATA_SOURCE=static` (JSON files under `public/data/`).
+- **The static build makes no server calls.** The strategy lab runs `simulate-core` in the browser. Admin controls (run model, fetch news, enter results) are hidden. Deep links such as `/race/7` work on GitHub Pages.
+- **Static data comes from files, not the app's database.** An export script writes `public/data/*.json` from the backup of the app's tables (`data/app-export/`) and from the model's publish output, so pre-season odds come straight from `pitwall-model/r3`.
+- **Deployment** is a GitHub Actions workflow that builds and deploys on every push to main. A second workflow, run by hand, rebuilds the pre-season odds and commits `public/data/`. Both use only `GITHUB_TOKEN`.
+- **What stops with Lovable:** the database, the server functions (predict, simulate, ingest), the scheduled jobs and the Perplexity and Google Maps calls. The static site shows the last exported news and weather.
+
 ## App screens
 
 Six screens make up the prototype. The race page is the core one and should be built first.
