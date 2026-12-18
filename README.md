@@ -1,48 +1,78 @@
-# Pitwall Predictor
+# Pitwall 2027
 
-Build "Pitwall 2027", an F1 race prediction app for the 2027 season.
+Pitwall gives win and podium odds for every driver at each of the 24 Grands Prix of the 2027 Formula 1 season. Each race has odds at three stages: pre-season, race week and after qualifying. Each driver's odds come with the factors behind them. A strategy lab reruns a race with other tyre strategies, rain and safety-car chances. A scoreboard shows how the model's odds compare with simple baselines once races are run.
 
-Backend (use the built-in backend / Cloud):
+Live site: https://pranavc225.github.io/pitwall-predictor/
 
-- Tables: circuits, races, teams, drivers, predictions, prediction_factors, news_events, weather, results, odds, scores.
+## Architecture
 
-- predictions: race_id, stage ('pre_season' | 'race_week' | 'post_quali'), driver_id, variant ('base' | 'news'), p_win, p_podium, model_version, created_at.
+- **Static site on GitHub Pages.** The React app (TanStack Start, built in SPA mode) reads JSON files from `public/data/` and runs the strategy lab's simulation in the browser. It makes no server calls. `.github/workflows/pages.yml` runs the tests, builds the site, checks every route in headless Chromium and deploys it on every push to `main`.
+- **Collector and model on GitHub Actions.** `actors/f1-collector` (Python) downloads race data from OpenF1 and Jolpica for 2018–2026. `actors/f1-model` (Python, logistic regression) trains on it and writes one request per race. `.github/workflows/preseason.yml`, run by hand, does both. It then turns the requests into `public/data/`, using the same rules as the app's database functions. It commits the result only if the odds changed. Race-weekend updates follow `docs/RUNBOOK.md`.
+- **Lovable site as fallback.** The same codebase also builds the original Lovable app, backed by Supabase (`VITE_DATA_SOURCE=supabase`, the default). The static build sets `VITE_DATA_SOURCE=static`. One data layer (`src/lib/data/`) serves both, so the pages are the same code.
 
-- Seed the 2027 calendar: 24 rounds from Bahrain (12-14 Mar) to Abu Dhabi (10-12 Dec), with is_sprint for the 10 sprint weekends. Seed teams and drivers with placeholder data I can edit.
+`docs/SPEC.md` has the product spec, and `docs/MIGRATION.md` the move to the static site.
 
-- An edge function "predict" that scores each driver as a weighted sum of team_pace, driver_skill, experience, track_fit and weather_fit (seeded 0-1 values), applies a softmax per race, and writes p_win and p_podium for all three stages. Store each factor's contribution in prediction_factors.
+## Backtest results
 
-- An edge function "simulate" with this contract: input {race_id, stage, strategies: {driver_code: string}, rain_prob, sc_prob, n_sims}; output [{driver_id, p_win, p_podium}]. Mock it for now by perturbing the stored predictions.
+From `reports/backtest.md`. The model is an L2 logistic regression. It was developed walk-forward on 2023–2025 (70 races, each predicted by a model trained only on earlier races). It was then scored once on the 2026 season (23 races), which was held out during development. The numbers below are mean Brier scores per race on 2026; lower is better.
 
-Screens:
+| Stage | Baseline | Win: model / baseline | Podium: model / baseline |
+| --- | --- | --- | --- |
+| Pre-season | Championship order | 0.0371 / 0.0364 | 0.0825 / 0.0876 |
+| Race week | Championship order | 0.0369 / 0.0364 | 0.0823 / 0.0876 |
+| After qualifying | Starting grid | 0.0252 / 0.0256 | 0.0684 / 0.0681 |
 
-1. Race page (build first): circuit outline as SVG, a stage switcher, horizontal bars of win and podium odds per driver in team colours, arrows showing the change since the previous stage, the top 3 factors per driver, and a weather card.
+Uniform odds (1/N win, 3/N podium) score 0.0434 and 0.1178.
 
-2. Season overview: 24-round calendar with sprint badges and the favourite per race.
+- **Before qualifying, the model beats the championship order on podium odds.** It is slightly worse on win odds: its win Brier is 0.0371 against 0.0364 pre-season. Win log-loss is about even, at 0.1245 against 0.1253.
+- **After qualifying, it ties the grid.** It is a little better on win odds and a little worse on podium odds. Once the grid is known, the model adds almost nothing to it.
+- **LightGBM, run as a comparison with the same features, scored better on 2026 at every stage.** For example, its pre-season podium Brier is 0.0793. The logistic regression was fixed as the default on the development seasons before 2026 was scored, so it stays the default.
 
-3. Strategy lab: choose a race, set strategies, rain and safety-car sliders; call "simulate" and animate the odds changing.
+The report also covers the protocol, calibration, season openers, feature coverage, the feature rounds tried and the leakage checks.
 
-4. Scoreboard: Brier score per race for model, grid baseline and bookmakers, plus a running total line chart.
+## Running it
 
-Style: dark pit-wall look, monospace numbers, team colours as the only strong colours. Desktop-first but responsive.
-
-This project was built with [Lovable](https://lovable.dev).
-
-## Build with Lovable
-
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/36a1d5f6-3ae4-4f25-8e31-646f4ac072d8).
-
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
-
-## Development
-
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+Everything runs in Docker; nothing is installed on the host.
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
-npm run dev
+# The app
+docker compose run --rm dev bun install --frozen-lockfile
+docker compose run --rm dev bun run test       # unit tests
+docker compose up dev                          # Lovable/Supabase mode on http://localhost:8080 (needs .env)
+sh scripts/static/check.sh                     # static build into dist/client/, then the route check in headless Chromium
+
+# Data collector and model (each in its own folder)
+cd actors/f1-collector
+docker compose run --rm dev python -m pitwall_collect collect --season 2018 --to-season 2026   # about 2 hours
+cd ../f1-model
+docker compose run --rm dev python -m pitwall_model --rebuild   # features, development backtest, report
+docker compose run --rm dev python -m pitwall_model publish --season 2027 --stage pre_season --dry-run   # writes out/requests/, sends nothing
+cd ../..
+
+# Turn the model's requests into the static site's data
+docker compose run --rm dev bun scripts/static/export-data.ts \
+  --backup data/app-export/2026-12-18 --requests data/model-requests/pre_season --stage pre_season
 ```
+
+The two actors' READMEs list their other commands.
+
+## Data and credits
+
+- [OpenF1](https://openf1.org): laps, tyres, pit stops and session weather from 2023.
+- [Jolpica F1 API](https://github.com/jolpica/jolpica-f1) (the Ergast successor): schedules, results, qualifying and standings.
+- [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits) (MIT): circuit outlines. The licence is in `data/tracks/LICENSE-f1-circuits.md`.
+- Fonts are self-hosted under the SIL Open Font License (`public/fonts/`).
+
+This project is not affiliated with Formula 1 or the FIA. Raw API responses are not republished here; the repository holds only derived features, odds and the app's own data.
+
+## How it was built
+
+- **Lovable built the UI and the app's backend:** screens, components and styles, plus the Supabase tables, ingest endpoints and database functions.
+- **Claude Code built the Python and the migration:**
+  - the collector and model, with their tests and the backtest;
+  - the static site's data layer, export, track outlines, route check and workflows.
+- **The two sides met at written contracts.** Claude Code wrote `docs/predictions-ingest.md` and `docs/results-ingest.md`, each with its JSON schema, before Lovable built the endpoints against them. The model validates every request against the contract before sending, and the app's database functions enforce it. The static export applies the same rules, and a test checks that `public/data/` is the export of the model's tracked requests.
+
+## Licence
+
+MIT, see `LICENSE`.
