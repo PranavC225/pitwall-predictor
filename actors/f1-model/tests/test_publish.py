@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from pitwall_model import backtest, publish
+from pitwall_model import backtest, entries, publish
 
 from . import synthetic
 
@@ -47,7 +47,7 @@ def full_request(seed: int = 0) -> dict:
 
 
 def check(request: dict, schema: dict) -> list[str]:
-    return publish.validate(request, schema, set(LINEUP['driver_code']), publish.calendar_rounds(CALENDAR))
+    return publish.validate(request, schema, entries.teams(LINEUP), publish.calendar_rounds(CALENDAR))
 
 
 def test_a_full_22_driver_request_passes_the_schema_and_all_8_rules(schema):
@@ -207,7 +207,8 @@ def test_a_timeout_is_retried(capsys):
 def test_a_request_that_fails_locally_is_never_sent_or_written(tmp_path, schema, capsys):
     out = synthetic.write(tmp_path / 'collector')
     lineup = pd.DataFrame({'driver_id': ['d1', 'd2', 'd3', 'd4'], 'driver_code': ['DAA', 'DBB', 'DCC', 'DDD'],
-                           'driver_number': [1, 2, 3, 4], 'constructor_id': ['red', 'red', 'blue', 'blue']})
+                           'driver_number': [1, 2, 3, 4], 'constructor_id': ['red', 'red', 'blue', 'blue'],
+                           'team': ['Red', 'Red', 'Blue', 'Blue']})
     calendar = pd.DataFrame({'season': [2027], 'round': [1], 'name': ['Alpha GP'], 'app_slug': ['alpha'],
                              'start_date': ['2027-03-12'], 'race_date': ['2027-03-14'], 'is_sprint': [False],
                              'circuit_id': ['alpha']})

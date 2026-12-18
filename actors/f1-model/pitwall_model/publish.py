@@ -26,7 +26,7 @@ import numpy as np
 import pandas as pd
 from jsonschema import Draft202012Validator, FormatChecker
 
-from . import backtest, features
+from . import backtest, entries, features
 
 STAGES = features.STAGES
 TOP_FACTORS = 5
@@ -43,7 +43,7 @@ def load_schema(docs: Path) -> dict[str, Any]:
 
 
 def load_lineup(path: Path) -> pd.DataFrame:
-    return pd.read_csv(path)[['driver_id', 'driver_code', 'driver_number', 'constructor_id']]
+    return pd.read_csv(path)[['driver_id', 'driver_code', 'driver_number', 'constructor_id', 'team']]
 
 
 def load_calendar(path: Path) -> pd.DataFrame:
@@ -81,29 +81,31 @@ def factor(name: str, raw_value: float | None, value: float, weight: float, fiel
 
 
 def build_request(season: int, round_number: int, stage: str, model_version: str, generated_at: str,
-                  drivers: list[dict[str, Any]]) -> dict[str, Any]:
-    return {'season': season, 'round': round_number, 'stage': stage, 'model_version': model_version,
-            'generated_at': generated_at, 'drivers': drivers}
+                  drivers: list[dict[str, Any]], reserves: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    request = {'season': season, 'round': round_number, 'stage': stage, 'model_version': model_version,
+               'generated_at': generated_at, 'drivers': drivers}
+    if reserves:  # only when a reserve drives: a request without one is unchanged
+        request['reserves'] = reserves
+    return request
 
 
 def _number(x: Any) -> bool:
     return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
 
 
-def validate(request: dict[str, Any], schema: dict[str, Any], lineup: set[str],
+def validate(request: dict[str, Any], schema: dict[str, Any], lineup: dict[str, str],
              rounds: set[tuple[int, int]]) -> list[str]:
-    """Every failed rule of docs/predictions-ingest.md, as 'rule N: ...'; empty when the request is valid."""
+    """Every failed rule of docs/predictions-ingest.md, as 'rule N: ...'; empty when the request is valid.
+    lineup: the season line-up, driver_code -> team (entries.teams)."""
     errors = [f"rule 1: {'/'.join(str(p) for p in e.absolute_path) or 'body'}: {e.message}"
               for e in Draft202012Validator(schema, format_checker=FormatChecker()).iter_errors(request)]
     if (request.get('season'), request.get('round')) not in rounds:
         errors.append(f"rule 2: season {request.get('season')} round {request.get('round')} is not on the calendar")
     drivers = [d for d in request.get('drivers', []) if isinstance(d, dict)]
     codes = [d.get('driver_code') for d in drivers]
-    repeated = sorted({str(c) for c in codes if codes.count(c) > 1})
-    missing, extra = sorted(lineup - set(codes)), sorted({str(c) for c in codes} - lineup)
-    for label, found in (('repeated', repeated), ('missing', missing), ('not on the line-up', extra)):
-        if found:
-            errors.append(f"rule 3: drivers {label}: {', '.join(found)}")
+    reserves = [r for r in request.get('reserves', []) if isinstance(r, dict)]
+    errors += entries.lineup_errors(codes, reserves, lineup, 3)
+    errors += entries.reserve_errors(reserves, set(codes), lineup, 3)
     for d in drivers:
         for key in ('p_win', 'p_podium'):
             if not (_number(d.get(key)) and 0 < d[key] < 1):
@@ -167,13 +169,14 @@ def fresh_tables(out: Path, cache: Path, labels: pd.DataFrame) -> dict[str, pd.D
 
 
 def predict_race(out: Path, tables: dict[str, pd.DataFrame], labels: pd.DataFrame, history: features.History,
-                 race: dict[str, Any], lineup: pd.DataFrame, stage: str,
+                 race: dict[str, Any], entered: pd.DataFrame, stage: str,
                  round_name: str = features.CURRENT_ROUND) -> list[dict[str, Any]]:
     """One race's drivers for a request: odds from the frozen model (the backtest's own fit_predict) and the
-    win model's top factors, in log-odds."""
-    entrants = lineup[['driver_id', 'driver_number', 'constructor_id']]
+    win model's top factors, in log-odds. entered: the weekend's entrants (entries.entry_list): driver_id,
+    driver_code, driver_number, constructor_id."""
+    entrants = entered[['driver_id', 'driver_number', 'constructor_id']]
     if stage == 'post_quali':
-        grid, source = live_grid(out, race['race_id'], lineup)
+        grid, source = live_grid(out, race['race_id'], entered)
         entrants = entrants.merge(grid, on='driver_id', how='left')
         unknown = int(entrants['grid'].isna().sum())
         print(f"round {race['round']}: grid from {source}" + (f'; {unknown} drivers without a slot' if unknown else ''))
@@ -203,7 +206,7 @@ def predict_race(out: Path, tables: dict[str, pd.DataFrame], labels: pd.DataFram
     contributions = z * coef
     field_mean = contributions.mean(axis=0)
 
-    codes = dict(zip(lineup['driver_id'], lineup['driver_code'], strict=True))
+    codes = dict(zip(entered['driver_id'], entered['driver_code'], strict=True))
     drivers = []
     for i, driver_id in enumerate(test['driver_id']):
         top = np.argsort(-np.abs(contributions[i] - field_mean), kind='stable')[:TOP_FACTORS]
@@ -316,17 +319,22 @@ def run(out: Path, calendar: pd.DataFrame, lineup: pd.DataFrame, schema: dict[st
     tables = fresh_tables(out, cache, labels) if cache is not None else features.feature_tables(out, (stage,))
     history = features.History(out, '9999-12-31')
     generated_at = datetime.now(UTC).replace(microsecond=0).isoformat().replace('+00:00', 'Z')
-    known, codes = calendar_rounds(calendar), set(lineup['driver_code'])
+    known, codes = calendar_rounds(calendar), entries.teams(lineup)
+    driver_ids = entries.known_driver_ids(out)
 
     built, failed = [], 0
     for row in races.to_dict('records'):
         race = race_dict(pd.Series(row))
         try:
-            drivers = predict_race(out, tables, labels, history, race, lineup, stage)
+            entered, reserves, note = entries.entry_list(out, race['race_id'], stage, lineup, driver_ids)
+            if note:
+                print(f"round {race['round']}: {note}")
+            drivers = predict_race(out, tables, labels, history, race, entered, stage)
         except ValueError as error:
             print(f"round {race['round']} {row['name']}: {error}; nothing was written or sent.")
             return 1
-        request = build_request(race['season'], race['round'], stage, model_version, generated_at, drivers)
+        request = build_request(race['season'], race['round'], stage, model_version, generated_at, drivers,
+                                reserves)
         errors = validate(json.loads(json.dumps(request)), schema, codes, known)
         if errors:
             failed += 1

@@ -8,7 +8,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from pitwall_model import publish, results
+from pitwall_model import entries, publish, results
 
 from .test_publish import TOKEN, FakeApp
 
@@ -17,7 +17,7 @@ LINEUP = publish.load_lineup(Path('lineup_2027.csv'))
 CALENDAR = publish.load_calendar(Path('calendar_2027.csv'))
 SPRINTS = {(int(s), int(r)): str(x).lower() == 'true'
            for s, r, x in zip(CALENDAR['season'], CALENDAR['round'], CALENDAR['is_sprint'], strict=True)}
-CODES = set(LINEUP['driver_code'])
+CODES = entries.teams(LINEUP)
 
 
 @pytest.fixture(scope='module')
@@ -29,10 +29,12 @@ def session_rows(session: str, race_id: str = '2027-01-bahrain') -> list[dict]:
     """22 Jolpica-shaped rows: 20 classified, one retirement, one non-start; the last starter from the pit lane."""
     table = results.POINTS[session]
     rows = []
-    for i, driver_id in enumerate(LINEUP['driver_id']):
+    for i, (driver_id, code, number, constructor) in enumerate(
+            LINEUP[['driver_id', 'driver_code', 'driver_number', 'constructor_id']].itertuples(index=False)):
         text, status = (str(i + 1), 'Finished' if i < 15 else 'Lapped') if i < 20 else (
             ('R', 'Retired') if i == 20 else ('W', 'Did not start'))
-        rows.append({'race_id': race_id, 'season': 2027, 'round': 1, 'driver_id': driver_id,
+        rows.append({'race_id': race_id, 'season': 2027, 'round': 1, 'driver_id': driver_id, 'driver_code': code,
+                     'driver_number': number, 'constructor_id': constructor,
                      'grid': 0 if i == 19 else i + 1, 'position': i + 1, 'position_text': text,
                      'points': float(table[i]) if i < len(table) else 0.0, 'status': status})
     return rows
@@ -125,15 +127,38 @@ def test_classified_positions_must_start_at_1(tmp_path, schema):
     assert any('start at 2' in e for e in check(request, schema))
 
 
-def test_a_driver_off_the_line_up_is_caught(tmp_path, schema):
-    out = write_weekend(tmp_path)
+def with_reserve(out: Path) -> Path:
+    """Row 5 (HUL, Audi) replaced by a reserve, RES #45, in the race; the sprint keeps HUL."""
     path = out / 'parquet' / 'jolpica' / 'results' / '2027-01.parquet'
     df = pd.read_parquet(path)
-    df.loc[5, 'driver_id'] = 'reserve_driver'
+    df.loc[5, ['driver_id', 'driver_code', 'driver_number']] = ['rae_serve', 'RES', 45]
     df.to_parquet(path, index=False)
-    errors = check(results.build(out, bahrain(), LINEUP), schema)
-    assert any(e.startswith('rule 4:') and 'not on the line-up' in e for e in errors)
-    assert any(e.startswith('rule 4:') and 'missing' in e for e in errors)
+    return out
+
+
+def test_a_reserve_without_an_openf1_name_stops(tmp_path):
+    out = with_reserve(write_weekend(tmp_path))
+    with pytest.raises(ValueError, match='reserve RES .*OpenF1 has no entry list naming him'):
+        results.build(out, bahrain(), LINEUP)
+
+
+def test_a_reserve_is_sent_with_his_name_team_and_number(tmp_path, schema):
+    out = with_reserve(write_weekend(tmp_path))
+    for table, rows in (('sessions', [{'race_id': '2027-01-bahrain', 'session_key': 9, 'session_name': 'Race'}]),
+                        ('drivers', [{'race_id': '2027-01-bahrain', 'session_key': 9, 'driver_number': 45,
+                                      'name_acronym': 'RES', 'first_name': 'Rae', 'last_name': 'Serve',
+                                      'full_name': 'Rae SERVE', 'team_name': 'Audi F1'}])):
+        folder = out / 'parquet' / 'openf1' / table
+        folder.mkdir(parents=True)
+        pd.DataFrame(rows).to_parquet(folder / '2027-01.parquet', index=False)
+    request = results.build(out, bahrain(), LINEUP)
+    assert request['reserves'] == [{'driver_code': 'RES', 'full_name': 'Rae Serve', 'team': 'Audi',
+                                    'driver_number': 45}]
+    assert 'RES' in {e['driver_code'] for e in request['race']} and 'HUL' not in {e['driver_code'] for e in request['race']}
+    assert 'HUL' in {e['driver_code'] for e in request['sprint']}
+    assert check(request, schema) == []
+    assert any('neither on the line-up nor in reserves: RES' in e
+               for e in check({k: v for k, v in request.items() if k != 'reserves'}, schema))
 
 
 @pytest.mark.parametrize('text,status,expected', [

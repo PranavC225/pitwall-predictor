@@ -5,11 +5,31 @@
   "description": "The body the Python model POSTs to the app. Rules the schema cannot express (each line-up driver exactly once, sums of 1 and 3, p_podium at least p_win) are listed in docs/predictions-ingest.md and must be checked by the app.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["season", "round", "stage", "model_version", "generated_at", "drivers"],
+  "required": [
+    "season",
+    "round",
+    "stage",
+    "model_version",
+    "generated_at",
+    "drivers"
+  ],
   "properties": {
-    "season": { "type": "integer", "minimum": 2027 },
-    "round": { "type": "integer", "minimum": 1, "maximum": 30 },
-    "stage": { "enum": ["pre_season", "race_week", "post_quali"] },
+    "season": {
+      "type": "integer",
+      "minimum": 2027
+    },
+    "round": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 30
+    },
+    "stage": {
+      "enum": [
+        "pre_season",
+        "race_week",
+        "post_quali"
+      ]
+    },
     "model_version": {
       "type": "string",
       "pattern": "^pitwall-model/r[0-9]+@[0-9a-f]{7,40}$",
@@ -25,31 +45,66 @@
       "type": "array",
       "minItems": 20,
       "maxItems": 26,
-      "items": { "$ref": "#/$defs/driver" }
+      "items": {
+        "$ref": "#/$defs/driver"
+      }
+    },
+    "reserves": {
+      "description": "Absent or empty when no reserve drives.",
+      "type": "array",
+      "maxItems": 11,
+      "items": {
+        "$ref": "#/$defs/reserve"
+      }
     }
   },
   "$defs": {
-    "probability": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1 },
+    "probability": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "exclusiveMaximum": 1
+    },
     "driver": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["driver_code", "p_win", "p_podium", "factors"],
+      "required": [
+        "driver_code",
+        "p_win",
+        "p_podium",
+        "factors"
+      ],
       "properties": {
-        "driver_code": { "type": "string", "pattern": "^[A-Z]{3}$" },
-        "p_win": { "$ref": "#/$defs/probability" },
-        "p_podium": { "$ref": "#/$defs/probability" },
+        "driver_code": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        },
+        "p_win": {
+          "$ref": "#/$defs/probability"
+        },
+        "p_podium": {
+          "$ref": "#/$defs/probability"
+        },
         "factors": {
           "type": "array",
           "minItems": 1,
           "maxItems": 5,
-          "items": { "$ref": "#/$defs/factor" }
+          "items": {
+            "$ref": "#/$defs/factor"
+          }
         }
       }
     },
     "factor": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["factor", "raw_value", "value", "weight", "contribution", "field_mean"],
+      "required": [
+        "factor",
+        "raw_value",
+        "value",
+        "weight",
+        "contribution",
+        "field_mean"
+      ],
       "properties": {
         "factor": {
           "type": "string",
@@ -57,13 +112,60 @@
           "description": "A model input: a feature name, or missing:<feature> for its missing-value flag."
         },
         "raw_value": {
-          "type": ["number", "null"],
+          "type": [
+            "number",
+            "null"
+          ],
           "description": "The feature in its own units; null when it was unknown and imputed. 1 for a missing: flag."
         },
-        "value": { "type": "number", "description": "The input as the model sees it: imputed, then standardised." },
-        "weight": { "type": "number", "description": "The win model's coefficient for this input." },
-        "contribution": { "type": "number", "description": "value × weight: log-odds of winning." },
-        "field_mean": { "type": "number", "description": "Mean contribution of this input over all drivers of the race." }
+        "value": {
+          "type": "number",
+          "description": "The input as the model sees it: imputed, then standardised."
+        },
+        "weight": {
+          "type": "number",
+          "description": "The win model's coefficient for this input."
+        },
+        "contribution": {
+          "type": "number",
+          "description": "value × weight: log-odds of winning."
+        },
+        "field_mean": {
+          "type": "number",
+          "description": "Mean contribution of this input over all drivers of the race."
+        }
+      }
+    },
+    "reserve": {
+      "description": "A driver not on the season line-up who drives this weekend, standing in for a driver of the team given. The app stores him as a reserve of that team.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "driver_code",
+        "full_name",
+        "team",
+        "driver_number"
+      ],
+      "properties": {
+        "driver_code": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        },
+        "full_name": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 80
+        },
+        "team": {
+          "description": "The team's name as on the season line-up (the app's teams.name).",
+          "type": "string",
+          "minLength": 1
+        },
+        "driver_number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 99
+        }
       }
     }
   }

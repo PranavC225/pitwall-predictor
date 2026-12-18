@@ -18,7 +18,7 @@ from jsonschema import Draft202012Validator
 
 from pitwall_collect.history import read_folder
 
-from . import publish
+from . import entries, publish
 
 RACE_POINTS = (25, 18, 15, 12, 10, 8, 6, 4, 2, 1)
 SPRINT_POINTS = (8, 7, 6, 5, 4, 3, 2, 1)
@@ -50,7 +50,7 @@ def status_for(position_text: str, status: str) -> str:
     raise ValueError(f'unknown Jolpica positionText {position_text!r} (status {status!r})')
 
 
-def entries(rows: pd.DataFrame, session: str, codes: dict[str, str]) -> list[dict[str, Any]]:
+def session_entries(rows: pd.DataFrame, session: str, codes: dict[str, str]) -> list[dict[str, Any]]:
     """Collector rows (driver_id, grid, position_text, status) as request entries, in finishing order."""
     out = []
     for row in rows.to_dict('records'):
@@ -82,6 +82,8 @@ def build(out: Path, race: dict[str, Any], lineup: pd.DataFrame) -> dict[str, An
     season, round_number = int(race['season']), int(race['round'])
     race_id = f"{season}-{round_number:02d}-{race['circuit_id']}"
     codes = dict(zip(lineup['driver_id'], lineup['driver_code'], strict=True))
+    team_of = dict(zip(lineup['constructor_id'], lineup['team'], strict=False))
+    reserves: dict[str, dict[str, Any]] = {}
     request: dict[str, Any] = {'season': season, 'round': round_number}
     sessions = ('race', 'sprint') if _bool(race['is_sprint']) else ('race',)
     for session in sessions:
@@ -92,18 +94,37 @@ def build(out: Path, race: dict[str, Any], lineup: pd.DataFrame) -> dict[str, An
         if found != {race_id}:
             raise ValueError(f"the collector's {season} round {round_number} is {sorted(found)}, "
                              f'the calendar says {race_id}')
-        request[session] = entries(rows, session, codes)
+        for row in rows[~rows['driver_id'].isin(lineup['driver_id'])].to_dict('records'):
+            if row['driver_id'] not in reserves:
+                reserves[row['driver_id']] = reserve(out, race_id, row, team_of)
+        request[session] = session_entries(rows, session, codes | {k: r['driver_code'] for k, r in reserves.items()})
+    if reserves:
+        request['reserves'] = list(reserves.values())
     return request
+
+
+def reserve(out: Path, race_id: str, row: dict[str, Any], team_of: dict[str, str]) -> dict[str, Any]:
+    """A Jolpica entrant who is not on the season line-up: his team from his constructor, his name from the
+    weekend's OpenF1 entry list."""
+    code, number = row['driver_code'], int(row['driver_number'])
+    if row['constructor_id'] not in team_of:
+        raise ValueError(f"reserve {code} ({row['driver_id']}): constructor {row['constructor_id']!r} is not on the line-up")
+    entered, _ = entries.openf1_drivers(out, race_id, ('Race', 'Sprint', 'Qualifying', 'Sprint Qualifying'))
+    match = entered[(entered['name_acronym'] == code) | (entered['driver_number'] == number)]
+    if match.empty:
+        raise ValueError(f"reserve {code} ({row['driver_id']}): OpenF1 has no entry list naming him for {race_id}")
+    return {'driver_code': code, 'full_name': entries.full_name(match.iloc[0].to_dict()),
+            'team': team_of[row['constructor_id']], 'driver_number': number}
 
 
 def _bool(x: Any) -> bool:
     return x if isinstance(x, bool) else str(x).strip().lower() == 'true'
 
 
-def validate(request: dict[str, Any], schema: dict[str, Any], lineup: set[str],
+def validate(request: dict[str, Any], schema: dict[str, Any], lineup: dict[str, str],
              calendar: dict[tuple[int, int], bool]) -> list[str]:
     """Every failed rule of docs/results-ingest.md, as 'rule N: ...'; empty when the request is valid.
-    calendar: (season, round) -> is_sprint."""
+    lineup: the season line-up, driver_code -> team (entries.teams). calendar: (season, round) -> is_sprint."""
     errors = [f"rule 1: {'/'.join(str(p) for p in e.absolute_path) or 'body'}: {e.message}"
               for e in Draft202012Validator(schema).iter_errors(request)]
     key = (request.get('season'), request.get('round'))
@@ -112,16 +133,15 @@ def validate(request: dict[str, Any], schema: dict[str, Any], lineup: set[str],
     elif calendar[key] != ('sprint' in request):
         errors.append('rule 3: a sprint weekend needs a sprint result' if calendar[key]
                       else 'rule 3: not a sprint weekend, but the request has a sprint result')
+    reserves = [r for r in request.get('reserves', []) if isinstance(r, dict)]
+    used: set[Any] = set()
     for session in ('race', 'sprint'):
         rows = [e for e in request.get(session, []) if isinstance(e, dict)] if session in request else None
         if rows is None:
             continue
         codes = [e.get('driver_code') for e in rows]
-        repeated = sorted({str(c) for c in codes if codes.count(c) > 1})
-        missing, extra = sorted(lineup - set(codes)), sorted({str(c) for c in codes} - lineup)
-        for label, found in (('repeated', repeated), ('missing', missing), ('not on the line-up', extra)):
-            if found:
-                errors.append(f"rule 4: {session}: drivers {label}: {', '.join(found)}")
+        used |= set(codes)
+        errors += entries.lineup_errors(codes, reserves, lineup, 4, f'{session}: ')
         # Unique and starting at 1, not necessarily 1..k: after a post-race disqualification Jolpica can leave a
         # gap (2023 United States: 1-15, 19, 20; 2024 Belgium: 1-18, 20).
         classified = [e['finish_position'] for e in rows if isinstance(e.get('finish_position'), int)]
@@ -142,6 +162,7 @@ def validate(request: dict[str, Any], schema: dict[str, Any], lineup: set[str],
             status = e.get('status')
             if (status == 'finished' and finish is None) or (status in ('dns', 'dsq') and finish is not None):
                 errors.append(f"rule 8: {session}: {e.get('driver_code')} is {status} with finish_position {finish}")
+    errors += entries.reserve_errors(reserves, used, lineup, 4)
     return errors
 
 
@@ -180,7 +201,7 @@ def run(out: Path, calendar: pd.DataFrame, lineup: pd.DataFrame, schema: dict[st
         return 1
     sprint = {(int(s), int(r)): _bool(x) for s, r, x in zip(calendar['season'], calendar['round'],
                                                            calendar['is_sprint'], strict=True)}
-    codes = set(lineup['driver_code'])
+    codes = entries.teams(lineup)
     built = []
     for race in races.to_dict('records'):
         label = f"round {race['round']} {race['name']}"

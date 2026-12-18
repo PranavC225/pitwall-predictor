@@ -25,7 +25,7 @@ All commands run in Docker, from this folder. The `dev` service mounts `../f1-co
 
 ```bash
 docker compose build dev
-docker compose run --rm dev pytest                        # 151 tests (synthetic collector output, a fake ingest endpoint, real-data checks), 13 strict xfails
+docker compose run --rm dev pytest                        # 173 tests (synthetic collector output, a fake ingest endpoint, real-data checks), 13 strict xfails
 docker compose run --rm dev python -m pitwall_model --rebuild   # features (about 3 min), dev backtest, report
 docker compose run --rm dev python -m pitwall_model       # reuses data/features
 docker compose run --rm dev python -m pitwall_model tune  # choose the current round's settings on dev only; writes reports/tuning_<round>.json
@@ -36,7 +36,8 @@ docker compose run --rm dev python -m pitwall_model dryrun --lineup lineup_2027.
 docker compose run --rm dev python -m pitwall_model publish --season 2027 --stage pre_season --dry-run  # writes out/requests/, sends nothing
 docker compose run --rm dev python -m pitwall_model publish --season 2027 --stage pre_season [--round N]  # needs .env (see .env.example)
 # --stage race_week and post_quali work the same way for a coming race; post_quali needs the weekend collected with
-# --before-race. Race weekends run through scripts/weekend/ (docs/RUNBOOK.md).
+# --before-race. Race weekends run through scripts/weekend/ (docs/RUNBOOK.md). pre_season sends lineup_2027.csv;
+# the later stages and publish-results send the weekend's OpenF1 entry list, naming any reserve (pitwall_model/entries.py).
 # Send a weekend's results (docs/results-ingest.md), validated locally first; --dry-run writes out/results/.
 docker compose run --rm dev python -m pitwall_model publish-results --season 2027 --round N [--dry-run]
 # Once per feature round, after its features are committed: score 2026 and log it in reports/rounds.json.

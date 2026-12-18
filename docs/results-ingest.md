@@ -18,6 +18,7 @@ The data comes from Jolpica through the collector (`actors/f1-collector`, tables
 | `round` | integer | Round number in the app's `races` table for that season. |
 | `race` | array | The race result: one entry per driver on the line-up. |
 | `sprint` | array | The sprint result, in the same shape. Present on a sprint weekend, absent otherwise. |
+| `reserves` | array, optional | The drivers in `race` or `sprint` who are not on the season line-up: `driver_code`, `full_name`, `team` and `driver_number`, exactly as in `docs/predictions-ingest.md` (Reserves). Left out when no reserve drove. |
 
 Each entry in `race` and `sprint`:
 
@@ -30,6 +31,14 @@ Each entry in `race` and `sprint`:
 | `points` | number 0–25 | Championship points scored in this session. |
 
 The entries are sent in finishing order, classified drivers first; the order carries no meaning.
+
+**Where the drivers come from.** Jolpica's result lists say who drove. A driver not on the season line-up is a reserve: his team is the line-up team of his constructor, and his name comes from the weekend's OpenF1 entry list (Race, Sprint, Qualifying or Sprint Qualifying). If OpenF1 has no entry naming him, the sender stops and sends nothing. For example, 2026 round 19 (Mexico City) is sent with Hirakawa for Haas in place of Ocon:
+
+```json
+"reserves": [
+  { "driver_code": "HIR", "full_name": "Ryo Hirakawa", "team": "Haas F1 Team", "driver_number": 50 }
+]
+```
 
 ### Status mapping
 
@@ -71,7 +80,7 @@ The app accepts a request only if every rule holds. On any failure it stores not
 1. The body is valid against `docs/results-ingest.schema.json`.
 2. `season` and `round` name an existing race in `races`.
 3. **Sprint:** a `sprint` list is present if and only if the race is a sprint weekend (`races.is_sprint`).
-4. **Line-up:** in `race`, and in `sprint` if present, every driver on the season's line-up appears exactly once. No `driver_code` is repeated, none is missing, and none is outside the line-up. For 2027 the line-up is `actors/f1-model/lineup_2027.csv`, which the app's `drivers` table matches.
+4. **Line-up:** in `race`, and in `sprint` if present, every driver appears once and is either on the season's line-up or named in `reserves`. Each team has exactly two drivers per list, a reserve counting for the team `reserves` gives him; so a line-up driver may be missing only when a reserve of his team stands in. Every driver in `reserves` drives in `race` or `sprint`, is not on the season line-up, names a team on it, and is listed once. For 2027 the line-up is `actors/f1-model/lineup_2027.csv`, which the app's `drivers` table matches.
 5. **Classified positions:** in each list, the non-null `finish_position` values are unique and the smallest is 1. They need not run 1 to k without a gap: after a post-race disqualification Jolpica can leave one (2023 United States: 1–15, 19, 20; 2024 Belgium: 1–18, 20).
 6. **Grid:** in each list, the non-null `grid` values are unique. Several pit-lane starters all have `null`.
 7. **Points:** each entry's `points` equals the 2025+ table for its `finish_position`, within 1e-9. Race: 25, 18, 15, 12, 10, 8, 6, 4, 2, 1 for positions 1–10; sprint: 8, 7, 6, 5, 4, 3, 2, 1 for positions 1–8; 0 otherwise, and 0 when not classified. There is no fastest-lap point.
@@ -85,6 +94,7 @@ Rules 2 to 8 are beyond what JSON Schema can express, so the app checks them in 
 
 - **Replacement:** a valid request replaces the stored results of that race (race and sprint), in one transaction. Sending the same weekend again is safe; that is how a result changed by the stewards after the race is corrected.
 - **Race results:** one `results` row per driver: `grid_position` ← `grid`, `finish_position`, `status`, and `points` (a new column), with `driver_id` looked up by `driver_code` and `is_sample` false.
+- **Reserves:** stored before the results, as in `docs/predictions-ingest.md`: a driver in `reserves` whom the app does not know is added to `drivers` as a reserve of the team named; a known one is reused.
 - **Sprint results:** the same shape in a sprint table of the app's choosing.
 - **After storing:** the app rescores the race (its scoreboard of base and news odds against the result).
 - **Responses:**
@@ -98,5 +108,5 @@ The sender prints the stored counts, stops at the first `401` or `422` and print
 ## Open points for the app
 
 - **Table changes:** `results` needs a `points` column, a sprint table is needed, and the sample rows (`is_sample` true) for a race should go when its real result arrives.
-- **Substitute drivers:** a reserve who starts in place of a line-up driver is outside the line-up, so rule 4 fails and the sender stops before sending. The line-up (both `lineup_2027.csv` and the app's `drivers`) has to gain the reserve first. A later version could send the line-up per race.
-- **Shortened races:** a race stopped early scores reduced points (2021 Belgium). Rule 7 then fails locally and nothing is sent. The fix is a decision for then: a per-race points scale in the request, or a manual entry.
+- **Reserves:** the endpoint accepts `reserves` and stores them as above (the same handling as the predictions endpoint).
+- **Shortened races (decided 18 December 2026: stop and fix by hand):** a race stopped early scores reduced points (2021 Belgium). Rule 7 then fails locally and nothing is sent; that race's result is entered in the app by hand. The contract has no reduced-points scale.
