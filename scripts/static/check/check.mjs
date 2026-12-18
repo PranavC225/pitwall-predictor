@@ -1,7 +1,7 @@
 // Loads every route of the static build in Chromium, each as a fresh deep link, and fails on any server-function
 // call or request that is not one of the site's own files (docs/MIGRATION.md, step 3). Run by scripts/static/check.sh.
 //   node scripts/static/check/check.mjs [site dir, default dist/client]
-import { readFile, stat } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
 import { chromium } from "playwright";
@@ -95,6 +95,32 @@ function expand(route, values) {
   return values[first].flatMap((v) => expand(route.replace(`$${first}`, v), values));
 }
 
+// A server function behind a click is invisible to page loads, so the source is checked too: every component
+// that calls useServerFn must be exported through adminOnly() (hidden in the static build) or be useSimulate.
+async function serverFnUsers(dir = "src") {
+  const bad = [];
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const file = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (!["src/test", "src/routes/api"].includes(file)) bad.push(...(await serverFnUsers(file)));
+    } else if (/\.tsx?$/.test(file) && !file.endsWith(".functions.ts")) {
+      const text = await readFile(file, "utf8");
+      if (
+        text.includes("useServerFn(") &&
+        !text.includes("adminOnly(") &&
+        file !== "src/lib/use-simulate.ts"
+      )
+        bad.push(file);
+    }
+  }
+  return bad;
+}
+const unguarded = await serverFnUsers();
+if (unguarded.length) {
+  console.log(`FAIL server functions called outside adminOnly(): ${unguarded.join(", ")}`);
+  process.exit(1);
+}
+
 const server = http.createServer((req, res) =>
   serve(req, res).catch(() => res.writeHead(500).end()),
 );
@@ -116,6 +142,11 @@ async function check(route, act) {
       problems.push(`server call: ${url.pathname}`);
     else if (!url.pathname.startsWith(BASE))
       problems.push(`request outside ${BASE}: ${url.pathname}`);
+    else if (
+      ["fetch", "xhr"].includes(req.resourceType()) &&
+      !url.pathname.startsWith(`${BASE}data/`)
+    )
+      problems.push(`data request outside ${BASE}data/: ${url.pathname}`);
   });
   page.on("response", (res) => {
     if (res.request().resourceType() !== "document" && res.status() >= 400)
@@ -162,7 +193,9 @@ for (const r of routes) {
   counts.set(kind, (counts.get(kind) ?? 0) + 1);
 }
 const kinds = [...counts].map(([k, n]) => (n > 1 ? `${k} (${n})` : k));
-console.log(`checked ${checked.length} page loads under ${BASE}: ${kinds.join(", ")}, lab simulation`);
+console.log(
+  `checked ${checked.length} page loads under ${BASE}: ${kinds.join(", ")}, lab simulation`,
+);
 for (const f of failures) console.log(`FAIL ${f.route}\n  ${f.problems.join("\n  ")}`);
 if (failures.length) {
   console.log(`${failures.length} of ${checked.length} page loads failed`);
