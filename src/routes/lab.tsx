@@ -1,7 +1,6 @@
 import { DriverLink, TeamLink } from "@/components/entity-links";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
 import { Play, RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
@@ -19,7 +18,7 @@ import {
 import { Slider } from "@/components/ui/slider";
 import { nextRound, pad2, STAGE_LABEL, todayISO } from "@/lib/format";
 import { defaultStage, isStage, STAGES, type Stage } from "@/lib/model";
-import { simulate } from "@/lib/pitwall.functions";
+import { useSimulate } from "@/lib/use-simulate";
 import {
   calendarQuery,
   driversQuery,
@@ -166,7 +165,7 @@ function Lab({
   const [sc, setSc] = useState(40);
   const [nSims, setNSims] = useState(10000);
 
-  const run = useServerFn(simulate);
+  const run = useSimulate();
   const sim = useMutation({
     mutationFn: () =>
       run({

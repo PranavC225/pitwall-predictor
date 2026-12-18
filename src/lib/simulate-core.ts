@@ -97,3 +97,21 @@ export function perturb(drivers: SimDriver[], params: SimParams, seedKey = ""): 
     p_podium: round(pPod[i] ?? 0),
   }));
 }
+
+/** The field a simulation perturbs: one race and stage's base odds joined to each driver's code and wet skill,
+ * ordered by code. Shared by the server's simulateRace and the static build's in-browser simulation. */
+export function simulationField(
+  preds: { driver_id: string; p_win: number }[],
+  drivers: { id: string; code: string; wet_skill: number }[],
+): SimDriver[] {
+  const byId = new Map(drivers.map((d) => [d.id, d]));
+  return preds
+    .map((p) => {
+      const d = byId.get(p.driver_id);
+      return d
+        ? { driver_id: p.driver_id, code: d.code, p_win: p.p_win, wet_skill: d.wet_skill }
+        : null;
+    })
+    .filter((r): r is NonNullable<typeof r> => r !== null)
+    .sort((a, b) => a.code.localeCompare(b.code));
+}

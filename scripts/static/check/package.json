@@ -1,0 +1,9 @@
+{
+  "name": "pitwall-static-check",
+  "private": true,
+  "type": "module",
+  "description": "Loads every route of the static build in Chromium (docs/MIGRATION.md, step 3). Its own package so the app's package.json and bun.lock stay Lovable's.",
+  "dependencies": {
+    "playwright": "1.66.1"
+  }
+}

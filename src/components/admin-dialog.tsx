@@ -1,4 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
+import { adminOnly } from "@/lib/admin-only";
 import { useServerFn } from "@tanstack/react-start";
 import { Lock, LockOpen } from "lucide-react";
 import { useState, type FormEvent } from "react";
@@ -25,7 +26,9 @@ const MESSAGE = {
   failed: "Could not check the token. Please try again.",
 } as const;
 
-export function AdminDialog() {
+export const AdminDialog = adminOnly(AdminDialogControl);
+
+function AdminDialogControl() {
   const token = useAdminToken();
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState("");

@@ -1,0 +1,204 @@
+// Loads every route of the static build in Chromium, each as a fresh deep link, and fails on any server-function
+// call or request that is not one of the site's own files (docs/MIGRATION.md, step 3). Run by scripts/static/check.sh.
+//   node scripts/static/check/check.mjs [site dir, default dist/client]
+import { readdir, readFile, stat } from "node:fs/promises";
+import http from "node:http";
+import path from "node:path";
+import { chromium } from "playwright";
+
+const SITE = path.resolve(process.argv[2] ?? "dist/client");
+const BASE = process.env.STATIC_BASE ?? "/pitwall-predictor/";
+const TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript",
+  ".css": "text/css",
+  ".json": "application/json",
+  ".svg": "image/svg+xml",
+  ".ttf": "font/ttf",
+  ".woff2": "font/woff2",
+  ".txt": "text/plain",
+  ".png": "image/png",
+  ".ico": "image/x-icon",
+};
+// Text that only an error or not-found page shows (src/routes/__root.tsx, src/lib/data/util.ts).
+const BROKEN = [
+  "Page not found",
+  "Could not load",
+  "This page didn't load",
+  "Something went wrong",
+];
+
+// GitHub Pages, roughly: files under the base path; a folder serves its index.html; anything else gets 404.html
+// with status 404.
+async function serve(req, res) {
+  const url = new URL(req.url, "http://localhost");
+  const send = async (file, status) => {
+    res.writeHead(status, {
+      "content-type": TYPES[path.extname(file)] ?? "application/octet-stream",
+    });
+    res.end(await readFile(file));
+  };
+  if (!url.pathname.startsWith(BASE)) {
+    res.writeHead(404).end();
+    return;
+  }
+  let file = path.join(SITE, decodeURIComponent(url.pathname.slice(BASE.length)));
+  if (!file.startsWith(SITE)) {
+    res.writeHead(403).end();
+    return;
+  }
+  try {
+    if ((await stat(file)).isDirectory()) file = path.join(file, "index.html");
+    await send(file, 200);
+  } catch {
+    await send(path.join(SITE, "404.html"), 404);
+  }
+}
+
+// The app's page routes, from the generated route tree: every full path except server routes under /api/.
+async function routePaths() {
+  const tree = await readFile("src/routeTree.gen.ts", "utf8");
+  const union = tree.match(/fullPaths:\s*((?:\|\s*'[^']*'\s*)+)/);
+  if (!union) throw new Error("no fullPaths union in src/routeTree.gen.ts");
+  return [...union[1].matchAll(/'([^']*)'/g)]
+    .map((m) => m[1])
+    .filter((p) => !p.startsWith("/api/"));
+}
+
+// Values for each route parameter, from the shipped data. A parameter without a source fails the check, so a
+// new route with a new parameter gets one added here.
+async function paramValues() {
+  const table = async (name) =>
+    JSON.parse(await readFile(path.join(SITE, "data", `${name}.json`), "utf8"));
+  const races = (await table("races")).filter((r) => r.season === 2027);
+  const drivers = await table("drivers");
+  const teams = await table("teams");
+  // teamSlug in src/lib/format.ts: teams have no slug column.
+  const teamSlug = (name) =>
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+  return {
+    round: races.map((r) => String(r.round)),
+    code: drivers.map((d) => d.code),
+    slug: teams.map((t) => teamSlug(t.name)),
+  };
+}
+
+function expand(route, values) {
+  const params = [...route.matchAll(/\$(\w+)/g)].map((m) => m[1]);
+  if (params.length === 0) return [route];
+  const [first] = params;
+  if (!values[first])
+    throw new Error(`route ${route}: no values for $${first}; add a source in paramValues()`);
+  return values[first].flatMap((v) => expand(route.replace(`$${first}`, v), values));
+}
+
+// A server function behind a click is invisible to page loads, so the source is checked too: every component
+// that calls useServerFn must be exported through adminOnly() (hidden in the static build) or be useSimulate.
+async function serverFnUsers(dir = "src") {
+  const bad = [];
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const file = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (!["src/test", "src/routes/api"].includes(file)) bad.push(...(await serverFnUsers(file)));
+    } else if (/\.tsx?$/.test(file) && !file.endsWith(".functions.ts")) {
+      const text = await readFile(file, "utf8");
+      if (
+        text.includes("useServerFn(") &&
+        !text.includes("adminOnly(") &&
+        file !== "src/lib/use-simulate.ts"
+      )
+        bad.push(file);
+    }
+  }
+  return bad;
+}
+const unguarded = await serverFnUsers();
+if (unguarded.length) {
+  console.log(`FAIL server functions called outside adminOnly(): ${unguarded.join(", ")}`);
+  process.exit(1);
+}
+
+const server = http.createServer((req, res) =>
+  serve(req, res).catch(() => res.writeHead(500).end()),
+);
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+const origin = `http://127.0.0.1:${server.address().port}`;
+const values = await paramValues();
+const routes = (await routePaths()).flatMap((r) => expand(r, values));
+
+const browser = await chromium.launch();
+const failures = [];
+const checked = [];
+async function check(route, act) {
+  const page = await browser.newPage();
+  const problems = [];
+  page.on("request", (req) => {
+    const url = new URL(req.url());
+    if (url.origin !== origin) problems.push(`request to another host: ${req.url()}`);
+    else if (url.pathname.includes("/_serverFn") || url.pathname.includes("/api/"))
+      problems.push(`server call: ${url.pathname}`);
+    else if (!url.pathname.startsWith(BASE))
+      problems.push(`request outside ${BASE}: ${url.pathname}`);
+    else if (
+      ["fetch", "xhr"].includes(req.resourceType()) &&
+      !url.pathname.startsWith(`${BASE}data/`)
+    )
+      problems.push(`data request outside ${BASE}data/: ${url.pathname}`);
+  });
+  page.on("response", (res) => {
+    if (res.request().resourceType() !== "document" && res.status() >= 400)
+      problems.push(`${res.status()} for ${new URL(res.url()).pathname}`);
+  });
+  page.on("requestfailed", (req) =>
+    problems.push(`failed: ${req.url()} (${req.failure()?.errorText})`),
+  );
+  page.on("pageerror", (err) => problems.push(`page error: ${err.message}`));
+  const url = `${origin}${BASE}${route.replace(/^\//, "")}`;
+  page.on("console", (msg) => {
+    if (msg.type() !== "error") return;
+    // A deep link's document comes from 404.html with status 404, as on GitHub Pages; Chrome logs that as an
+    // error. Failed subresources are caught by the response handler above.
+    if (msg.text().startsWith("Failed to load resource")) return;
+    problems.push(`console error: ${msg.text()}`);
+  });
+  try {
+    await page.goto(url, { waitUntil: "networkidle", timeout: 30_000 });
+    if (act) await act(page);
+    const text = await page.locator("body").innerText();
+    for (const marker of BROKEN) if (text.includes(marker)) problems.push(`page shows "${marker}"`);
+    if (text.trim().length < 50) problems.push("page is empty");
+  } catch (err) {
+    problems.push(String(err.message ?? err).split("\n")[0]);
+  }
+  await page.close();
+  checked.push(route);
+  if (problems.length) failures.push({ route, problems: [...new Set(problems)] });
+}
+
+for (const route of routes) await check(route);
+// The strategy lab simulates in the browser: running it must not call a server.
+await check("/lab#simulate", async (page) => {
+  await page.getByRole("button", { name: "Run simulation" }).click();
+  await page.getByText("Simulated odds").first().waitFor({ timeout: 15_000 });
+});
+
+await browser.close();
+server.close();
+const counts = new Map();
+for (const r of routes) {
+  const kind = r.split("/").length > 2 && r.split("/")[2] ? `/${r.split("/")[1]}/…` : r;
+  counts.set(kind, (counts.get(kind) ?? 0) + 1);
+}
+const kinds = [...counts].map(([k, n]) => (n > 1 ? `${k} (${n})` : k));
+console.log(
+  `checked ${checked.length} page loads under ${BASE}: ${kinds.join(", ")}, lab simulation`,
+);
+for (const f of failures) console.log(`FAIL ${f.route}\n  ${f.problems.join("\n  ")}`);
+if (failures.length) {
+  console.log(`${failures.length} of ${checked.length} page loads failed`);
+  process.exit(1);
+}
+console.log("all pages rendered with no server calls and no requests outside the site");
