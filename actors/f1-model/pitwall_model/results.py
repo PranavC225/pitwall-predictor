@@ -1,0 +1,244 @@
+"""Sends a race weekend's results to the app: one request per race, as docs/results-ingest.md defines it.
+Every request is checked locally against the schema and the rules first; nothing that fails is written or sent.
+
+    python -m pitwall_model publish-results --season 2027 --round N [--round M ...] [--dry-run]
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+from jsonschema import Draft202012Validator
+
+from pitwall_collect.history import read_folder
+
+from . import publish
+
+RACE_POINTS = (25, 18, 15, 12, 10, 8, 6, 4, 2, 1)
+SPRINT_POINTS = (8, 7, 6, 5, 4, 3, 2, 1)
+POINTS = {'race': RACE_POINTS, 'sprint': SPRINT_POINTS}
+TABLES = {'race': 'results', 'sprint': 'sprint_results'}
+FINISHED = re.compile(r'^(Finished|Lapped|\+\d+ Laps?)$')
+
+
+def load_schema(docs: Path) -> dict[str, Any]:
+    return json.loads((docs / 'results-ingest.schema.json').read_text())
+
+
+def points_for(session: str, finish_position: int | None) -> int:
+    table = POINTS[session]
+    return table[finish_position - 1] if finish_position is not None and finish_position <= len(table) else 0
+
+
+def status_for(position_text: str, status: str) -> str:
+    """Jolpica's positionText and status as the app's status. positionText decides; status only separates a
+    classified finish from a classified retirement, and a non-start from a retirement."""
+    if position_text.isdigit():
+        return 'finished' if FINISHED.match(status or '') else 'dnf'
+    if position_text in ('D', 'E'):
+        return 'dsq'
+    if position_text in ('W', 'F') or status == 'Did not start':
+        return 'dns'
+    if position_text in ('R', 'N'):
+        return 'dnf'
+    raise ValueError(f'unknown Jolpica positionText {position_text!r} (status {status!r})')
+
+
+def entries(rows: pd.DataFrame, session: str, codes: dict[str, str]) -> list[dict[str, Any]]:
+    """Collector rows (driver_id, grid, position_text, status) as request entries, in finishing order."""
+    out = []
+    for row in rows.to_dict('records'):
+        text = str(row['position_text'])
+        finish = int(text) if text.isdigit() else None
+        grid = None if pd.isna(row['grid']) or int(row['grid']) == 0 else int(row['grid'])  # 0: pit-lane start
+        out.append({'driver_code': codes.get(row['driver_id'], f"?{row['driver_id']}"), 'grid': grid,
+                    'finish_position': finish, 'status': status_for(text, row['status']),
+                    'points': _number(row['points'])})
+    return sorted(out, key=lambda e: (e['finish_position'] is None, e['finish_position'] or 0, e['driver_code']))
+
+
+def _number(x: Any) -> int | float:
+    x = float(x) if not pd.isna(x) else 0.0
+    return int(x) if x.is_integer() else x
+
+
+def _weekend(out: Path, table: str, season: int, round_number: int) -> pd.DataFrame:
+    folder = read_folder(out / 'parquet' / 'jolpica' / table)
+    if folder is None:
+        return pd.DataFrame()
+    df = folder.to_pandas()
+    return df[(df['season'] == season) & (df['round'] == round_number)]
+
+
+def build(out: Path, race: dict[str, Any], lineup: pd.DataFrame) -> dict[str, Any]:
+    """One race's request from the collector output. race: a calendar row (season, round, circuit_id,
+    is_sprint). Raises ValueError when the collector has no usable result for it."""
+    season, round_number = int(race['season']), int(race['round'])
+    race_id = f"{season}-{round_number:02d}-{race['circuit_id']}"
+    codes = dict(zip(lineup['driver_id'], lineup['driver_code'], strict=True))
+    request: dict[str, Any] = {'season': season, 'round': round_number}
+    sessions = ('race', 'sprint') if _bool(race['is_sprint']) else ('race',)
+    for session in sessions:
+        rows = _weekend(out, TABLES[session], season, round_number)
+        if rows.empty:
+            raise ValueError(f'no {session} result in the collector data for {season} round {round_number} yet')
+        found = set(rows['race_id'])
+        if found != {race_id}:
+            raise ValueError(f"the collector's {season} round {round_number} is {sorted(found)}, "
+                             f'the calendar says {race_id}')
+        request[session] = entries(rows, session, codes)
+    return request
+
+
+def _bool(x: Any) -> bool:
+    return x if isinstance(x, bool) else str(x).strip().lower() == 'true'
+
+
+def validate(request: dict[str, Any], schema: dict[str, Any], lineup: set[str],
+             calendar: dict[tuple[int, int], bool]) -> list[str]:
+    """Every failed rule of docs/results-ingest.md, as 'rule N: ...'; empty when the request is valid.
+    calendar: (season, round) -> is_sprint."""
+    errors = [f"rule 1: {'/'.join(str(p) for p in e.absolute_path) or 'body'}: {e.message}"
+              for e in Draft202012Validator(schema).iter_errors(request)]
+    key = (request.get('season'), request.get('round'))
+    if key not in calendar:
+        errors.append(f'rule 2: season {key[0]} round {key[1]} is not on the calendar')
+    elif calendar[key] != ('sprint' in request):
+        errors.append('rule 3: a sprint weekend needs a sprint result' if calendar[key]
+                      else 'rule 3: not a sprint weekend, but the request has a sprint result')
+    for session in ('race', 'sprint'):
+        rows = [e for e in request.get(session, []) if isinstance(e, dict)] if session in request else None
+        if rows is None:
+            continue
+        codes = [e.get('driver_code') for e in rows]
+        repeated = sorted({str(c) for c in codes if codes.count(c) > 1})
+        missing, extra = sorted(lineup - set(codes)), sorted({str(c) for c in codes} - lineup)
+        for label, found in (('repeated', repeated), ('missing', missing), ('not on the line-up', extra)):
+            if found:
+                errors.append(f"rule 4: {session}: drivers {label}: {', '.join(found)}")
+        # Unique and starting at 1, not necessarily 1..k: after a post-race disqualification Jolpica can leave a
+        # gap (2023 United States: 1-15, 19, 20; 2024 Belgium: 1-18, 20).
+        classified = [e['finish_position'] for e in rows if isinstance(e.get('finish_position'), int)]
+        if len(set(classified)) < len(classified):
+            errors.append(f'rule 5: {session}: classified positions repeated: '
+                          f'{sorted({p for p in classified if classified.count(p) > 1})}')
+        if classified and min(classified) != 1:
+            errors.append(f'rule 5: {session}: classified positions start at {min(classified)}, not 1')
+        grid = [e['grid'] for e in rows if isinstance(e.get('grid'), int)]
+        if len(set(grid)) < len(grid):
+            errors.append(f'rule 6: {session}: grid slots repeated: {sorted({g for g in grid if grid.count(g) > 1})}')
+        for e in rows:
+            finish = e.get('finish_position') if isinstance(e.get('finish_position'), int) else None
+            expected = points_for(session, finish)
+            if not isinstance(e.get('points'), (int, float)) or abs(e['points'] - expected) > 1e-9:
+                errors.append(f"rule 7: {session}: {e.get('driver_code')} has {e.get('points')} points, "
+                              f'the table gives {expected} for position {finish}')
+            status = e.get('status')
+            if (status == 'finished' and finish is None) or (status in ('dns', 'dsq') and finish is not None):
+                errors.append(f"rule 8: {session}: {e.get('driver_code')} is {status} with finish_position {finish}")
+    return errors
+
+
+def describe(request: dict[str, Any]) -> str:
+    parts = []
+    for session in ('race', 'sprint'):
+        if session in request:
+            rows = request[session]
+            winner = next((e['driver_code'] for e in rows if e['finish_position'] == 1), '?')
+            classified = sum(e['finish_position'] is not None for e in rows)
+            parts.append(f'{session}: {len(rows)} drivers, P1 {winner}, {classified} classified, '
+                         f"{sum(e['points'] for e in rows):g} points")
+    return '; '.join(parts)
+
+
+def stored(body: dict[str, Any]) -> str:
+    s = body.get('stored', {})
+    return f"stored {s.get('race', '?')} race results, {s.get('sprint', 0)} sprint results"
+
+
+def results_url(config: dict[str, str]) -> str:
+    """INGEST_RESULTS_URL if set, else INGEST_URL with its last path segment /predictions swapped for /results."""
+    if config.get('INGEST_RESULTS_URL'):
+        return config['INGEST_RESULTS_URL']
+    url = config.get('INGEST_URL', '')
+    if not url.rstrip('/').endswith('/predictions'):
+        raise ValueError('set INGEST_RESULTS_URL, or INGEST_URL ending in /api/admin/predictions')
+    return url.rstrip('/').removesuffix('/predictions') + '/results'
+
+
+def run(out: Path, calendar: pd.DataFrame, lineup: pd.DataFrame, schema: dict[str, Any], rounds: list[int],
+        dry_run: bool, out_dir: Path, url: str | None = None, token: str | None = None) -> int:
+    races = calendar[calendar['round'].isin(rounds)].sort_values('round')
+    if races.empty or len(races) != len(set(rounds)):
+        print(f'rounds {sorted(set(rounds) - set(races["round"]))} are not on the calendar')
+        return 1
+    sprint = {(int(s), int(r)): _bool(x) for s, r, x in zip(calendar['season'], calendar['round'],
+                                                           calendar['is_sprint'], strict=True)}
+    codes = set(lineup['driver_code'])
+    built = []
+    for race in races.to_dict('records'):
+        label = f"round {race['round']} {race['name']}"
+        try:
+            request = build(out, race, lineup)
+        except ValueError as error:
+            print(f'{label}: {error}; nothing was written or sent.')
+            return 1
+        errors = validate(json.loads(json.dumps(request)), schema, codes, sprint)
+        if errors:
+            print(f'{label}: fails local validation; nothing was written or sent.')
+            for error in errors[:20]:
+                print('  ' + error)
+            return 1
+        built.append((request, label))
+
+    if dry_run:
+        out_dir.mkdir(parents=True, exist_ok=True)
+        for request, label in built:
+            path = out_dir / f"{request['season']}-{request['round']}.json"
+            path.write_text(json.dumps(request, indent=1) + '\n')
+            print(f'{label}: {describe(request)} -> {path}')
+        print(f'dry run: {len(built)} requests written, nothing sent.')
+        return 0
+    if not url or not token:
+        print('INGEST_URL and INGEST_TOKEN must be set (actors/f1-model/.env) to send.')
+        return 1
+    for request, label in built:
+        print(f'{label}: {describe(request)}')
+    return publish.send_all([r for r, _ in built], url, token, stored=stored)
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog='pitwall_model publish-results')
+    parser.add_argument('--season', type=int, required=True)
+    parser.add_argument('--round', type=int, action='append', dest='rounds', required=True,
+                        help='one race (repeatable)')
+    parser.add_argument('--dry-run', action='store_true', help='write the requests to --out and send nothing')
+    parser.add_argument('--lineup', type=Path)
+    parser.add_argument('--calendar', type=Path)
+    parser.add_argument('--out', type=Path, default=Path('out/results'))
+    parser.add_argument('--env', type=Path, default=Path('.env'))
+    parser.add_argument('--data', type=Path, default=Path(os.environ.get('PITWALL_DATA', 'data')))
+    parser.add_argument('--docs', type=Path, default=Path(os.environ.get('PITWALL_DOCS', '../../docs')))
+    args = parser.parse_args(argv)
+
+    calendar = publish.load_calendar(args.calendar or Path(f'calendar_{args.season}.csv'))
+    calendar = calendar[calendar['season'] == args.season]
+    lineup = publish.load_lineup(args.lineup or Path(f'lineup_{args.season}.csv'))
+    url = token = None
+    if not args.dry_run:
+        config = publish.load_config(args.env, ('INGEST_URL', 'INGEST_TOKEN', 'INGEST_RESULTS_URL'))
+        try:
+            url = results_url(config)
+            publish.check_url(url)
+        except ValueError as error:
+            print(error)
+            return 1
+        token = config['INGEST_TOKEN']
+    return run(args.data, calendar, lineup, load_schema(args.docs), args.rounds, args.dry_run, args.out,
+               url=url, token=token)
