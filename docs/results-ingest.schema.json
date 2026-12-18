@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/PranavC225/pitwall-predictor/docs/results-ingest.schema.json",
+  "title": "Pitwall results ingest request",
+  "description": "One race weekend's results, sent by the Python job to POST /api/admin/results. Rules 2 to 8 of docs/results-ingest.md are checked in code.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["season", "round", "race"],
+  "properties": {
+    "season": { "type": "integer", "minimum": 2027 },
+    "round": { "type": "integer", "minimum": 1, "maximum": 30 },
+    "race": { "$ref": "#/$defs/session" },
+    "sprint": { "$ref": "#/$defs/session" }
+  },
+  "$defs": {
+    "session": {
+      "type": "array",
+      "minItems": 20,
+      "maxItems": 26,
+      "items": { "$ref": "#/$defs/entry" }
+    },
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["driver_code", "grid", "finish_position", "status", "points"],
+      "properties": {
+        "driver_code": { "type": "string", "pattern": "^[A-Z]{3}$" },
+        "grid": {
+          "description": "Starting slot; null for a pit-lane start or no slot.",
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "maximum": 26
+        },
+        "finish_position": {
+          "description": "Classified position; null if not classified.",
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "maximum": 26
+        },
+        "status": { "enum": ["finished", "dnf", "dns", "dsq"] },
+        "points": { "type": "number", "minimum": 0, "maximum": 25 }
+      }
+    }
+  }
+}

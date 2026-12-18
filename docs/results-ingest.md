@@ -1,0 +1,102 @@
+# Results ingest: Python job to app
+
+After each race, the Python job (`actors/f1-model`, `python -m pitwall_model publish-results`) sends that weekend's results to the app as JSON: the race and, on a sprint weekend, the sprint. The app checks the request, stores it, and answers. This document is the contract; the schema is `docs/results-ingest.schema.json` (JSON Schema 2020-12). The sender was built on 18 December 2026; the app side is not built yet.
+
+The data comes from Jolpica through the collector (`actors/f1-collector`, tables `results` and `sprint_results`).
+
+## Request
+
+- **One request per race weekend.** It carries the race result and, on a sprint weekend, the sprint result.
+- **Endpoint:** `POST /api/admin/results` on the app.
+- **Auth:** `Authorization: Bearer <token>`, the same `INGEST_TOKEN` as `POST /api/admin/predictions` (`docs/predictions-ingest.md`). A server-side secret on both sides; it never goes in the repo or in browser code.
+- **Content type:** `application/json`, UTF-8.
+- **All or nothing:** the app stores the whole request in one transaction, or nothing.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `season` | integer | Championship season, e.g. 2027. |
+| `round` | integer | Round number in the app's `races` table for that season. |
+| `race` | array | The race result: one entry per driver on the line-up. |
+| `sprint` | array | The sprint result, in the same shape. Present on a sprint weekend, absent otherwise. |
+
+Each entry in `race` and `sprint`:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `driver_code` | string, 3 capital letters | The driver's code, as in the app's `drivers.code`. |
+| `grid` | integer 1–26 or null | Starting slot. `null` for a pit-lane start (Jolpica's grid 0) or no slot. |
+| `finish_position` | integer 1–26 or null | Classified position. `null` if not classified (retired before the end and not classified, did not start, disqualified). |
+| `status` | `finished`, `dnf`, `dns` or `dsq` | The app's `results.status` values. See the mapping below. |
+| `points` | number 0–25 | Championship points scored in this session. |
+
+The entries are sent in finishing order, classified drivers first; the order carries no meaning.
+
+### Status mapping
+
+Jolpica's `positionText` decides; its `status` text only separates two cases.
+
+| Jolpica | `status` |
+| --- | --- |
+| A number, with status `Finished`, `Lapped` or `+N Lap(s)` | `finished` |
+| A number, with any other status (a classified retirement) | `dnf` |
+| `R` or `N` (retired, not classified) | `dnf`, or `dns` if the status is `Did not start` |
+| `W` (withdrawn) or `F` (failed to qualify) | `dns` |
+| `D` (disqualified) or `E` (excluded) | `dsq` |
+
+Any other `positionText` stops the sender before anything is sent. Every race and sprint from 2018 to 2026 maps without one.
+
+### Example
+
+Truncated to two drivers; a real request has every driver on the line-up in both lists.
+
+```json
+{
+  "season": 2027,
+  "round": 1,
+  "race": [
+    { "driver_code": "VER", "grid": 2, "finish_position": 1, "status": "finished", "points": 25 },
+    { "driver_code": "BEA", "grid": null, "finish_position": null, "status": "dnf", "points": 0 }
+  ],
+  "sprint": [
+    { "driver_code": "NOR", "grid": 1, "finish_position": 1, "status": "finished", "points": 8 },
+    { "driver_code": "VER", "grid": 3, "finish_position": 2, "status": "finished", "points": 7 }
+  ]
+}
+```
+
+## Validation rules
+
+The app accepts a request only if every rule holds. On any failure it stores nothing and returns every failed rule. The sender checks the same rules first and sends nothing that fails.
+
+1. The body is valid against `docs/results-ingest.schema.json`.
+2. `season` and `round` name an existing race in `races`.
+3. **Sprint:** a `sprint` list is present if and only if the race is a sprint weekend (`races.is_sprint`).
+4. **Line-up:** in `race`, and in `sprint` if present, every driver on the season's line-up appears exactly once. No `driver_code` is repeated, none is missing, and none is outside the line-up. For 2027 the line-up is `actors/f1-model/lineup_2027.csv`, which the app's `drivers` table matches.
+5. **Classified positions:** in each list, the non-null `finish_position` values are unique and the smallest is 1. They need not run 1 to k without a gap: after a post-race disqualification Jolpica can leave one (2023 United States: 1–15, 19, 20; 2024 Belgium: 1–18, 20).
+6. **Grid:** in each list, the non-null `grid` values are unique. Several pit-lane starters all have `null`.
+7. **Points:** each entry's `points` equals the 2025+ table for its `finish_position`, within 1e-9. Race: 25, 18, 15, 12, 10, 8, 6, 4, 2, 1 for positions 1–10; sprint: 8, 7, 6, 5, 4, 3, 2, 1 for positions 1–8; 0 otherwise, and 0 when not classified. There is no fastest-lap point.
+8. **Status agrees with position:** `finished` needs a `finish_position`; `dns` and `dsq` have none. `dnf` may have one (a classified retirement).
+
+Rules 2 to 8 are beyond what JSON Schema can express, so the app checks them in code. Rule 8 was added on top of the requested rules.
+
+**Checked on real data.** The sender's builder was run over every race and sprint from 2018 to 2026, with each race's own entrants as the line-up. For 2025 and 2026 every request passes all eight rules. Earlier seasons fail rule 7 only where their own points rules differed: the fastest-lap point (2019–2024), the 2021 sprint and the half points at 2021 Belgium.
+
+## What the app stores
+
+- **Replacement:** a valid request replaces the stored results of that race (race and sprint), in one transaction. Sending the same weekend again is safe; that is how a result changed by the stewards after the race is corrected.
+- **Race results:** one `results` row per driver: `grid_position` ← `grid`, `finish_position`, `status`, and `points` (a new column), with `driver_id` looked up by `driver_code` and `is_sample` false.
+- **Sprint results:** the same shape in a sprint table of the app's choosing.
+- **After storing:** the app rescores the race (its scoreboard of base and news odds against the result).
+- **Responses:**
+  - `200` with `{"stored": {"race": n, "sprint": m}}`; `m` is 0 on a weekend without a sprint.
+  - `422` with `{"errors": ["…", …]}` when a rule fails.
+  - `401` without a valid token.
+  - `500` with `{"error": "…"}` if the database cannot be reached; nothing is stored.
+
+The sender prints the stored counts, stops at the first `401` or `422` and prints the app's errors, and retries `5xx` answers and timeouts up to 3 times.
+
+## Open points for the app
+
+- **Table changes:** `results` needs a `points` column, a sprint table is needed, and the sample rows (`is_sample` true) for a race should go when its real result arrives.
+- **Substitute drivers:** a reserve who starts in place of a line-up driver is outside the line-up, so rule 4 fails and the sender stops before sending. The line-up (both `lineup_2027.csv` and the app's `drivers`) has to gain the reserve first. A later version could send the line-up per race.
+- **Shortened races:** a race stopped early scores reduced points (2021 Belgium). Rule 7 then fails locally and nothing is sent. The fix is a decision for then: a per-race points scale in the request, or a manual entry.

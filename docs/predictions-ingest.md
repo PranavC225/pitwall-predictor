@@ -1,6 +1,6 @@
 # Prediction ingest: Python model to app
 
-The Python model (`actors/f1-model`) sends its odds to the app as JSON, one POST per race and stage. The app checks the request, stores it in `predictions` and `prediction_factors`, and answers. This document is the contract; the schema is `docs/predictions-ingest.schema.json` (JSON Schema 2020-12). The app side was built on 18 December 2026 (`src/lib/ingest-core.ts`, `src/lib/ingest.server.ts`); the sender is not built yet.
+The Python model (`actors/f1-model`) sends its odds to the app as JSON, one POST per race and stage. The app checks the request, stores it in `predictions` and `prediction_factors`, and answers. This document is the contract; the schema is `docs/predictions-ingest.schema.json` (JSON Schema 2020-12). The app side was built on 18 December 2026 (`src/lib/ingest-core.ts`, `src/lib/ingest.server.ts`), and so was the sender (`python -m pitwall_model publish`; race weekends in `docs/RUNBOOK.md`).
 
 ## Request
 
