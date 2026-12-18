@@ -1,6 +1,6 @@
 // Writes public/data/<table>.json for the static site (docs/MIGRATION.md, step 4): the app's tables from a backup,
 // with the predictions replaced by the model's publish output and the news odds and scores the app derives from
-// them. Runs in the dev container:
+// them, and the circuits' outlines drawn from data/tracks/ (step 5). Runs in the dev container:
 //   docker compose run --rm dev bun scripts/static/export-data.ts \
 //     --backup data/app-export/2026-12-18 --requests data/model-requests/pre_season --stage pre_season
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -8,16 +8,19 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import {
   applyModelRequests,
+  withTracks,
   type ExportTables,
   type ModelRequest,
 } from "../../src/lib/data/export";
 import { STATIC_TABLES } from "../../src/lib/data/static";
+import type { Track } from "../../src/lib/tracks";
 
 const { values: args } = parseArgs({
   options: {
     backup: { type: "string" },
     requests: { type: "string" },
     stage: { type: "string" },
+    tracks: { type: "string", default: "data/tracks" },
     out: { type: "string", default: "public/data" },
   },
 });
@@ -47,6 +50,10 @@ for (const name of readdirSync(args.requests)
 }
 
 const tables = applyModelRequests(backup, odds, requests);
+const tracks = new Map<string, Track>(
+  tables.circuits.map((c) => [c.slug, read(args.tracks as string, `${c.slug}.json`) as Track]),
+);
+tables.circuits = withTracks(tables.circuits, tracks);
 mkdirSync(args.out, { recursive: true });
 for (const t of STATIC_TABLES)
   writeFileSync(path.join(args.out, `${t}.json`), JSON.stringify(tables[t]) + "\n");

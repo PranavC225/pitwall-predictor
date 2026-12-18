@@ -14,7 +14,7 @@ The Lovable plan ends on 31 December 2026. Before then a static build of the app
 | 2 | Data layer | Every data read in the app goes through `src/lib/queries.ts`, with two backends chosen at build time: `VITE_DATA_SOURCE=supabase` or `static`. Static reads JSON from `public/data/`. The Lovable build behaves exactly as today. Tests for both backends. | Done 18 December 2026 |
 | 3 | Static build | In static mode the strategy lab runs `simulate-core` in the browser, admin controls are hidden and nothing calls a server. A static or SPA build of TanStack Start, or a plain Vite SPA build of the client if Start cannot do it. Deep links such as `/race/7` work on GitHub Pages. | Done 18 December 2026 |
 | 4 | Data export | A script that writes `public/data/*.json` (calendar, drivers, teams, predictions with factors, news, results, scores) from the backup and from the model's publish output, so pre-season odds come from `pitwall-model/r3` without the app's database. | Done 18 December 2026 |
-| 5 | Tracks | `data/tracks/<circuit>.json` for all 24 circuits of 2027, from bacinger/f1-circuits (MIT; its notice kept and credited in the app footer), with OpenF1 positions for any gap. A test that each outline is closed. | To do |
+| 5 | Tracks | `data/tracks/<circuit>.json` for all 24 circuits of 2027, from bacinger/f1-circuits (MIT; its notice kept and credited in the app footer), with OpenF1 positions for any gap. A test that each outline is closed. | Done 18 December 2026 |
 | 6 | GitHub Actions | (a) Build and deploy to GitHub Pages on every push to main. (b) A workflow run by hand that rebuilds the pre-season odds and commits `public/data/`. Only `GITHUB_TOKEN`, no other secrets. | To do |
 | 7 | Going public | A scan of the full git history for secrets (findings reported, never values). The `data-2026-12-17` release tarball moved to a private place and deleted from this repo's releases, since raw OpenF1 and Jolpica responses should not be republished. A list of anything else a public repo would expose. Pranav changes the visibility himself. | To do |
 
@@ -91,10 +91,27 @@ sh scripts/static/check.sh
 **Checks for step 4** (`src/test/static-export.test.ts`):
 
 - **Parity with runPredict.** The backup's own base odds, sent back as requests, give back the backup's 528 news rows within 1e-12, with no factors on news rows and no scores (no results yet).
-- **The tracked requests reproduce the backup.** They give the backup's 1056 predictions within 1e-12, and the exported factors match it exactly. Only `generated_at` differs: the dry run is from 10:55 UTC, the sends from 09:31 and 09:43.
+- **The tracked requests reproduce the backup.** They give the backup's 1056 predictions within 1e-12, and the exported factors match it exactly. Only `generated_at` differs: the files come from two dry runs of the same model, at 00:15 and 10:55 UTC, while the sends were at 09:31 and 09:43. The site shows the dry runs' times.
 - **Same output every run.** Two runs give identical files.
 - **Bad requests are refused** (the cases above).
 - **The site works on the export.** `sh scripts/static/check.sh` passes all 63 page loads on the exported `public/data/` (1.2 MB). The Lovable build ships the same files under `/data/`; they are the rows its database already serves to anyone.
+
+## Tracks (step 5)
+
+`data/tracks/<slug>.json` holds each 2027 circuit's outline. Every one comes from [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits) (MIT) at commit `fda4a2f` (`data/tracks/sources.json` maps each slug to its bacinger id). All 24 circuits are there, Madring (`es-2026`) included, so no OpenF1 positions were needed.
+
+- **Format:** points in metres east and north of the circuit's centre (an equirectangular projection of the GeoJSON), closed (the last point repeats the first), plus `length_m` and the source.
+- **Rebuild:** `docker compose run --rm dev bun scripts/tracks/build-tracks.ts`.
+- **Licence:** the MIT notice is kept in `data/tracks/LICENSE-f1-circuits.md`, and the site ships a copy as `licenses/f1-circuits.txt`. The static build's footer credits the source and links to the notice (`src/components/site-footer.tsx`; the Lovable build renders no footer).
+- **In the site:** the data export now also draws each circuit's `outline_points` from its track (scaled into a 100-unit box, north up), replacing the hand-drawn sketches in `public/data/circuits.json`. The app's database keeps the sketches.
+
+**Checks** (`src/test/tracks.test.ts`):
+
+- one outline per 2027 circuit, from the pinned commit;
+- each outline is closed, has at least 50 points and no segment over 1 km (the longest, 860 m, is the Las Vegas Strip, so a bridged hole would show);
+- each outline is within 2% of the circuit's official length (all are within 0.6%);
+- the notice is kept in both places;
+- `public/data/circuits.json` is what the export draws from the tracks.
 
 ## Open points
 
