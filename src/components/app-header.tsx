@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useHydrated } from "@tanstack/react-router";
 import { Menu, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AdminDialog } from "@/components/admin-dialog";
@@ -18,6 +18,7 @@ const linkClass =
 
 export function AppHeader() {
   const [open, setOpen] = useState(false);
+  const hydrated = useHydrated();
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -45,7 +46,9 @@ export function AppHeader() {
         <nav className="hidden items-center gap-1 md:flex" aria-label="Main">
           {NAV.map((item) => (
             <Link
-              key={item.to}
+              // The static build's HTML shell is rendered at "/", and hydration keeps its attributes, so
+              // "Season" would stay active on every page. Remounting once hydrated sets them from the real URL.
+              key={`${item.to}:${hydrated}`}
               to={item.to}
               className={linkClass}
               activeOptions={{ exact: item.to === "/" }}
