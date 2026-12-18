@@ -13,7 +13,8 @@ const SUBSETS = new Set(["latin", "latin-ext"]);
 const LICENCES = {
   "IBM Plex Sans": "https://raw.githubusercontent.com/google/fonts/main/ofl/ibmplexsans/OFL.txt",
   "JetBrains Mono": "https://raw.githubusercontent.com/google/fonts/main/ofl/jetbrainsmono/OFL.txt",
-  "Saira Condensed": "https://raw.githubusercontent.com/google/fonts/main/ofl/sairacondensed/OFL.txt",
+  "Saira Condensed":
+    "https://raw.githubusercontent.com/google/fonts/main/ofl/sairacondensed/OFL.txt",
 };
 
 async function get(url, as = "text") {

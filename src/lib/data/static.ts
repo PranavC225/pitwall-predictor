@@ -17,12 +17,7 @@ import type {
   StoredResult,
   WeatherRow,
 } from "@/lib/queries";
-import {
-  perturb,
-  simulationField,
-  type SimParams,
-  type SimResult,
-} from "@/lib/simulate-core";
+import { perturb, simulationField, type SimParams, type SimResult } from "@/lib/simulate-core";
 import type { Backend } from "./backend";
 import { fail } from "./util";
 

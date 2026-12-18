@@ -21,14 +21,21 @@ const TYPES = {
   ".ico": "image/x-icon",
 };
 // Text that only an error or not-found page shows (src/routes/__root.tsx, src/lib/data/util.ts).
-const BROKEN = ["Page not found", "Could not load", "This page didn't load", "Something went wrong"];
+const BROKEN = [
+  "Page not found",
+  "Could not load",
+  "This page didn't load",
+  "Something went wrong",
+];
 
 // GitHub Pages, roughly: files under the base path; a folder serves its index.html; anything else gets 404.html
 // with status 404.
 async function serve(req, res) {
   const url = new URL(req.url, "http://localhost");
   const send = async (file, status) => {
-    res.writeHead(status, { "content-type": TYPES[path.extname(file)] ?? "application/octet-stream" });
+    res.writeHead(status, {
+      "content-type": TYPES[path.extname(file)] ?? "application/octet-stream",
+    });
     res.end(await readFile(file));
   };
   if (!url.pathname.startsWith(BASE)) {
@@ -53,22 +60,29 @@ async function routePaths() {
   const tree = await readFile("src/routeTree.gen.ts", "utf8");
   const union = tree.match(/fullPaths:\s*((?:\|\s*'[^']*'\s*)+)/);
   if (!union) throw new Error("no fullPaths union in src/routeTree.gen.ts");
-  return [...union[1].matchAll(/'([^']*)'/g)].map((m) => m[1]).filter((p) => !p.startsWith("/api/"));
+  return [...union[1].matchAll(/'([^']*)'/g)]
+    .map((m) => m[1])
+    .filter((p) => !p.startsWith("/api/"));
 }
 
 // Values for each route parameter, from the shipped data. A parameter without a source fails the check, so a
 // new route with a new parameter gets one added here.
 async function paramValues() {
-  const table = async (name) => JSON.parse(await readFile(path.join(SITE, "data", `${name}.json`), "utf8"));
+  const table = async (name) =>
+    JSON.parse(await readFile(path.join(SITE, "data", `${name}.json`), "utf8"));
   const races = (await table("races")).filter((r) => r.season === 2027);
   const drivers = await table("drivers");
   const teams = await table("teams");
-  const slugify = (s) =>
-    s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+  // teamSlug in src/lib/format.ts: teams have no slug column.
+  const teamSlug = (name) =>
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
   return {
     round: races.map((r) => String(r.round)),
     code: drivers.map((d) => d.code),
-    slug: teams.map((t) => t.slug ?? slugify(t.name)),
+    slug: teams.map((t) => teamSlug(t.name)),
   };
 }
 
@@ -76,11 +90,14 @@ function expand(route, values) {
   const params = [...route.matchAll(/\$(\w+)/g)].map((m) => m[1]);
   if (params.length === 0) return [route];
   const [first] = params;
-  if (!values[first]) throw new Error(`route ${route}: no values for $${first}; add a source in paramValues()`);
+  if (!values[first])
+    throw new Error(`route ${route}: no values for $${first}; add a source in paramValues()`);
   return values[first].flatMap((v) => expand(route.replace(`$${first}`, v), values));
 }
 
-const server = http.createServer((req, res) => serve(req, res).catch(() => res.writeHead(500).end()));
+const server = http.createServer((req, res) =>
+  serve(req, res).catch(() => res.writeHead(500).end()),
+);
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
 const values = await paramValues();
@@ -97,13 +114,16 @@ async function check(route, act) {
     if (url.origin !== origin) problems.push(`request to another host: ${req.url()}`);
     else if (url.pathname.includes("/_serverFn") || url.pathname.includes("/api/"))
       problems.push(`server call: ${url.pathname}`);
-    else if (!url.pathname.startsWith(BASE)) problems.push(`request outside ${BASE}: ${url.pathname}`);
+    else if (!url.pathname.startsWith(BASE))
+      problems.push(`request outside ${BASE}: ${url.pathname}`);
   });
   page.on("response", (res) => {
     if (res.request().resourceType() !== "document" && res.status() >= 400)
       problems.push(`${res.status()} for ${new URL(res.url()).pathname}`);
   });
-  page.on("requestfailed", (req) => problems.push(`failed: ${req.url()} (${req.failure()?.errorText})`));
+  page.on("requestfailed", (req) =>
+    problems.push(`failed: ${req.url()} (${req.failure()?.errorText})`),
+  );
   page.on("pageerror", (err) => problems.push(`page error: ${err.message}`));
   const url = `${origin}${BASE}${route.replace(/^\//, "")}`;
   page.on("console", (msg) => {
@@ -136,8 +156,13 @@ await check("/lab#simulate", async (page) => {
 
 await browser.close();
 server.close();
-const kinds = [...new Set(routes.map((r) => r.replace(/\/[^/]+$/, (m) => (/\d|[A-Z]/.test(m) ? "/…" : m))))];
-console.log(`checked ${checked.length} page loads under ${BASE}: ${kinds.join(", ")}`);
+const counts = new Map();
+for (const r of routes) {
+  const kind = r.split("/").length > 2 && r.split("/")[2] ? `/${r.split("/")[1]}/…` : r;
+  counts.set(kind, (counts.get(kind) ?? 0) + 1);
+}
+const kinds = [...counts].map(([k, n]) => (n > 1 ? `${k} (${n})` : k));
+console.log(`checked ${checked.length} page loads under ${BASE}: ${kinds.join(", ")}, lab simulation`);
 for (const f of failures) console.log(`FAIL ${f.route}\n  ${f.problems.join("\n  ")}`);
 if (failures.length) {
   console.log(`${failures.length} of ${checked.length} page loads failed`);

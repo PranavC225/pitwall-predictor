@@ -1,17 +1,8 @@
-import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
-import { STAGES } from "./model";
 import { perturb, simulationField, type SimResult } from "./simulate-core";
 
-export const simulateInput = z.object({
-  race_id: z.string().uuid(),
-  stage: z.enum(STAGES),
-  strategies: z.record(z.string().max(8), z.string().max(32)).default({}),
-  rain_prob: z.number().min(0).max(1),
-  sc_prob: z.number().min(0).max(1),
-  n_sims: z.number().int().min(100).max(100000),
-});
-export type SimulateInput = z.infer<typeof simulateInput>;
+import type { SimulateInput } from "./simulate-input";
+export { simulateInput, type SimulateInput } from "./simulate-input";
 
 export async function simulateRace(input: SimulateInput): Promise<SimResult[]> {
   const [preds, drivers] = await Promise.all([
