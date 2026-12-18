@@ -277,7 +277,7 @@ function RacePage() {
               </div>
             </dl>
             <p className="mt-3 text-xs text-muted-foreground">
-              Stylised outline, drawn in the favourite's team colour.
+              Outline from bacinger/f1-circuits (MIT), drawn in the favourite's team colour.
             </p>
           </section>
 

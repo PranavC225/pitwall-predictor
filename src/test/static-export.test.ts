@@ -98,18 +98,34 @@ describe.skipIf(!existsSync(BACKUP))("export on the 18 December 2026 backup", ()
   });
 
   it.skipIf(!existsSync(REQUESTS))(
-    "gives the backup's odds from the model's tracked requests",
+    "is what public/data/ holds: the export of the model's tracked requests",
     () => {
+      // The pre-season rebuild workflow (step 6) replaces the requests and public/data/ together, so the odds may
+      // move away from the backup's; the files must still be the export of the requests. (On 18 December 2026 the
+      // requests gave the backup's odds within 1e-12: docs/MIGRATION.md, step 4.)
       const requests = readdirSync(REQUESTS)
         .filter((n) => n.endsWith(".json"))
         .map((n) => read(REQUESTS, n) as ModelRequest);
       expect(requests).toHaveLength(24);
-      const ref = backup();
-      const out = applyModelRequests(ref, [], requests);
-      expectSameOdds(out, ref, 1e-12);
-      expect(new Set(out.predictions.map((p) => p.model_version))).toEqual(
-        new Set(["pitwall-model/r3@7d38484"]),
-      );
+      const out = applyModelRequests(backup(), read(BACKUP, "odds.json"), requests);
+      const published = path.resolve("public/data");
+      // The export runs on Bun and this test on Node, whose Math.exp and Math.log can differ in the last bit:
+      // numbers within 1e-12, everything else exact.
+      for (const t of ["predictions", "prediction_factors", "scores"] as const) {
+        const file = read(published, `${t}.json`) as Record<string, unknown>[];
+        const rows = out[t] as unknown as Record<string, unknown>[];
+        expect(file).toHaveLength(rows.length);
+        file.forEach((row, i) => {
+          const want = rows[i] ?? {};
+          expect(Object.keys(row).sort()).toEqual(Object.keys(want).sort());
+          for (const [k, v] of Object.entries(row)) {
+            const w = want[k];
+            if (typeof v === "number" && typeof w === "number")
+              expect(Math.abs(v - w)).toBeLessThanOrEqual(1e-12);
+            else expect(v).toEqual(w);
+          }
+        });
+      }
     },
   );
 
