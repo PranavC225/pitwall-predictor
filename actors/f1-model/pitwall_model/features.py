@@ -14,7 +14,6 @@ import numpy as np
 import pandas as pd
 import pyarrow as pa
 import pyarrow.compute as pc
-
 from pitwall_collect.circuits import load_circuit_map
 from pitwall_collect.history import read_before, read_folder
 

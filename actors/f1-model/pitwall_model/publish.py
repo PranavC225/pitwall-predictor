@@ -11,14 +11,13 @@ import argparse
 import json
 import math
 import os
-import socket
 import time
 import urllib.error
 import urllib.request
 import warnings
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
-from collections.abc import Callable
 from typing import Any
 from urllib.parse import urlparse
 
@@ -262,7 +261,7 @@ def _post(request: dict[str, Any], url: str, token: str, timeout: float, backoff
             if status < 500:
                 return status, body
             reason = f'the app answered {status}'
-        except (urllib.error.URLError, TimeoutError, socket.timeout, ConnectionError) as error:
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
             status, body = 0, {}
             reason = f'no answer ({type(error).__name__})'
         if attempt < retries:
