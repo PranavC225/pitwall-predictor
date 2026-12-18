@@ -50,6 +50,13 @@
       "when": 1797551485387,
       "tag": "0006_predictions_model_ingest",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797584927235,
+      "tag": "0007_lineup_2027_from_model_csv",
+      "breakpoints": true
     }
   ]
 }
