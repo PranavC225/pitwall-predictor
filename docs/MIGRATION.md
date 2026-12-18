@@ -15,7 +15,7 @@ The Lovable plan ends on 31 December 2026. Before then a static build of the app
 | 3 | Static build | In static mode the strategy lab runs `simulate-core` in the browser, admin controls are hidden and nothing calls a server. A static or SPA build of TanStack Start, or a plain Vite SPA build of the client if Start cannot do it. Deep links such as `/race/7` work on GitHub Pages. | Done 18 December 2026 |
 | 4 | Data export | A script that writes `public/data/*.json` (calendar, drivers, teams, predictions with factors, news, results, scores) from the backup and from the model's publish output, so pre-season odds come from `pitwall-model/r3` without the app's database. | Done 18 December 2026 |
 | 5 | Tracks | `data/tracks/<circuit>.json` for all 24 circuits of 2027, from bacinger/f1-circuits (MIT; its notice kept and credited in the app footer), with OpenF1 positions for any gap. A test that each outline is closed. | Done 18 December 2026 |
-| 6 | GitHub Actions | (a) Build and deploy to GitHub Pages on every push to main. (b) A workflow run by hand that rebuilds the pre-season odds and commits `public/data/`. Only `GITHUB_TOKEN`, no other secrets. | To do |
+| 6 | GitHub Actions | (a) Build and deploy to GitHub Pages on every push to main. (b) A workflow run by hand that rebuilds the pre-season odds and commits `public/data/`. Only `GITHUB_TOKEN`, no other secrets. | Done 18 December 2026 (Pages to be switched on) |
 | 7 | Going public | A scan of the full git history for secrets (findings reported, never values). The `data-2026-12-17` release tarball moved to a private place and deleted from this repo's releases, since raw OpenF1 and Jolpica responses should not be republished. A list of anything else a public repo would expose. Pranav changes the visibility himself. | To do |
 
 ## Backup (step 1)
@@ -112,6 +112,31 @@ sh scripts/static/check.sh
 - each outline is within 2% of the circuit's official length (all are within 0.6%);
 - the notice is kept in both places;
 - `public/data/circuits.json` is what the export draws from the tracks.
+
+## GitHub Actions (step 6)
+
+Both workflows use only `GITHUB_TOKEN`, and every action is pinned to a commit.
+
+- **`.github/workflows/pages.yml`: deploy on every push to main**, or by hand. Steps:
+  1. In the Playwright image (the `e2e` service's), install with `bun install --frozen-lockfile` and run the tests.
+  2. Build the static site (`scripts/static/build.sh`) and run the route check of step 3.
+  3. Deploy `dist/client/` with `actions/deploy-pages`. Nothing deploys if a test or the check fails.
+- **`.github/workflows/preseason.yml`: rebuild the pre-season odds, run by hand.** Steps:
+  1. Collect 2018–2026 from OpenF1 and Jolpica with the collector (public APIs, about 2 hours; nothing is reused from the release tarball).
+  2. `scripts/static/rebuild-preseason.sh` runs the model's `publish --stage pre_season --dry-run`, which sends nothing. It replaces `data/model-requests/pre_season/` only if the odds or factors changed; a new `generated_at` alone is no change.
+  3. Run the export of step 4, then the tests.
+  4. If anything changed, commit the requests and `public/data/` to main as `github-actions[bot]`.
+  5. Start `pages.yml`, because a push made with `GITHUB_TOKEN` starts no workflow.
+
+**One-time settings (Pranav):** Settings > Pages > Build and deployment > Source: **GitHub Actions**. Pages on a private repository needs a paid plan, so this follows the visibility change of step 7. Until then the `deploy` job of `pages.yml` fails, while its `build` job still runs the tests and the check on every push. The site will be at `https://pranavc225.github.io/pitwall-predictor/`.
+
+**Checks:** actionlint passes on both workflows. The build job, run from a clean `git archive` of the branch as root in the same Playwright image (Node 26), installs, passes the tests and the route check, and produces `index.html`, `404.html` and `.nojekyll`. `rebuild-preseason.sh` was run locally both ways:
+- **Unchanged:** the model's fresh dry run equals the tracked requests apart from `generated_at`, so nothing is replaced.
+- **Changed:** with one tracked odd altered, all 24 files are replaced.
+
+The workflows themselves first run on GitHub after the merge.
+
+The export's news odds can differ from Node's in the last bit, since Bun and Node round `Math.exp` differently. The test that `public/data/` is the export of the tracked requests allows 1e-12.
 
 ## Open points
 
