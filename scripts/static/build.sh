@@ -9,7 +9,7 @@ export STATIC_BASE="${STATIC_BASE:-/pitwall-predictor/}"
 OUT=dist/client
 
 rm -rf dist
-bunx vite build
+bun run build
 
 # The SPA shell answers every path: index.html for the base path, 404.html for deep links such as /race/7,
 # which GitHub Pages serves (with status 404) for any path without a file.
