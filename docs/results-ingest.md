@@ -16,7 +16,7 @@ The data comes from Jolpica through the collector (`actors/f1-collector`, tables
 | --- | --- | --- |
 | `season` | integer | Championship season, e.g. 2027. |
 | `round` | integer | Round number in the app's `races` table for that season. |
-| `race` | array | The race result: one entry per driver on the line-up. |
+| `race` | array | The race result: one entry per driver who took part: the season line-up, with any reserve in place of the driver he replaced. |
 | `sprint` | array | The sprint result, in the same shape. Present on a sprint weekend, absent otherwise. |
 | `reserves` | array, optional | The drivers in `race` or `sprint` who are not on the season line-up: `driver_code`, `full_name`, `team` and `driver_number`, exactly as in `docs/predictions-ingest.md` (Reserves). Left out when no reserve drove. |
 
@@ -56,7 +56,7 @@ Any other `positionText` stops the sender before anything is sent. Every race an
 
 ### Example
 
-Truncated to two drivers; a real request has every driver on the line-up in both lists.
+Truncated to two drivers; a real request has every driver who took part in both lists.
 
 ```json
 {

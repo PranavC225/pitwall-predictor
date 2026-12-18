@@ -38,7 +38,7 @@ A weekend that already has a finished snapshot is not fetched again unless `--re
 ```bash
 cd actors/f1-collector
 docker compose build dev
-docker compose run --rm dev pytest                                    # 58 tests, no network
+docker compose run --rm dev pytest                                    # 59 tests, no network
 docker compose run --rm dev python -m pitwall_collect collect --season 2026 --round 3
 docker compose run --rm dev python -m pitwall_collect collect --season 2018 --to-season 2026   # full history
 docker compose run --rm dev python -m pitwall_collect rebuild --season 2026 --round 3          # tables from snapshots, no network

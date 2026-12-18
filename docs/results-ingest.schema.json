@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/PranavC225/pitwall-predictor/docs/results-ingest.schema.json",
   "title": "Pitwall results ingest request",
-  "description": "One race weekend's results, sent by the Python job to POST /api/admin/results. Rules 2 to 8 of docs/results-ingest.md are checked in code.",
+  "description": "One race weekend's results, sent by the Python job to POST /api/admin/results. Rules 2 to 8 of docs/results-ingest.md (the line-up and reserves rule among them) are checked in code.",
   "type": "object",
   "additionalProperties": false,
   "required": [

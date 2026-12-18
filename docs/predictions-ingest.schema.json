@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://pitwall-predictor/docs/predictions-ingest.schema.json",
   "title": "Pitwall prediction ingest: one race, one stage",
-  "description": "The body the Python model POSTs to the app. Rules the schema cannot express (each line-up driver exactly once, sums of 1 and 3, p_podium at least p_win) are listed in docs/predictions-ingest.md and must be checked by the app.",
+  "description": "The body the Python model POSTs to the app. Rules the schema cannot express (the line-up and reserves rule, sums of 1 and 3, p_podium at least p_win) are listed in docs/predictions-ingest.md and must be checked by the app.",
   "type": "object",
   "additionalProperties": false,
   "required": [
