@@ -1,0 +1,19 @@
+{
+ "exported_at": "2026-12-18T14:33:30Z",
+ "source": "Supabase REST API, publishable key (rows visible to any visitor)",
+ "rows": {
+  "circuits": 24,
+  "drivers": 22,
+  "news_events": 47,
+  "odds": 0,
+  "prediction_factors": 2640,
+  "predictions": 1056,
+  "races": 24,
+  "results": 0,
+  "scores": 0,
+  "sprint_results": 0,
+  "teams": 11,
+  "weather": 72,
+  "race_favourites": 24
+ }
+}
