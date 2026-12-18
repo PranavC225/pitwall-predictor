@@ -1,0 +1,57 @@
+# Builds the static site (VITE_DATA_SOURCE=static) and deploys it to GitHub Pages on every push to main
+# (docs/MIGRATION.md, step 6). It runs the tests and the static route check first; nothing deploys if they fail.
+# No secrets: only the GITHUB_TOKEN that Pages deployment uses. Needs Settings > Pages > Source: GitHub Actions.
+name: Deploy static site
+
+on:
+  push:
+    branches: [main]
+  # Run by hand, and by the pre-season rebuild after it commits (a push made with GITHUB_TOKEN starts no workflow).
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    # Headless Chromium for the route check, the same image as the e2e service in docker-compose.yml.
+    container: mcr.microsoft.com/playwright:v1.66.1-noble
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.3.13
+      - run: bun install --frozen-lockfile
+      - run: bun run test
+      - run: sh scripts/static/build.sh
+      - name: Route check
+        run: |
+          cd scripts/static/check
+          bun install --frozen-lockfile
+          cd "$GITHUB_WORKSPACE"
+          node scripts/static/check/check.mjs dist/client
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: dist/client
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
