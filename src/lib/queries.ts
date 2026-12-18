@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import { notFound } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
+import { MODEL_VERSION_PREFIX } from "./model";
 
 function one<T>(v: T | T[] | null | undefined): T | null {
   if (Array.isArray(v)) return v[0] ?? null;
@@ -76,6 +77,8 @@ export interface RaceLite {
   circuit: CircuitLite;
 }
 export interface Favourite {
+  /** Which model produced these odds; the Season page shows the Python model's only. */
+  model_version: string;
   race_id: string;
   stage: string;
   driver_id: string;
@@ -96,11 +99,13 @@ export const calendarQuery = queryOptions({
   queryFn: async (): Promise<Calendar> => {
     const [races, favs, scores, last] = await Promise.all([
       supabase.from("races").select(RACE_SELECT).eq("season", 2027).order("round"),
-      supabase.from("race_favourites").select("race_id,stage,driver_id,p_win"),
+      supabase.from("race_favourites").select("race_id,stage,driver_id,p_win,model_version"),
       supabase.from("scores").select("race_id").eq("source", "model"),
       supabase
         .from("predictions")
         .select("created_at,model_version")
+        .eq("variant", "base")
+        .like("model_version", `${MODEL_VERSION_PREFIX}%`)
         .order("created_at", { ascending: false })
         .limit(1),
     ]);
@@ -121,6 +126,7 @@ export const calendarQuery = queryOptions({
           stage: f.stage,
           driver_id: f.driver_id,
           p_win: f.p_win,
+          model_version: f.model_version ?? "",
         });
       }
     }
@@ -282,13 +288,13 @@ export interface ScoreRow {
 }
 export const scoresQuery = queryOptions({
   queryKey: ["scores"],
-  queryFn: async (): Promise<{ scores: ScoreRow[]; sample: boolean }> => {
-    const [scores, sample] = await Promise.all([
+  queryFn: async (): Promise<{ scores: ScoreRow[]; hasResults: boolean }> => {
+    const [scores, results] = await Promise.all([
       supabase.from("scores").select("race_id,stage,source,brier_win,brier_podium"),
-      supabase.from("results").select("id", { count: "exact", head: true }).eq("is_sample", true),
+      supabase.from("results").select("id", { count: "exact", head: true }),
     ]);
     if (scores.error) fail("scores", scores.error.message);
-    if (sample.error) fail("results", sample.error.message);
-    return { scores: scores.data, sample: (sample.count ?? 0) > 0 };
+    if (results.error) fail("results", results.error.message);
+    return { scores: scores.data, hasResults: (results.count ?? 0) > 0 };
   },
 });

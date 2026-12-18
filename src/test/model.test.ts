@@ -286,6 +286,69 @@ describe("sample news gives way to real news", () => {
   });
 });
 
+import { championshipOrder } from "@/lib/model";
+
+describe("championship-order baseline", () => {
+  const entrants = [
+    { id: "a", last_season_position: 1 },
+    { id: "b", last_season_position: 2 },
+    { id: "c", last_season_position: 7 },
+    { id: "rookie", last_season_position: null },
+  ];
+  const order = (m: Map<string, number>) =>
+    [...m.entries()].sort((x, y) => x[1] - y[1]).map(([id]) => id);
+
+  it("uses last season's final order before the season's first race, rookies at the back", () => {
+    const m = championshipOrder(entrants, []);
+    expect(order(m)).toEqual(["a", "b", "c", "rookie"]);
+    // Positions are 1..n among the entrants, not last season's raw positions.
+    expect(m.get("c")).toBe(3);
+  });
+
+  it("orders by points from the season's earlier races, then wins, then last season", () => {
+    const earlier = [
+      // Race 1: c wins, rookie second, a third. Race 2: rookie wins, c second.
+      { driver_id: "c", finish_position: 1 },
+      { driver_id: "rookie", finish_position: 2 },
+      { driver_id: "a", finish_position: 3 },
+      { driver_id: "b", finish_position: null },
+      { driver_id: "rookie", finish_position: 1 },
+      { driver_id: "c", finish_position: 2 },
+    ];
+    // c and rookie both have 43 points and one win each: last season's order decides.
+    expect(order(championshipOrder(entrants, earlier))).toEqual(["c", "rookie", "a", "b"]);
+    const tie = [
+      { driver_id: "b", finish_position: 1 },
+      { driver_id: "a", finish_position: 2 },
+      { driver_id: "a", finish_position: 8 },
+      { driver_id: "a", finish_position: 9 },
+      { driver_id: "a", finish_position: 10 },
+    ];
+    // 25 points each: b has the win.
+    expect(order(championshipOrder(entrants, tie)).slice(0, 2)).toEqual(["b", "a"]);
+  });
+
+  it("is scored at pre_season and race_week only, with odds made like the grid baseline", () => {
+    const ids = ["a", "b", "c", "rookie"];
+    const results = ids.map((driver_id, i) => ({
+      driver_id,
+      grid_position: null,
+      finish_position: i + 1,
+    }));
+    const championship = championshipOrder(entrants, []);
+    const scores = scoreRace({ results, predictions: [], championship });
+    expect(scores.map((s) => `${s.stage}:${s.source}`)).toEqual([
+      "pre_season:championship",
+      "race_week:championship",
+    ]);
+    const expected = gridBaseline([1, 2, 3, 4]);
+    expect(scores[0]?.brier_win).toBeCloseTo(brier(expected.p_win, [1, 0, 0, 0]), 12);
+    expect(scores[0]?.brier_podium).toBeCloseTo(brier(expected.p_podium, [1, 1, 1, 0]), 12);
+    // Without a championship order nothing is scored for it.
+    expect(scoreRace({ results, predictions: [] })).toEqual([]);
+  });
+});
+
 import { applyNewsLogOdds, isModelVersion, newsLogOddsShift, shiftLogOddsToSum } from "@/lib/model";
 
 describe("news on the Python model's odds (log-odds)", () => {

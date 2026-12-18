@@ -5,6 +5,7 @@ import { CircuitOutline } from "@/components/circuit-outline";
 import { RouteError, RouteNotFound } from "@/components/route-states";
 import { RunModelButton } from "@/components/run-model-button";
 import { dateRange, nextRound, pad2, pct, STAGE_LABEL, todayISO } from "@/lib/format";
+import { isModelVersion, STAGES } from "@/lib/model";
 import { calendarQuery, driversQuery } from "@/lib/queries";
 
 export const Route = createFileRoute("/")({
@@ -41,15 +42,19 @@ function SeasonPage() {
   const { data: cal } = useSuspenseQuery(calendarQuery);
   const { data: drivers } = useSuspenseQuery(driversQuery);
   const driverById = new Map(drivers.map((d) => [d.id, d]));
-  const scored = new Set(cal.scoredRaceIds);
   const next = nextRound(cal.races, todayISO());
   const sprints = cal.races.filter((r) => r.is_sprint).length;
 
+  // Only the Python model's odds count here: the favourite at the latest stage it has sent.
   const favouriteFor = (raceId: string) => {
-    const stage = scored.has(raceId) ? "post_quali" : "race_week";
-    const fav = cal.favourites.find((f) => f.race_id === raceId && f.stage === stage);
-    const driver = fav ? driverById.get(fav.driver_id) : undefined;
-    return fav && driver ? { fav, driver, stage } : null;
+    for (const stage of [...STAGES].reverse()) {
+      const fav = cal.favourites.find(
+        (f) => f.race_id === raceId && f.stage === stage && isModelVersion(f.model_version),
+      );
+      const driver = fav ? driverById.get(fav.driver_id) : undefined;
+      if (fav && driver) return { fav, driver, stage };
+    }
+    return null;
   };
 
   return (
@@ -76,12 +81,12 @@ function SeasonPage() {
                   {cal.lastRun.model_version}
                   <span className="text-muted-foreground">
                     {" "}
-                    · run{" "}
+                    · received{" "}
                     {formatDistanceToNow(parseISO(cal.lastRun.created_at), { addSuffix: true })}
                   </span>
                 </>
               ) : (
-                <span className="text-muted-foreground">not run yet</span>
+                <span className="text-muted-foreground">no odds received yet</span>
               )}
             </dd>
           </div>
@@ -153,7 +158,7 @@ function SeasonPage() {
                       <span className="num text-sm">{pct(f.fav.p_win)}</span>
                     </span>
                   ) : (
-                    <span className="text-xs text-muted-foreground">No prediction yet</span>
+                    <span className="text-xs text-muted-foreground">No model odds yet</span>
                   )}
                 </div>
               </Link>
@@ -162,8 +167,8 @@ function SeasonPage() {
         })}
       </ol>
       <p className="mt-6 max-w-3xl text-xs text-muted-foreground">
-        Favourite = highest win probability at the race-week stage, or post-qualifying once a race
-        has a result. Circuit outlines are stylised sketches, not surveyed track maps.
+        Favourite = highest win probability at the latest stage the model has sent odds for. Circuit
+        outlines are stylised sketches, not surveyed track maps.
       </p>
     </div>
   );

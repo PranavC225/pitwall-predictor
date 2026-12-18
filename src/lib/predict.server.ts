@@ -1,5 +1,11 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { MODEL_VERSION, MODEL_VERSION_PREFIX, isModelVersion, type DriverInput } from "./model";
+import {
+  MODEL_VERSION,
+  MODEL_VERSION_PREFIX,
+  championshipOrder,
+  isModelVersion,
+  type DriverInput,
+} from "./model";
 import { planRace, type ModelBaseRow } from "./predict-core";
 
 function check<T>(res: { data: T | null; error: { message: string } | null }, what: string): T {
@@ -103,6 +109,14 @@ export async function runPredict(raceId?: string): Promise<PredictSummary> {
     const circuit = circuitById.get(race.circuit_id);
     if (!circuit) continue;
     const sunday = weather.find((w) => w.race_id === race.id && w.session === "sunday");
+    // Championship order before this race: the season's earlier results, else last season's order.
+    const earlier = new Set(
+      allRaces.filter((r) => r.season === race.season && r.round < race.round).map((r) => r.id),
+    );
+    const championship = championshipOrder(
+      drivers,
+      results.filter((r) => earlier.has(r.race_id)),
+    );
     const plan = planRace({
       raceId: race.id,
       circuit,
@@ -112,6 +126,7 @@ export async function runPredict(raceId?: string): Promise<PredictSummary> {
       news,
       results: results.filter((r) => r.race_id === race.id),
       odds: odds.filter((o) => o.race_id === race.id),
+      championship,
       modelBase: modelByRace.get(race.id) ?? [],
       now,
       newId: () => crypto.randomUUID(),

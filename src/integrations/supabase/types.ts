@@ -72,6 +72,7 @@ export type Database = {
           driver_skill: number
           experience: number
           id: string
+          last_season_position: number | null
           name: string
           number: number
           team_id: string
@@ -83,6 +84,7 @@ export type Database = {
           driver_skill?: number
           experience?: number
           id?: string
+          last_season_position?: number | null
           name: string
           number: number
           team_id: string
@@ -93,6 +95,7 @@ export type Database = {
           driver_skill?: number
           experience?: number
           id?: string
+          last_season_position?: number | null
           name?: string
           number?: number
           team_id?: string
@@ -563,6 +566,7 @@ export type Database = {
       race_favourites: {
         Row: {
           driver_id: string | null
+          model_version: string | null
           p_podium: number | null
           p_win: number | null
           race_id: string | null

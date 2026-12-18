@@ -8,7 +8,6 @@ import { PythonCheck } from "@/components/python-check";
 import { NewsSource } from "@/components/news-source";
 import { OddsRow, type FactorChip, type NewsNote } from "@/components/odds-row";
 import { RouteError, RouteNotFound } from "@/components/route-states";
-import { RunModelButton } from "@/components/run-model-button";
 import { Button } from "@/components/ui/button";
 import { WeatherCard } from "@/components/weather-card";
 import {
@@ -18,6 +17,7 @@ import {
   factorLabel,
   pad2,
   pct,
+  stageArrival,
   STAGE_LABEL,
   utcDateTime,
 } from "@/lib/format";
@@ -31,6 +31,7 @@ import {
   newsAdjustment,
   newsApplies,
   newsForRace,
+  previousStageWithOdds,
   STAGES,
   type Stage,
 } from "@/lib/model";
@@ -95,15 +96,17 @@ function RacePage() {
   const { data } = useSuspenseQuery(raceQuery(round));
   const { data: drivers } = useSuspenseQuery(driversQuery);
   const { data: cal } = useSuspenseQuery(calendarQuery);
-  const { race, predictions, factors, weather, news, grid } = data;
+  const { race, factors, weather, news, grid } = data;
+  // 2027 pages show the Python model's odds only; stored placeholder odds are ignored here.
+  const predictions = data.predictions.filter((p) => isModelVersion(p.model_version));
+  const stagesWithOdds = new Set(predictions.map((p) => p.stage));
 
   const hasGrid = grid.some((g) => g.grid_position !== null);
-  const stage: Stage = isStage(search.stage)
-    ? search.stage
-    : defaultStage(new Set(predictions.map((p) => p.stage)), hasGrid);
+  const stage: Stage = isStage(search.stage) ? search.stage : defaultStage(stagesWithOdds, hasGrid);
   const variant = isVariant(search.variant) ? search.variant : "base";
   const stageIdx = STAGES.indexOf(stage);
-  const prevStage = stageIdx > 0 ? STAGES[stageIdx - 1] : undefined;
+  // Arrows compare with the nearest earlier stage the model has sent, never with a placeholder.
+  const prevStage = previousStageWithOdds(stagesWithOdds, stage);
 
   const driverById = new Map(drivers.map((d) => [d.id, d]));
   const current = predictions.filter((p) => p.stage === stage && p.variant === variant);
@@ -391,7 +394,7 @@ function RacePage() {
             <p className="text-xs text-muted-foreground">
               {prevStage
                 ? `Arrows: change in points since ${STAGE_LABEL[prevStage]}.`
-                : "First stage: no earlier odds to compare."}{" "}
+                : "No earlier model odds to compare."}{" "}
               Chips: top 3 factors vs the field average
               {fromModel ? ", in log-odds of winning." : "."}
               {variant === "news" ? " News that moved a driver is listed under their row." : ""}
@@ -399,26 +402,20 @@ function RacePage() {
           </div>
           {producedBy && (
             <p className="mt-1 px-1 text-xs text-muted-foreground" data-testid="model-version">
-              Model: <span className="num text-foreground">{producedBy.version}</span>
-              {fromModel ? "" : " (built-in placeholder model)"} · generated{" "}
+              Model: <span className="num text-foreground">{producedBy.version}</span> · generated{" "}
               <span className="num text-foreground">{utcDateTime(producedBy.at)}</span>
               {fromModel && variant === "news" ? " · news applied by the app" : ""}
             </p>
           )}
-          {stage === "post_quali" && !hasGrid && !fromModel && rows.length > 0 && (
-            <p className="mt-2 rounded-[2px] border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-              No qualifying result stored yet. Post-quali currently uses race-week inputs with a
-              tighter spread and updates once a grid is added.
-            </p>
-          )}
-
           {rows.length === 0 ? (
-            <div className="panel mt-3 flex flex-col items-center gap-3 px-4 py-16 text-center">
-              <p className="text-lg font-medium">No predictions stored for this race yet</p>
+            <div
+              className="panel mt-3 flex flex-col items-center gap-2 px-4 py-16 text-center"
+              data-testid="stage-pending"
+            >
+              <p className="text-lg font-medium">{stageArrival(stage, race)}</p>
               <p className="max-w-sm text-sm text-muted-foreground">
-                Run the model to score every driver for all three stages.
+                The model has not sent {STAGE_LABEL[stage] ?? stage} odds for this race yet.
               </p>
-              <RunModelButton label="Run model" />
             </div>
           ) : (
             <ol className="panel mt-3">
