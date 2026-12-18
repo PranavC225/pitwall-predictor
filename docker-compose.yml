@@ -14,5 +14,17 @@ services:
       - "8080:8080"
     command: bun run dev --host 0.0.0.0 --port 8080
 
+  # Headless Chromium for the static build's route check: sh scripts/static/check.sh
+  e2e:
+    build:
+      context: .
+      dockerfile: Dockerfile.e2e
+    image: pitwall-app-e2e
+    user: "${UID:-1000}:${GID:-1000}"
+    volumes:
+      - .:/app
+      - e2e_node_modules:/app/scripts/static/check/node_modules
+
 volumes:
   node_modules:
+  e2e_node_modules:

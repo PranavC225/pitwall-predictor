@@ -9,10 +9,16 @@
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
+// VITE_DATA_SOURCE=static builds the GitHub Pages site (docs/MIGRATION.md, step 3): an SPA with a prerendered
+// shell, no server (no nitro), served under STATIC_BASE. Unset, the Lovable build is exactly as before.
+const isStatic = process.env["VITE_DATA_SOURCE"] === "static";
+
 export default defineConfig({
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this
     server: { entry: "server" },
+    ...(isStatic ? { spa: { enabled: true } } : {}),
   },
+  ...(isStatic ? { nitro: false, vite: { base: process.env["STATIC_BASE"] ?? "/" } } : {}),
 });

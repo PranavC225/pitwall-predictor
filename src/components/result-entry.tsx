@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { adminOnly } from "@/lib/admin-only";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -321,7 +322,9 @@ function SessionForm({
 }
 
 /** Admin only: enter or correct a race or sprint result by hand, for the exceptions. */
-export function ResultEntry({
+export const ResultEntry = adminOnly(ResultEntryControl);
+
+function ResultEntryControl({
   race,
   drivers,
 }: {

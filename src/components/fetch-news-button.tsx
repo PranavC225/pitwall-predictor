@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { adminOnly } from "@/lib/admin-only";
 import { useServerFn } from "@tanstack/react-start";
 import { Newspaper } from "lucide-react";
 import { toast } from "sonner";
@@ -15,7 +16,9 @@ const FAILURE = {
 } as const;
 
 /** Admin only. Fetches news for one race when pressed; nothing is fetched on page load. */
-export function FetchNewsButton({ raceId }: { raceId: string }) {
+export const FetchNewsButton = adminOnly(FetchNewsButtonControl);
+
+function FetchNewsButtonControl({ raceId }: { raceId: string }) {
   const token = useAdminToken();
   const run = useServerFn(fetchNews);
   const queryClient = useQueryClient();

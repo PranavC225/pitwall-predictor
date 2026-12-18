@@ -15,6 +15,12 @@ import type {
   StoredResult,
   WeatherRow,
 } from "@/lib/queries";
+import {
+  perturb,
+  simulationField,
+  type SimParams,
+  type SimResult,
+} from "@/lib/simulate-core";
 import type { Backend } from "./backend";
 import { fail } from "./util";
 
@@ -294,4 +300,26 @@ export function createStaticBackend(load: LoadTable): Backend {
       };
     },
   };
+}
+
+/** The strategy lab's simulation in the browser: simulateRace's reads from the static tables, then the same
+ * simulate-core code with the same seed, so a race gives the same odds as the server would. */
+export async function simulateFromTables(
+  load: LoadTable,
+  input: SimParams & { race_id: string; stage: string },
+): Promise<SimResult[]> {
+  const [predictions, drivers] = await Promise.all([load("predictions"), load("drivers")]);
+  const preds = predictions.filter(
+    (p) => p.race_id === input.race_id && p.stage === input.stage && p.variant === "base",
+  );
+  return perturb(
+    simulationField(preds, drivers),
+    {
+      strategies: input.strategies,
+      rain_prob: input.rain_prob,
+      sc_prob: input.sc_prob,
+      n_sims: input.n_sims,
+    },
+    `${input.race_id}|${input.stage}`,
+  );
 }

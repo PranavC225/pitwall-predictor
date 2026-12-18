@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { adminOnly } from "@/lib/admin-only";
 import { useServerFn } from "@tanstack/react-start";
 import { RefreshCw } from "lucide-react";
 import { toast } from "sonner";
@@ -9,7 +10,9 @@ import { predict } from "@/lib/pitwall.functions";
 import { cn } from "@/lib/utils";
 
 /** Shown only once an admin token has been entered in the Admin dialog. */
-export function RunModelButton({ label = "Re-run model" }: { label?: string }) {
+export const RunModelButton = adminOnly(RunModelButtonControl);
+
+function RunModelButtonControl({ label = "Re-run model" }: { label?: string }) {
   const token = useAdminToken();
   const run = useServerFn(predict);
   const queryClient = useQueryClient();

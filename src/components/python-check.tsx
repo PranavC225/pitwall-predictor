@@ -1,4 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
+import { adminOnly } from "@/lib/admin-only";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -9,7 +10,9 @@ import { ADMIN_TOKEN_HEADER } from "@/lib/admin-token";
 import { lapCheckInput, LAP_TIMEOUT_MESSAGE, lapRequestError } from "@/lib/apify-core";
 import { runLapCheck } from "@/lib/apify.functions";
 
-export function PythonCheck() {
+export const PythonCheck = adminOnly(PythonCheckControl);
+
+function PythonCheckControl() {
   const token = useAdminToken();
   const run = useServerFn(runLapCheck);
   const [year, setYear] = useState("2025");
