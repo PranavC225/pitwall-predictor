@@ -16,6 +16,7 @@ Add `--dry-run` to any script to rehearse it. It still collects, then writes the
 
 - `actors/f1-model/.env` holds `INGEST_URL` (the published app plus `/api/admin/predictions`) and `INGEST_TOKEN`. The results endpoint is derived from it (`/api/admin/results`); set `INGEST_RESULTS_URL` only if it lives elsewhere. Never print or paste the `.env`.
 - Docker is running, and both images are built: `docker compose build dev` in `actors/f1-collector` and in `actors/f1-model`.
+- The raw snapshots of the 2018–2026 backfill (`actors/f1-collector/data`) live in the private repo PranavC225/pitwall-data, release `data-2026-12-17` (restore steps in its notes); they are not in this repo.
 - **Jolpica has the 2027 schedule.** On 18 December 2026 it does not (`Jolpica has no round 1 in 2027.`), so the Saturday and Sunday steps cannot run yet; the race-week step for round 1 needs no 2027 data and works. Check before the first race weekend: `curl -s https://api.jolpi.ca/ergast/f1/2027.json | head -c 300`. Its round numbers and circuits must match `actors/f1-model/calendar_2027.csv`; the scripts refuse a round whose circuit differs.
 - The results endpoint exists in the app (`docs/results-ingest.md`). Opening an endpoint in a browser tells you nothing: a GET to any path, real or not, gets the app's own 404 page. Instead, POST an empty body without a token; this sends nothing real and prints only the status:
 

@@ -16,7 +16,7 @@ The Lovable plan ends on 31 December 2026. Before then a static build of the app
 | 4 | Data export | A script that writes `public/data/*.json` (calendar, drivers, teams, predictions with factors, news, results, scores) from the backup and from the model's publish output, so pre-season odds come from `pitwall-model/r3` without the app's database. | Done 18 December 2026 |
 | 5 | Tracks | `data/tracks/<circuit>.json` for all 24 circuits of 2027, from bacinger/f1-circuits (MIT; its notice kept and credited in the app footer), with OpenF1 positions for any gap. A test that each outline is closed. | Done 18 December 2026 |
 | 6 | GitHub Actions | (a) Build and deploy to GitHub Pages on every push to main. (b) A workflow run by hand that rebuilds the pre-season odds and commits `public/data/`. Only `GITHUB_TOKEN`, no other secrets. | Done 18 December 2026 (Pages to be switched on) |
-| 7 | Going public | A scan of the full git history for secrets (findings reported, never values). The `data-2026-12-17` release tarball moved to a private place and deleted from this repo's releases, since raw OpenF1 and Jolpica responses should not be republished. A list of anything else a public repo would expose. Pranav changes the visibility himself. | To do |
+| 7 | Going public | A scan of the full git history for secrets (findings reported, never values). The `data-2026-12-17` release tarball moved to a private place and deleted from this repo's releases, since raw OpenF1 and Jolpica responses should not be republished. A list of anything else a public repo would expose. Pranav changes the visibility himself. | Done 18 December 2026 (visibility: Pranav) |
 
 ## Backup (step 1)
 
@@ -137,6 +137,25 @@ Both workflows use only `GITHUB_TOKEN`, and every action is pinned to a commit.
 The workflows themselves first run on GitHub after the merge.
 
 The export's news odds can differ from Node's in the last bit, since Bun and Node round `Math.exp` differently. The test that `public/data/` is the export of the tracked requests allows 1e-12.
+
+## Going public (step 7)
+
+Checked on 18 December 2026, at main `03852fc`. Visibility is unchanged; Pranav changes it.
+
+**Secrets in the history.** gitleaks scanned all 92 commits on every ref, merges included. It found 2 matches, both in the tracked root `.env` from the first Lovable commit (`bac5208`): `SUPABASE_PUBLISHABLE_KEY` and `VITE_SUPABASE_PUBLISHABLE_KEY`. That is the publishable key, which is public by design (see below). A second pass over every added line in the history looked for Supabase secret keys, JWTs, `service_role` values, `INGEST_TOKEN` and `ADMIN_TOKEN` values, GitHub, Apify, Perplexity, Google, OpenAI and Anthropic keys, bearer tokens and private keys. It found none. `.env` files other than the root one were never committed. The 19 pull request titles and bodies hold no tokens, app hosts or email addresses, and there are no issues.
+
+**Release tarball.** The `data-2026-12-17` tarball (24.7 MB, sha256 `f00463c0…`) is now in the private repository PranavC225/pitwall-data, release `data-2026-12-17`, with the original notes and restore steps. Before anything was deleted here, the copy was downloaded again and its sha256 compared. A second copy is kept locally, outside any repository. The release was then deleted from this repository; the tag `data-2026-12-17` stays (it points at `bbeb07e`, a commit with no data). `docs/RUNBOOK.md` says where the snapshots are.
+
+**What a public repository would also expose:**
+
+1. **Commit author email.** 46 commits carry Pranav's personal Gmail address as the author email; the others use GitHub noreply addresses or bot addresses. Only a history rewrite removes it. For new commits, set `git config user.email` to the GitHub noreply address.
+2. **Two commits authored as "Claude"** (`91a48be`, `cc2fb15`, 17 December 2026). They stay as they are.
+3. **The Supabase project behind the Lovable app.** The tracked root `.env` holds its project id, URL and publishable key, and the static build bundles them too, although the static site never calls Supabase (the route check allows no other host). The live Lovable app already serves the same values to every visitor. Anyone with them can read what the app shows: `anon` and `authenticated` have `SELECT` only. Every write function (`ingest_predictions`, `ingest_results`, `replace_race_predictions`, `store_reserves`) is revoked from them and granted to `service_role` only. `ADMIN_TOKEN` and `INGEST_TOKEN` exist only in server and actor environments.
+4. **Data.** `data/app-export/2026-12-18/` and `public/data/` hold the app's tables: reference data, odds, factors, results, scores and the `race_favourites` view, with no user accounts or personal data. `news_events` has 40 real items: headlines, summaries of about 200 characters, and source names and links from third-party sites. The Pages site publishes these anyway. The weather rows are samples.
+5. **No licence.** Without a `LICENSE` file the code is visible but not reusable. The bundled third-party licences (fonts under OFL, circuit outlines under MIT) are kept.
+6. **`.lovable/`.** Lovable's project file (schema, template, revision) and `north-star.md` (the product notes).
+
+The workflows are safe for a public repository. Neither runs on `pull_request`, so pull requests from forks start nothing. `preseason.yml`, the only one that can write, starts only by hand, which needs write access. Both use only `GITHUB_TOKEN`.
 
 ## Open points
 
