@@ -114,11 +114,13 @@ class FakeJolpica:
     """Serves one race weekend. Pages result lists by the limit and offset the client sends."""
 
     def __init__(
-        self, race: dict[str, Any] | None = None, status: int = 200, results: list[dict[str, Any]] | None = None
+        self, race: dict[str, Any] | None = None, status: int = 200, results: list[dict[str, Any]] | None = None,
+        qualifying: list[dict[str, Any]] | None = None,
     ) -> None:
         self.race = race or RACE
         self.status = status
         self.results = RESULTS if results is None else results
+        self.qualifying = QUALIFYING if qualifying is None else qualifying
         self.calls: Counter[str] = Counter()
 
     def _page(self, request: Request, key: str, rows: list[dict[str, Any]]) -> Response:
@@ -144,7 +146,7 @@ class FakeJolpica:
         if path == f'/{season}/{rnd}/results.json':
             return self._page(request, 'Results', self.results)
         if path == f'/{season}/{rnd}/qualifying.json':
-            return self._page(request, 'QualifyingResults', QUALIFYING)
+            return self._page(request, 'QualifyingResults', self.qualifying)
         if path == f'/{season}/{rnd}/sprint.json':
             return self._page(request, 'SprintResults', RESULTS[:2])
         if path == f'/{season}.json':

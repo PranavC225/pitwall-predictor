@@ -125,15 +125,23 @@ def _build(out: Path, season: int, round: int, folders: dict[str, Path], fetched
     return report
 
 
-async def _collect(out: Path, season: int, round: int, refresh: bool, fetchers: Fetchers) -> WeekendReport:
+def _pre_race(folder: Path) -> bool:
+    """A snapshot taken before the race (no results): never reused once the race may have been run."""
+    return not jolpica.tables_from_snapshot(load_snapshot(folder))['results']
+
+
+async def _collect(out: Path, season: int, round: int, refresh: bool, fetchers: Fetchers,
+                   before_race: bool = False) -> WeekendReport:
     _check_season(season)
     folders: dict[str, Path] = {}
     fetched: set[str] = set()
 
     found = None if refresh else latest_snapshot(out, 'jolpica', season, round)
+    if found is not None and not before_race and _pre_race(found):
+        found, refresh = None, True  # the OpenF1 snapshot is from before the race too
     if found is None:
         with SnapshotWriter(out, source='jolpica', season=season, round=round) as writer:
-            race = await jolpica.fetch_weekend(fetchers.jolpica, writer, season, round)
+            race = await jolpica.fetch_weekend(fetchers.jolpica, writer, season, round, before_race=before_race)
             writer.finish(race['race_id'])
         found = writer.dir
         fetched.add('jolpica')
@@ -153,11 +161,13 @@ async def _collect(out: Path, season: int, round: int, refresh: bool, fetchers: 
     return _build(out, season, round, folders, fetched)
 
 
-async def collect_weekend(out: Path, season: int, round: int, *, refresh: bool = False) -> WeekendReport:
-    """Snapshots one weekend (unless a snapshot exists and refresh is False) and writes its tables."""
+async def collect_weekend(out: Path, season: int, round: int, *, refresh: bool = False,
+                          before_race: bool = False) -> WeekendReport:
+    """Snapshots one weekend (unless a finished snapshot exists and refresh is False) and writes its tables.
+    before_race: snapshot a weekend whose race has not been run yet; needs its qualifying."""
     _check_season(season)
     async with open_fetchers() as fetchers:
-        return await _collect(out, season, round, refresh, fetchers)
+        return await _collect(out, season, round, refresh, fetchers, before_race)
 
 
 async def finished_rounds(season: int, *, today: date | None = None, fetcher: Fetcher | None = None) -> list[int]:
