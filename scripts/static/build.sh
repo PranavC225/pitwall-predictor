@@ -2,7 +2,6 @@
 # Builds the static GitHub Pages site into dist/client (docs/MIGRATION.md, step 3). Runs in the dev container:
 #   docker compose run --rm dev sh scripts/static/build.sh
 # STATIC_BASE: the path the site is served under (default /pitwall-predictor/, the repository's Pages path).
-# STATIC_DATA_DIR: a folder of <table>.json files to ship when public/data/ does not exist yet.
 set -eu
 
 export VITE_DATA_SOURCE=static
@@ -20,13 +19,7 @@ cp "$OUT/_shell.html" "$OUT/404.html"
 touch "$OUT/.nojekyll"
 
 if [ ! -d "$OUT/data" ]; then
-  if [ -n "${STATIC_DATA_DIR:-}" ]; then
-    echo "warning: no public/data/; shipping $STATIC_DATA_DIR instead" >&2
-    mkdir -p "$OUT/data"
-    cp "$STATIC_DATA_DIR"/*.json "$OUT/data/"
-  else
-    echo "error: no public/data/ in the build; run the data export first (docs/MIGRATION.md, step 4)" >&2
-    exit 1
-  fi
+  echo "error: no public/data/ in the build; run scripts/static/export-data.ts (docs/MIGRATION.md, step 4)" >&2
+  exit 1
 fi
 echo "static site in $OUT, base $STATIC_BASE"

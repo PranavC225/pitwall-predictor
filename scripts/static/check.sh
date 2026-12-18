@@ -4,7 +4,7 @@
 #   sh scripts/static/check.sh
 set -eu
 
-docker compose run --rm -e STATIC_DATA_DIR="${STATIC_DATA_DIR:-}" dev sh scripts/static/build.sh
+docker compose run --rm dev sh scripts/static/build.sh
 docker compose run --rm e2e sh -c '
   set -e
   cd scripts/static/check

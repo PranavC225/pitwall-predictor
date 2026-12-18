@@ -13,7 +13,7 @@ The Lovable plan ends on 31 December 2026. Before then a static build of the app
 | 1 | Backup | Every app table, read through the publishable key (REST, read-only), saved to `data/app-export/2026-12-18/<table>.json`. | Done 18 December 2026 |
 | 2 | Data layer | Every data read in the app goes through `src/lib/queries.ts`, with two backends chosen at build time: `VITE_DATA_SOURCE=supabase` or `static`. Static reads JSON from `public/data/`. The Lovable build behaves exactly as today. Tests for both backends. | Done 18 December 2026 |
 | 3 | Static build | In static mode the strategy lab runs `simulate-core` in the browser, admin controls are hidden and nothing calls a server. A static or SPA build of TanStack Start, or a plain Vite SPA build of the client if Start cannot do it. Deep links such as `/race/7` work on GitHub Pages. | Done 18 December 2026 |
-| 4 | Data export | A script that writes `public/data/*.json` (calendar, drivers, teams, predictions with factors, news, results, scores) from the backup and from the model's publish output, so pre-season odds come from `pitwall-model/r3` without the app's database. | To do |
+| 4 | Data export | A script that writes `public/data/*.json` (calendar, drivers, teams, predictions with factors, news, results, scores) from the backup and from the model's publish output, so pre-season odds come from `pitwall-model/r3` without the app's database. | Done 18 December 2026 |
 | 5 | Tracks | `data/tracks/<circuit>.json` for all 24 circuits of 2027, from bacinger/f1-circuits (MIT; its notice kept and credited in the app footer), with OpenF1 positions for any gap. A test that each outline is closed. | To do |
 | 6 | GitHub Actions | (a) Build and deploy to GitHub Pages on every push to main. (b) A workflow run by hand that rebuilds the pre-season odds and commits `public/data/`. Only `GITHUB_TOKEN`, no other secrets. | To do |
 | 7 | Going public | A scan of the full git history for secrets (findings reported, never values). The `data-2026-12-17` release tarball moved to a private place and deleted from this repo's releases, since raw OpenF1 and Jolpica responses should not be republished. A list of anything else a public repo would expose. Pranav changes the visibility himself. | To do |
@@ -60,7 +60,7 @@ Run on 18 December 2026, to `data/app-export/2026-12-18/` (1.4 MB):
 
 TanStack Start's own SPA mode does it; no separate Vite app. With `VITE_DATA_SOURCE=static`, `vite.config.ts` turns on `spa` (a prerendered shell, `_shell.html`), turns off nitro (no server output) and sets Vite's `base` to `STATIC_BASE`. The router takes its base path from Vite's `base`. With the variable unset, the config is exactly the Lovable one.
 
-- **Build:** `docker compose run --rm dev sh scripts/static/build.sh` writes the site to `dist/client/`, base `/pitwall-predictor/` unless `STATIC_BASE` says otherwise. It copies the shell to `index.html` and `404.html` (GitHub Pages serves `404.html` for any path without a file, so `/race/7` loads the app, which routes on the client) and adds `.nojekyll`. It stops if the build has no `data/` folder; until step 4 writes `public/data/`, `STATIC_DATA_DIR=data/app-export/2026-12-18` ships the backup instead.
+- **Build:** `docker compose run --rm dev sh scripts/static/build.sh` writes the site to `dist/client/`, base `/pitwall-predictor/` unless `STATIC_BASE` says otherwise. It copies the shell to `index.html` and `404.html` (GitHub Pages serves `404.html` for any path without a file, so `/race/7` loads the app, which routes on the client) and adds `.nojekyll`. It stops if the build has no `data/` folder, which comes from `public/data/` (step 4).
 - **Strategy lab:** `useSimulate()` (`src/lib/use-simulate.ts`) is the `simulate` server function in the Lovable build and `simulateFromTables` in the static one: the same input schema (`src/lib/simulate-input.ts`), the same field (`simulationField`) and the same seeded `perturb` from `simulate-core`, so both give the same odds (`src/test/simulate-static.test.ts`).
 - **Admin controls** (Admin dialog, Re-run model, Fetch news, Python check, result entry) are wrapped in `adminOnly()` (`src/lib/admin-only.ts`) and render nothing in the static build.
 - **No other hosts:** the static build serves IBM Plex Sans, JetBrains Mono and Saira Condensed from `public/fonts/` (SIL OFL 1.1, licences alongside; fetched once by `scripts/static/fetch-fonts.mjs`) instead of Google Fonts. The favicon and the error page's home link follow the base path (`src/lib/site.ts`).
@@ -68,6 +68,33 @@ TanStack Start's own SPA mode does it; no separate Vite app. With `VITE_DATA_SOU
 **Check:** `sh scripts/static/check.sh` (from the repo root, on the host) builds the static site in the `dev` container, then in the `e2e` container (the Playwright image, headless Chromium) serves it the way GitHub Pages does and loads every page route in `src/routeTree.gen.ts` as a fresh deep link: `$round` takes every 2027 round, `$code` every driver code and `$slug` every team's `teamSlug`; a new parameter without a source fails the check. It also runs a simulation in the lab. It fails on any request to another host, any `/_serverFn/` or `/api/` call, any request outside the base path, any fetch or XHR outside `data/`, any failed asset or data file, any page or console error, and any page showing "Page not found", "Could not load" or the error page. On 18 December 2026, after merging Lovable's `/news`, `/driver/<code>` and `/team/<slug>` pages: 63 page loads, all passing. With the lab forced onto the server function, it fails on the `/_serverFn/` call. Since a server call behind a click never shows up in a page load, it first checks the source: a file in `src/` (outside tests and `/api/` routes) that calls `useServerFn` must export through `adminOnly()`, or be `use-simulate.ts`.
 
 The Lovable build's SSR HTML for `/`, `/race`, `/race/1`, `/race/7`, `/race/24`, `/race/99`, `/scoreboard`, `/lab`, `/news`, `/driver/VER`, `/driver/ham`, `/team/mclaren` and `/team/red-bull-racing` is identical to main's, apart from render timestamps and dev-only source attributes.
+
+## Data export (step 4)
+
+`public/data/<table>.json` (the file contract of step 2) is written by `scripts/static/export-data.ts` from two inputs:
+
+- **The backup** (`data/app-export/2026-12-18/`) gives every table the model does not write: circuits, drivers, teams, races, news events, weather, results, sprint results and odds.
+- **The model's publish output:** the ingest requests that `pitwall_model publish --dry-run` writes to `actors/f1-model/out/requests/`. That folder is git-ignored, so the pre-season ones are kept in `data/model-requests/pre_season/` (24 files, `pitwall-model/r3@7d38484`). They hold the model's odds and factors only, no raw OpenF1 or Jolpica responses.
+
+For each request the export does what the app did with it, without the database. `ingest_predictions`: drop that race's rows for the stage, store the base odds and factors. Then `runPredict` and `replace_race_predictions` for the race, by calling the same `planRace` (`src/lib/predict-core.ts`): the news odds, placeholder odds for stages the model does not own, and scores. It stops on an unknown round or driver code, two requests for one race and stage, mixed model versions, or reserves (which would add drivers). Ids are hashed from each row's key and timestamps come from the requests, so the same inputs give the same files and a commit of `public/data/` changes only when the odds do.
+
+```sh
+# 1. In actors/f1-model: the model's pre-season requests, sent nowhere.
+docker compose run --rm dev python -m pitwall_model publish --season 2027 --stage pre_season --dry-run
+cp out/requests/2027-*-pre_season.json ../../data/model-requests/pre_season/
+# 2. In the repo root: the static data, then the site and its check.
+docker compose run --rm dev bun scripts/static/export-data.ts \
+  --backup data/app-export/2026-12-18 --requests data/model-requests/pre_season --stage pre_season
+sh scripts/static/check.sh
+```
+
+**Checks for step 4** (`src/test/static-export.test.ts`):
+
+- **Parity with runPredict.** The backup's own base odds, sent back as requests, give back the backup's 528 news rows within 1e-12, with no factors on news rows and no scores (no results yet).
+- **The tracked requests reproduce the backup.** They give the backup's 1056 predictions within 1e-12, and the exported factors match it exactly. Only `generated_at` differs: the dry run is from 10:55 UTC, the sends from 09:31 and 09:43.
+- **Same output every run.** Two runs give identical files.
+- **Bad requests are refused** (the cases above).
+- **The site works on the export.** `sh scripts/static/check.sh` passes all 63 page loads on the exported `public/data/` (1.2 MB). The Lovable build ships the same files under `/data/`; they are the rows its database already serves to anyone.
 
 ## Open points
 

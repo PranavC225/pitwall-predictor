@@ -1,0 +1,164 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+  applyModelRequests,
+  pgTime,
+  stableId,
+  type ExportTables,
+  type ModelRequest,
+} from "@/lib/data/export";
+import { STATIC_TABLES } from "@/lib/data/static";
+
+// The backup of the app's tables (docs/MIGRATION.md, step 1) and the model's pre-season requests (step 4).
+const BACKUP = path.resolve("data/app-export/2026-12-18");
+const REQUESTS = path.resolve("data/model-requests/pre_season");
+const read = (dir: string, name: string) => JSON.parse(readFileSync(path.join(dir, name), "utf8"));
+const backup = () =>
+  Object.fromEntries(STATIC_TABLES.map((t) => [t, read(BACKUP, `${t}.json`)])) as ExportTables;
+
+type P = ExportTables["predictions"][number];
+const key = (p: P) => `${p.race_id}|${p.stage}|${p.variant}|${p.driver_id}`;
+
+/** The backup's own pre-season base odds and factors, written back as the model's requests. */
+function requestsFromBackup(t: ExportTables): ModelRequest[] {
+  const code = new Map(t.drivers.map((d) => [d.id, d.code]));
+  return t.races.flatMap((race) => {
+    const base = t.predictions.filter(
+      (p) => p.race_id === race.id && p.stage === "pre_season" && p.variant === "base",
+    );
+    const first = base[0];
+    if (!first) return [];
+    return [
+      {
+        season: race.season,
+        round: race.round,
+        stage: "pre_season",
+        model_version: first.model_version,
+        generated_at: first.generated_at ?? "",
+        drivers: base.map((p) => ({
+          driver_code: code.get(p.driver_id) ?? "",
+          p_win: p.p_win,
+          p_podium: p.p_podium,
+          factors: t.prediction_factors
+            .filter((f) => f.prediction_id === p.id)
+            .map((f) => ({
+              factor: f.factor,
+              raw_value: f.raw_value,
+              value: f.value,
+              weight: f.weight,
+              contribution: f.contribution,
+              field_mean: f.field_mean ?? 0,
+            })),
+        })),
+      },
+    ];
+  });
+}
+
+/** Out's predictions equal the backup's: same rows by race, stage, variant and driver, odds within tolerance. */
+function expectSameOdds(out: ExportTables, ref: ExportTables, tolerance: number) {
+  const mine = new Map(out.predictions.map((p) => [key(p), p]));
+  expect([...mine.keys()].sort()).toEqual(ref.predictions.map(key).sort());
+  for (const p of ref.predictions) {
+    const q = mine.get(key(p));
+    expect(Math.abs((q?.p_win ?? NaN) - p.p_win)).toBeLessThan(tolerance);
+    expect(Math.abs((q?.p_podium ?? NaN) - p.p_podium)).toBeLessThan(tolerance);
+  }
+  expect(out.prediction_factors).toHaveLength(ref.prediction_factors.length);
+  expect(out.scores).toEqual(ref.scores);
+}
+
+describe("stableId and pgTime", () => {
+  it("hashes the same parts to the same UUID", () => {
+    const id = stableId("race", "pre_season", "news", "driver");
+    expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(stableId("race", "pre_season", "news", "driver")).toBe(id);
+    expect(stableId("race", "pre_season", "base", "driver")).not.toBe(id);
+  });
+
+  it("writes UTC timestamps the way PostgREST does", () => {
+    expect(pgTime("2026-12-18T10:55:59Z")).toBe("2026-12-18T10:55:59+00:00");
+    expect(pgTime("2026-12-18T10:55:59+00:00")).toBe("2026-12-18T10:55:59+00:00");
+  });
+});
+
+describe.skipIf(!existsSync(BACKUP))("export on the 18 December 2026 backup", () => {
+  it("rebuilds the app's news odds from the base odds the way runPredict did", () => {
+    const ref = backup();
+    const out = applyModelRequests(ref, read(BACKUP, "odds.json"), requestsFromBackup(ref));
+    expect(out.predictions.filter((p) => p.variant === "base")).toHaveLength(528);
+    expect(out.predictions.filter((p) => p.variant === "news")).toHaveLength(528);
+    expect(out.prediction_factors).toHaveLength(2640);
+    expectSameOdds(out, ref, 1e-12);
+    // News rows take the base rows' version and time, and have no factors of their own.
+    const ids = new Set(out.predictions.filter((p) => p.variant === "news").map((p) => p.id));
+    expect(out.prediction_factors.some((f) => ids.has(f.prediction_id))).toBe(false);
+    for (const p of out.predictions) expect(p.created_at).toBe(p.generated_at);
+  });
+
+  it.skipIf(!existsSync(REQUESTS))(
+    "gives the backup's odds from the model's tracked requests",
+    () => {
+      const requests = readdirSync(REQUESTS)
+        .filter((n) => n.endsWith(".json"))
+        .map((n) => read(REQUESTS, n) as ModelRequest);
+      expect(requests).toHaveLength(24);
+      const ref = backup();
+      const out = applyModelRequests(ref, [], requests);
+      expectSameOdds(out, ref, 1e-12);
+      expect(new Set(out.predictions.map((p) => p.model_version))).toEqual(
+        new Set(["pitwall-model/r3@7d38484"]),
+      );
+    },
+  );
+
+  it("gives the same rows and ids on every run", () => {
+    const ref = backup();
+    const requests = requestsFromBackup(ref);
+    expect(applyModelRequests(backup(), [], requests)).toEqual(
+      applyModelRequests(ref, [], requests),
+    );
+  });
+
+  describe("refuses requests it cannot store", () => {
+    const one = (): ModelRequest => {
+      const [first] = requestsFromBackup(backup());
+      if (!first) throw new Error("no request");
+      return first;
+    };
+    it.each([
+      [
+        "an unknown round",
+        (r: ModelRequest) => ({ ...r, round: 99 }),
+        /no race for season 2027 round 99/,
+      ],
+      [
+        "an unknown driver",
+        (r: ModelRequest) => ({
+          ...r,
+          drivers: r.drivers.map((d) => ({ ...d, driver_code: "ZZZ" })),
+        }),
+        /unknown driver code ZZZ/,
+      ],
+      ["reserves", (r: ModelRequest) => ({ ...r, reserves: [{}] }), /reserves are not supported/],
+      [
+        "a non-model version",
+        (r: ModelRequest) => ({ ...r, model_version: "x" }),
+        /not a pitwall-model/,
+      ],
+    ])("%s", (_, change, error) => {
+      expect(() => applyModelRequests(backup(), [], [change(one())])).toThrow(error);
+    });
+
+    it("two versions or two requests for one race", () => {
+      const r = one();
+      const other = { ...r, round: 2, model_version: "pitwall-model/r4@x" };
+      expect(() => applyModelRequests(backup(), [], [r, other])).toThrow(/mixed model versions/);
+      expect(() => applyModelRequests(backup(), [], [r, r])).toThrow(
+        new RegExp(`two requests for round ${r.round} pre_season`),
+      );
+      expect(() => applyModelRequests(backup(), [], [])).toThrow(/no model requests/);
+    });
+  });
+});
