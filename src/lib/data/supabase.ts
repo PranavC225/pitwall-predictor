@@ -11,6 +11,7 @@ import type {
   RaceLite,
   ScoreRow,
   SeasonOdds,
+  StageOddsRow,
   StoredResult,
 } from "@/lib/queries";
 import type { Backend } from "./backend";
@@ -150,6 +151,33 @@ export const supabaseBackend: Backend = {
       news: news.data,
       grid: grid.data,
     };
+  },
+
+  seasonOdds: async (): Promise<StageOddsRow[]> => {
+    const out: StageOddsRow[] = [];
+    // Continue until empty, even when the service returns fewer rows than requested.
+    for (let from = 0; ;) {
+      const { data, error } = await supabase
+        .from("predictions")
+        .select("race_id,stage,driver_id,p_win,p_podium,races!inner(season)")
+        .eq("variant", "base")
+        .like("model_version", `${MODEL_VERSION_PREFIX}%`)
+        .eq("races.season", 2027)
+        .order("id")
+        .range(from, from + 999);
+      if (error) fail("season odds", error.message);
+      if (data.length === 0) break;
+      for (const p of data)
+        out.push({
+          race_id: p.race_id,
+          stage: p.stage,
+          driver_id: p.driver_id,
+          p_win: p.p_win,
+          p_podium: p.p_podium,
+        });
+      from += data.length;
+    }
+    return out;
   },
 
   preSeasonOdds: async (driverIds: string[]): Promise<SeasonOdds> => {

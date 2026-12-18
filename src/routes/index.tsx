@@ -1,35 +1,33 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { formatDistanceToNow, parseISO } from "date-fns";
+import { Fragment } from "react";
 import { EmptyState } from "@/components/page-bits";
 import { CircuitOutline } from "@/components/circuit-outline";
 import { RouteError, RouteNotFound } from "@/components/route-states";
 import { RunModelButton } from "@/components/run-model-button";
+import { SeasonOutlook } from "@/components/season-outlook";
 import { dateRange, nextRound, pad2, pct, STAGE_LABEL, todayISO } from "@/lib/format";
-import { isModelVersion, STAGES } from "@/lib/model";
-import { calendarQuery, driversQuery } from "@/lib/queries";
+import { expectedTotals, latestStageOdds } from "@/lib/model";
+import { calendarQuery, driversQuery, seasonOddsQuery } from "@/lib/queries";
+
+const DESCRIPTION =
+  "All 24 rounds of the 2027 Formula 1 season with sprint weekends, each race's three most likely winners and each driver's expected wins and podiums.";
 
 export const Route = createFileRoute("/")({
   loader: async ({ context }) => {
     await Promise.all([
       context.queryClient.ensureQueryData(calendarQuery),
       context.queryClient.ensureQueryData(driversQuery),
+      context.queryClient.ensureQueryData(seasonOddsQuery),
     ]);
   },
   head: () => ({
     meta: [
       { title: "2027 season calendar — Pitwall 2027" },
-      {
-        name: "description",
-        content:
-          "All 24 rounds of the 2027 Formula 1 season with sprint weekends and the model's favourite for each race.",
-      },
+      { name: "description", content: DESCRIPTION },
       { property: "og:title", content: "2027 season calendar — Pitwall 2027" },
-      {
-        property: "og:description",
-        content:
-          "All 24 rounds of the 2027 Formula 1 season with sprint weekends and the model's favourite for each race.",
-      },
+      { property: "og:description", content: DESCRIPTION },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -42,20 +40,21 @@ export const Route = createFileRoute("/")({
 function SeasonPage() {
   const { data: cal } = useSuspenseQuery(calendarQuery);
   const { data: drivers } = useSuspenseQuery(driversQuery);
+  const { data: seasonOdds } = useSuspenseQuery(seasonOddsQuery);
   const driverById = new Map(drivers.map((d) => [d.id, d]));
   const next = nextRound(cal.races, todayISO());
   const sprints = cal.races.filter((r) => r.is_sprint).length;
 
-  // Only the Python model's odds count here: the favourite at the latest stage it has sent.
-  const favouriteFor = (raceId: string) => {
-    for (const stage of [...STAGES].reverse()) {
-      const fav = cal.favourites.find(
-        (f) => f.race_id === raceId && f.stage === stage && isModelVersion(f.model_version),
-      );
-      const driver = fav ? driverById.get(fav.driver_id) : undefined;
-      if (fav && driver) return { fav, driver, stage };
-    }
-    return null;
+  // Only the Python model's odds count here, each race at the latest stage it has sent.
+  const latest = latestStageOdds(seasonOdds);
+  const topFor = (raceId: string) => {
+    const race = latest.get(raceId);
+    if (!race) return null;
+    const top = race.odds.flatMap((o) => {
+      const driver = driverById.get(o.driver_id);
+      return driver ? [{ driver, p_win: o.p_win }] : [];
+    });
+    return top.length ? { stage: race.stage, top: top.slice(0, 3) } : null;
   };
 
   return (
@@ -95,6 +94,8 @@ function SeasonPage() {
         </dl>
       </div>
 
+      <SeasonOutlook totals={expectedTotals(latest)} drivers={driverById} races={latest.size} />
+
       {cal.races.length === 0 && (
         <EmptyState className="mt-8" title="No races stored yet">
           The 2027 calendar appears here once it has been loaded.
@@ -102,7 +103,8 @@ function SeasonPage() {
       )}
       <ol className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {cal.races.map((race) => {
-          const f = favouriteFor(race.id);
+          const odds = topFor(race.id);
+          const fav = odds?.top[0];
           const isNext = race.round === next;
           return (
             <li key={race.id}>
@@ -140,31 +142,53 @@ function SeasonPage() {
                   </div>
                   <CircuitOutline
                     points={race.circuit.outline_points}
-                    accent={f?.driver.team.color}
+                    accent={fav?.driver.team.color}
                     label={`${race.circuit.name} outline`}
                     className="h-14 w-20 shrink-0"
                   />
                 </div>
-                <div className="mt-4 flex items-center justify-between gap-2 border-t border-border pt-3">
-                  <span className="label-caps">Favourite</span>
-                  {f ? (
-                    <span
-                      className="flex min-w-0 items-center gap-2"
-                      title={`${STAGE_LABEL[f.stage] ?? f.stage} prediction`}
-                    >
-                      <span
-                        className="size-2.5 shrink-0 rounded-[1px]"
-                        style={{ backgroundColor: f.driver.team.color }}
-                        aria-hidden
-                      />
-                      <span className="num text-sm font-semibold">{f.driver.code}</span>
-                      <span className="truncate text-xs text-muted-foreground">
-                        {f.driver.team.short_name}
+                <div className="mt-4 border-t border-border pt-3">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="label-caps">Win odds</span>
+                    {odds && (
+                      <span className="text-xs text-muted-foreground">
+                        {STAGE_LABEL[odds.stage] ?? odds.stage}
                       </span>
-                      <span className="num text-sm">{pct(f.fav.p_win)}</span>
-                    </span>
+                    )}
+                  </div>
+                  {odds && fav ? (
+                    <>
+                      <p className="num mt-1.5 flex flex-wrap gap-x-1.5 text-sm">
+                        {odds.top.map((d, i) => (
+                          <Fragment key={d.driver.id}>
+                            {i > 0 && (
+                              <span className="text-muted-foreground" aria-hidden>
+                                ·
+                              </span>
+                            )}
+                            <span className={i === 0 ? "font-semibold" : undefined}>
+                              {d.driver.code} {pct(d.p_win, 0)}
+                            </span>
+                          </Fragment>
+                        ))}
+                      </p>
+                      <div
+                        className="mt-2 flex h-1.5 gap-[2px]"
+                        role="img"
+                        aria-label={`${fav.driver.code} ${pct(fav.p_win, 0)} of the win chance, the rest of the field ${pct(1 - fav.p_win, 0)}`}
+                      >
+                        <span
+                          className="rounded-l-[2px]"
+                          style={{
+                            width: `${fav.p_win * 100}%`,
+                            backgroundColor: fav.driver.team.color,
+                          }}
+                        />
+                        <span className="flex-1 rounded-r-[2px] bg-foreground/15" />
+                      </div>
+                    </>
                   ) : (
-                    <span className="text-xs text-muted-foreground">No model odds yet</span>
+                    <p className="mt-1.5 text-xs text-muted-foreground">No model odds yet</p>
                   )}
                 </div>
               </Link>
@@ -173,8 +197,9 @@ function SeasonPage() {
         })}
       </ol>
       <p className="mt-6 max-w-3xl text-xs text-muted-foreground">
-        Favourite = highest win probability at the latest stage the model has sent odds for. Circuit
-        outlines are stylised sketches, not surveyed track maps.
+        Win odds: the three most likely winners at the latest stage the model has sent odds for. The
+        bar is the favourite&apos;s share of the win chance against the rest of the field. Circuit
+        outlines from bacinger/f1-circuits (MIT).
       </p>
     </div>
   );

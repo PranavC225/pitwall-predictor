@@ -7,7 +7,9 @@ import {
   newsForRace,
   sumNewsAdjustments,
   brier,
+  expectedTotals,
   FACTORS,
+  latestStageOdds,
   gridBaseline,
   logLoss,
   podiumProbs,
@@ -483,5 +485,48 @@ describe("driver and team pages", () => {
     expect(teamSlug("Red Bull Racing")).toBe("red-bull-racing");
     expect(teamSlug("Haas F1 Team")).toBe("haas-f1-team");
     expect(teamSlug("McLaren")).toBe("mclaren");
+  });
+});
+
+describe("season outlook", () => {
+  const o = (
+    race_id: string,
+    stage: string,
+    driver_id: string,
+    p_win: number,
+    p_podium: number,
+  ) => ({
+    race_id,
+    stage,
+    driver_id,
+    p_win,
+    p_podium,
+  });
+  const rows = [
+    o("r1", "pre_season", "a", 0.6, 0.9),
+    o("r1", "pre_season", "b", 0.4, 0.8),
+    o("r1", "post_quali", "a", 0.3, 0.7),
+    o("r1", "post_quali", "c", 0.3, 0.6),
+    o("r1", "post_quali", "b", 0.4, 0.9),
+    o("r2", "race_week", "a", 0.5, 0.8),
+    o("r2", "race_week", "b", 0.5, 0.8),
+    o("r3", "unknown", "a", 1, 1),
+  ];
+
+  it("uses each race's latest stage with odds, most likely winner first, ties by driver id", () => {
+    const latest = latestStageOdds(rows);
+    expect([...latest.keys()]).toEqual(["r1", "r2"]);
+    expect(latest.get("r1")?.stage).toBe("post_quali");
+    expect(latest.get("r1")?.odds.map((x) => x.driver_id)).toEqual(["b", "a", "c"]);
+    expect(latest.get("r2")?.odds.map((x) => x.driver_id)).toEqual(["a", "b"]);
+  });
+
+  it("sums each driver's win and podium chances over the races, once per race", () => {
+    const totals = expectedTotals(latestStageOdds(rows));
+    expect(totals.map((t) => t.driver_id)).toEqual(["b", "a", "c"]);
+    expect(totals[0]?.wins).toBeCloseTo(0.9, 12);
+    expect(totals[0]?.podiums).toBeCloseTo(1.7, 12);
+    expect(totals[1]?.wins).toBeCloseTo(0.8, 12);
+    expect(totals.reduce((s, t) => s + t.wins, 0)).toBeCloseTo(2, 12);
   });
 });

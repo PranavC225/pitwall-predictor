@@ -223,6 +223,65 @@ export function previousStageWithOdds(
   return undefined;
 }
 
+export interface StageOdds {
+  race_id: string;
+  stage: string;
+  driver_id: string;
+  p_win: number;
+  p_podium: number;
+}
+
+const byId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** Each race's odds at the latest stage that has any, most likely winner first (ties by driver id). */
+export function latestStageOdds<T extends StageOdds>(
+  rows: readonly T[],
+): Map<string, { stage: Stage; odds: T[] }> {
+  const byRace = new Map<string, Map<Stage, T[]>>();
+  for (const row of rows) {
+    if (!isStage(row.stage)) continue;
+    const stages = byRace.get(row.race_id) ?? new Map<Stage, T[]>();
+    byRace.set(row.race_id, stages);
+    stages.set(row.stage, [...(stages.get(row.stage) ?? []), row]);
+  }
+  const out = new Map<string, { stage: Stage; odds: T[] }>();
+  for (const [raceId, stages] of byRace) {
+    const stage = [...STAGES].reverse().find((s) => stages.has(s));
+    if (!stage) continue;
+    const odds = [...(stages.get(stage) ?? [])].sort(
+      (a, b) => b.p_win - a.p_win || byId(a.driver_id, b.driver_id),
+    );
+    out.set(raceId, { stage, odds });
+  }
+  return out;
+}
+
+export interface ExpectedTotals {
+  driver_id: string;
+  wins: number;
+  podiums: number;
+}
+
+/**
+ * Expected wins and podiums per driver: the sum of each race's win (podium) chance at its latest stage. Most
+ * expected wins first, then podiums, then driver id.
+ */
+export function expectedTotals(
+  latest: ReadonlyMap<string, { odds: readonly StageOdds[] }>,
+): ExpectedTotals[] {
+  const totals = new Map<string, ExpectedTotals>();
+  for (const { odds } of latest.values())
+    for (const o of odds) {
+      const t = totals.get(o.driver_id) ?? { driver_id: o.driver_id, wins: 0, podiums: 0 };
+      t.wins += o.p_win;
+      t.podiums += o.p_podium;
+      totals.set(o.driver_id, t);
+    }
+  return [...totals.values()].sort(
+    (a, b) => b.wins - a.wins || b.podiums - a.podiums || byId(a.driver_id, b.driver_id),
+  );
+}
+
 export interface ScoreOptions {
   rainProb: number;
   adjustments?: Partial<Record<Factor, number>> | undefined;
