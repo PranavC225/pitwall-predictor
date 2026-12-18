@@ -74,7 +74,7 @@ function initialRows(drivers: DriverLite[], stored: StoredResult[], session: Res
 }
 
 const selectClass =
-  "h-8 rounded-md border border-input bg-transparent px-2 text-sm focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50";
+  "h-8 rounded-md border border-input bg-transparent px-2 text-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
 
 function SessionForm({
   round,

@@ -42,7 +42,7 @@ function OddsChart({
     <div
       className="mt-3 h-64 w-full"
       role="img"
-      aria-label={`${driver.name}: pre-season win and podium odds for ${odds.length} of ${races.length} races`}
+      aria-label={`${driver.name}: pre-season win and podium odds for ${odds.length} of ${races.length} races. Win is the solid line with dots, podium the dashed line; the numbers are in the table below.`}
       data-testid={`odds-chart-${driver.code}`}
     >
       <ResponsiveContainer width="100%" height="100%">
@@ -107,6 +107,69 @@ function OddsChart({
   );
 }
 
+/** The chart's numbers as a table, for reading without the lines or their colour. */
+function OddsTable({
+  driver,
+  races,
+  odds,
+}: {
+  driver: DriverLite;
+  races: RaceLite[];
+  odds: SeasonOdds["odds"];
+}) {
+  const byRace = new Map(odds.map((o) => [o.race_id, o]));
+  return (
+    <details className="mt-2 text-xs" data-testid={`odds-table-${driver.code}`}>
+      <summary className="cursor-pointer rounded-[2px] py-1 text-muted-foreground hover:text-foreground">
+        Show these odds as a table
+      </summary>
+      <div
+        className="mt-2 max-h-72 overflow-y-auto border-t border-border"
+        role="region"
+        aria-label={`${driver.name}: pre-season odds table, scrolls`}
+        tabIndex={0}
+      >
+        <table className="w-full text-left">
+          <caption className="sr-only">
+            {driver.name}: pre-season win and podium odds by round
+          </caption>
+          <thead>
+            <tr className="border-b border-border">
+              <th scope="col" className="label-caps py-1.5 pr-2 font-normal">
+                Rd
+              </th>
+              <th scope="col" className="label-caps py-1.5 pr-2 font-normal">
+                Race
+              </th>
+              <th scope="col" className="label-caps py-1.5 pr-2 text-right font-normal">
+                Win
+              </th>
+              <th scope="col" className="label-caps py-1.5 text-right font-normal">
+                Podium
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {races.map((r) => {
+              const o = byRace.get(r.id);
+              return (
+                <tr key={r.id} className="border-b border-border last:border-b-0">
+                  <td className="num py-1.5 pr-2 text-muted-foreground">{pad2(r.round)}</td>
+                  <td className="max-w-0 truncate py-1.5 pr-2">
+                    {r.name.replace(" Grand Prix", "")}
+                  </td>
+                  <td className="num py-1.5 pr-2 text-right">{o ? pct(o.p_win) : "—"}</td>
+                  <td className="num py-1.5 text-right">{o ? pct(o.p_podium) : "—"}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  );
+}
+
 /** One driver: who he is, his pre-season odds over the season, and his most frequent top factors. */
 export function DriverProfile({
   driver,
@@ -136,14 +199,14 @@ export function DriverProfile({
       <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3">
         <span className="h-10 w-1 rounded-[1px]" style={{ backgroundColor: color }} aria-hidden />
         <div className="min-w-0">
-          <h2 className="truncate text-2xl font-semibold uppercase leading-tight">
+          <h2 className="section-title truncate">
             {linked ? <DriverLink code={driver.code}>{driver.name}</DriverLink> : driver.name}
           </h2>
           <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <span className="num">{driver.code}</span>
             {driver.is_reserve && (
               <span
-                className="label-caps rounded-[2px] border border-foreground/40 px-1.5 py-px text-foreground"
+                className="chip label-caps border-foreground/40 text-foreground"
                 data-testid="reserve-badge"
               >
                 Reserve
@@ -203,6 +266,7 @@ export function DriverProfile({
         ) : (
           <>
             <OddsChart driver={driver} races={races} odds={odds} yMax={yMax} />
+            <OddsTable driver={driver} races={races} odds={odds} />
             {odds.length < races.length && (
               <p className="mt-2 text-xs text-muted-foreground">
                 Odds stored for <span className="num">{odds.length}</span> of{" "}

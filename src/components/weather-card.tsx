@@ -19,11 +19,7 @@ export function WeatherCard({
         <h2 id="weather-heading" className="label-caps">
           Weather
         </h2>
-        {sample && (
-          <span className="label-caps rounded-[2px] border border-border px-1.5 py-0.5">
-            Placeholder
-          </span>
-        )}
+        {sample && <span className="chip label-caps">Placeholder</span>}
       </div>
       {rows.length === 0 ? (
         <p className="mt-3 text-sm text-muted-foreground">

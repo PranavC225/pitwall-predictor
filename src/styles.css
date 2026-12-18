@@ -135,9 +135,89 @@
   border-radius: var(--radius);
 }
 
+/* Page frame: one width and one padding step for every page. */
+@utility page {
+  margin-inline: auto;
+  max-width: var(--page-max, 87.5rem);
+  padding: 1.5rem 1rem;
+  @media (width >= 40rem) {
+    padding: 2rem 1.5rem;
+  }
+}
+
+/* Type scale: page title, section title, then text-sm body, text-xs notes and label-caps. */
+@utility page-title {
+  font-size: 2.25rem;
+  line-height: 1;
+  font-weight: 600;
+  text-transform: uppercase;
+  text-wrap: balance;
+  @media (width >= 40rem) {
+    font-size: 3rem;
+  }
+}
+
+@utility section-title {
+  font-size: 1.5rem;
+  line-height: 1.2;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+/* The one chip: badges (with label-caps) and factor chips. */
+@utility chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 0.125rem 0.375rem;
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  white-space: nowrap;
+}
+
+/* One segment of a tab switch; the current one carries aria-current="page". */
+@utility seg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.25rem;
+  border-radius: 2px;
+  padding: 0.375rem 0.75rem;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+  transition:
+    color 150ms,
+    background-color 150ms;
+  &:hover {
+    background-color: var(--accent);
+    color: var(--foreground);
+  }
+  &[aria-current="page"] {
+    background-color: var(--primary);
+    color: var(--primary-foreground);
+  }
+}
+
+/* A made-up sample item: greyed out by colour, not opacity, so its text keeps enough contrast. */
+@utility sample-item {
+  --foreground: var(--muted-foreground);
+  color: var(--muted-foreground);
+}
+
 @layer base {
   * {
     border-color: var(--color-border);
+  }
+
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
   }
 
   body {

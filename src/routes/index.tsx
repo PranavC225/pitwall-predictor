@@ -1,6 +1,7 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { formatDistanceToNow, parseISO } from "date-fns";
+import { EmptyState } from "@/components/page-bits";
 import { CircuitOutline } from "@/components/circuit-outline";
 import { RouteError, RouteNotFound } from "@/components/route-states";
 import { RunModelButton } from "@/components/run-model-button";
@@ -58,11 +59,11 @@ function SeasonPage() {
   };
 
   return (
-    <div className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 sm:py-8">
+    <div className="page">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="label-caps">Season overview</p>
-          <h1 className="mt-1 text-4xl font-semibold uppercase sm:text-5xl">2027 calendar</h1>
+          <h1 className="page-title mt-1">2027 calendar</h1>
         </div>
         <dl className="flex flex-wrap items-end gap-x-8 gap-y-3">
           <div>
@@ -94,6 +95,11 @@ function SeasonPage() {
         </dl>
       </div>
 
+      {cal.races.length === 0 && (
+        <EmptyState className="mt-8" title="No races stored yet">
+          The 2027 calendar appears here once it has been loaded.
+        </EmptyState>
+      )}
       <ol className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {cal.races.map((race) => {
           const f = favouriteFor(race.id);
@@ -109,12 +115,12 @@ function SeasonPage() {
                   <div className="flex items-center gap-2">
                     <span className="num text-xs text-muted-foreground">R{pad2(race.round)}</span>
                     {race.is_sprint && (
-                      <span className="label-caps rounded-[2px] border border-foreground/40 px-1.5 py-px text-foreground">
+                      <span className="chip label-caps border-foreground/40 text-foreground">
                         Sprint
                       </span>
                     )}
                     {isNext && (
-                      <span className="label-caps rounded-[2px] bg-primary px-1.5 py-px text-primary-foreground">
+                      <span className="chip label-caps border-primary bg-primary text-primary-foreground">
                         Next
                       </span>
                     )}
@@ -125,7 +131,7 @@ function SeasonPage() {
                 </div>
                 <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
                   <div className="min-w-0">
-                    <h2 className="truncate text-2xl font-semibold uppercase leading-tight">
+                    <h2 className="section-title truncate">
                       {race.name.replace(" Grand Prix", "")}
                     </h2>
                     <p className="truncate text-xs text-muted-foreground">

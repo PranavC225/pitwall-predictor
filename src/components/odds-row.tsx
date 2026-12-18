@@ -43,7 +43,7 @@ export function Delta({ value, label }: { value: number | null; label: string })
   if (value === null) {
     return (
       <span
-        className="num w-14 text-right text-xs text-muted-foreground/50"
+        className="num w-14 text-right text-xs text-muted-foreground"
         aria-label={`${label}: no earlier value`}
       >
         —
@@ -57,7 +57,7 @@ export function Delta({ value, label }: { value: number | null; label: string })
     <span
       className={cn(
         "num inline-flex w-14 items-center justify-end gap-0.5 text-xs",
-        flat ? "text-muted-foreground/60" : pp > 0 ? "text-foreground" : "text-muted-foreground",
+        flat ? "text-muted-foreground" : pp > 0 ? "text-foreground" : "text-muted-foreground",
       )}
       aria-label={`${label}: ${flat ? "no change" : `${pp > 0 ? "up" : "down"} ${Math.abs(pp).toFixed(1)} points`}`}
     >
@@ -202,11 +202,7 @@ export function OddsRow({
           aria-label={`Top factors for ${code}`}
         >
           {chips.map((c) => (
-            <li
-              key={c.label}
-              title={c.title}
-              className="inline-flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-[2px] border border-border bg-muted/50 px-1.5 py-0.5 text-[0.6875rem]"
-            >
+            <li key={c.label} title={c.title} className="chip max-w-full bg-muted/50">
               <span className="truncate text-muted-foreground">{c.label}</span>
               <span
                 className={cn("num", c.delta >= 0 ? "text-foreground" : "text-muted-foreground")}
@@ -225,7 +221,10 @@ export function OddsRow({
           {news.map((n) => (
             <li
               key={n.id}
-              className={`text-xs leading-snug text-muted-foreground${n.sample ? " opacity-60" : ""}`}
+              className={cn(
+                "text-xs leading-snug text-muted-foreground",
+                n.sample && "sample-item",
+              )}
             >
               {n.sample && <span className="label-caps">Sample · </span>}
               <span className="text-foreground">{n.headline}</span>

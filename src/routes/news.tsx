@@ -1,6 +1,7 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { TeamLink } from "@/components/entity-links";
+import { EmptyState } from "@/components/page-bits";
 import { NewsSource } from "@/components/news-source";
 import { RouteError, RouteNotFound } from "@/components/route-states";
 import { pad2, utcDateTime } from "@/lib/format";
@@ -41,12 +42,12 @@ function NewsPage() {
   );
 
   return (
-    <div className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6">
-      <div className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-border pb-6">
+    <div className="page">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="label-caps text-muted-foreground">Pitwall intelligence</p>
-          <h1 className="mt-1 font-display text-4xl font-semibold uppercase">News</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
+          <p className="label-caps">News</p>
+          <h1 className="page-title mt-1">Team news</h1>
+          <p className="mt-1.5 text-sm text-muted-foreground">
             Every stored item, grouped by team. Newest first within each team.
           </p>
         </div>
@@ -56,18 +57,15 @@ function NewsPage() {
           samples
         </p>
       </div>
-      <p className="mb-6 text-xs text-muted-foreground">
+      <p className="mb-4 mt-6 text-xs text-muted-foreground">
         Greyed-out items labelled “Sample” are made-up placeholders, not reporting.
       </p>
       {items.length === 0 ? (
-        <div className="panel p-8 text-center">
-          <h2 className="font-display text-2xl">No news stored yet</h2>
-          <p className="mt-2 text-sm text-muted-foreground">
-            News will appear here once it has been saved for a race.
-          </p>
-        </div>
+        <EmptyState title="No news stored yet">
+          News will appear here once it has been saved for a race.
+        </EmptyState>
       ) : (
-        <div className="grid items-start gap-6 lg:grid-cols-2">
+        <div className="grid items-start gap-4 lg:grid-cols-2">
           {ordered.map(({ team, items: news }) => (
             <section
               key={news[0]?.team_id ?? "general"}
@@ -75,13 +73,19 @@ function NewsPage() {
               aria-label={team?.name ?? "General news"}
             >
               <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
-                <h2 className="flex items-center gap-2 font-display text-xl font-semibold uppercase">
+                <h2 className="section-title flex min-w-0 items-center gap-2">
                   {team && (
-                    <span className="h-4 w-1" style={{ backgroundColor: team.color }} aria-hidden />
+                    <span
+                      className="h-5 w-1 shrink-0 rounded-[1px]"
+                      style={{ backgroundColor: team.color }}
+                      aria-hidden
+                    />
                   )}
                   {team ? <TeamLink name={team.name}>{team.name}</TeamLink> : "General news"}
                 </h2>
-                <span className="num text-xs text-muted-foreground">{news.length} items</span>
+                <span className="num shrink-0 text-xs text-muted-foreground">
+                  {news.length} items
+                </span>
               </div>
               <div className="divide-y divide-border">
                 {news.map((n) => (
@@ -89,27 +93,26 @@ function NewsPage() {
                     key={n.id}
                     data-testid="news-item"
                     data-sample={n.is_sample}
-                    className={cn("min-w-0 p-4", n.is_sample && "opacity-60")}
+                    className={cn("min-w-0 p-4", n.is_sample && "sample-item")}
                   >
                     <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                       <time dateTime={n.published_at} className="num">
                         {utcDateTime(n.published_at)}
                       </time>
-                      {n.is_sample && (
-                        <span className="label-caps rounded-[2px] border border-border px-1.5 py-0.5">
-                          Sample
-                        </span>
-                      )}
+                      {n.is_sample && <span className="chip label-caps">Sample</span>}
                     </div>
                     <h3
                       className={cn(
-                        "text-sm font-semibold leading-relaxed",
+                        "font-sans text-sm font-semibold leading-snug",
                         n.is_sample && "text-muted-foreground",
                       )}
                     >
                       {n.headline}
                     </h3>
-                    <p className="mt-1 truncate text-sm text-muted-foreground" title={n.summary}>
+                    <p
+                      className="mt-1 line-clamp-2 text-sm text-muted-foreground sm:line-clamp-1"
+                      title={n.summary}
+                    >
                       {n.summary || "No summary provided."}
                     </p>
                     <dl className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { CircuitOutline } from "@/components/circuit-outline";
 import { DriverLink, TeamLink } from "@/components/entity-links";
 import { FetchNewsButton } from "@/components/fetch-news-button";
+import { EmptyState } from "@/components/page-bits";
 import { PythonCheck } from "@/components/python-check";
 import { ResultEntry } from "@/components/result-entry";
 import { NewsSource } from "@/components/news-source";
@@ -85,12 +86,6 @@ const NEWS_TYPE_LABEL: Record<string, string> = {
   driver_change: "Driver change",
   other: "Other",
 };
-
-const segClass = (active: boolean) =>
-  cn(
-    "label-caps rounded-[2px] px-3 py-1.5 transition-colors",
-    active ? "bg-primary text-primary-foreground" : "hover:bg-accent hover:text-foreground",
-  );
 
 function RacePage() {
   const { round } = Route.useLoaderData();
@@ -205,7 +200,7 @@ function RacePage() {
   };
 
   return (
-    <div className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 sm:py-8">
+    <div className="page">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -216,14 +211,10 @@ function RacePage() {
               · {dateRange(race.start_date, race.race_date)} 2027
             </span>
             {race.is_sprint && (
-              <span className="label-caps rounded-[2px] border border-foreground/40 px-1.5 py-px text-foreground">
-                Sprint
-              </span>
+              <span className="chip label-caps border-foreground/40 text-foreground">Sprint</span>
             )}
           </div>
-          <h1 className="mt-1 text-4xl font-semibold uppercase leading-none sm:text-5xl">
-            {race.name}
-          </h1>
+          <h1 className="page-title mt-1">{race.name}</h1>
           <p className="mt-1.5 text-sm text-muted-foreground">
             {race.circuit.name} · {race.circuit.location}, {race.circuit.country}
           </p>
@@ -235,7 +226,7 @@ function RacePage() {
             </Link>
           </Button>
           {hasPrev ? (
-            <Button asChild variant="outline" size="icon" className="size-8">
+            <Button asChild variant="outline" size="icon" className="size-9">
               <Link
                 to="/race/$round"
                 params={{ round: String(round - 1) }}
@@ -246,7 +237,7 @@ function RacePage() {
             </Button>
           ) : null}
           {hasNext ? (
-            <Button asChild variant="outline" size="icon" className="size-8">
+            <Button asChild variant="outline" size="icon" className="size-9">
               <Link to="/race/$round" params={{ round: String(round + 1) }} aria-label="Next round">
                 <ChevronRight className="size-4" />
               </Link>
@@ -314,7 +305,10 @@ function RacePage() {
                 {stageNews.map((n) => (
                   <li
                     key={n.id}
-                    className={`border-l border-border pl-3${n.is_sample ? " opacity-60" : ""}`}
+                    className={cn(
+                      "border-l border-border pl-3",
+                      n.is_sample && "sample-item border-dashed",
+                    )}
                     data-sample={n.is_sample ? "true" : undefined}
                   >
                     {n.is_sample && (
@@ -354,8 +348,11 @@ function RacePage() {
         </aside>
 
         <section className="min-w-0" aria-labelledby="odds-heading">
-          <div className="panel flex flex-wrap items-center justify-between gap-3 p-2">
-            <nav className="flex flex-wrap gap-1" aria-label="Prediction stage">
+          <div className="panel flex flex-wrap items-center justify-between gap-1 p-1">
+            <nav
+              className="grid grid-cols-3 gap-1 max-sm:w-full sm:flex"
+              aria-label="Prediction stage"
+            >
               {STAGES.map((s) => (
                 <Link
                   key={s}
@@ -363,20 +360,23 @@ function RacePage() {
                   from={Route.fullPath}
                   search={(prev) => ({ ...prev, stage: s })}
                   replace
-                  className={segClass(s === stage)}
+                  className="seg"
                   aria-current={s === stage ? "page" : undefined}
                 >
                   {STAGE_LABEL[s]}
                 </Link>
               ))}
             </nav>
-            <nav className="flex gap-1" aria-label="Prediction variant">
+            <nav
+              className="grid grid-cols-2 gap-1 max-sm:w-full sm:flex"
+              aria-label="Prediction variant"
+            >
               <Link
                 to="."
                 from={Route.fullPath}
                 search={(prev) => ({ ...prev, variant: "base" })}
                 replace
-                className={segClass(variant === "base")}
+                className="seg"
                 aria-current={variant === "base" ? "page" : undefined}
               >
                 Base
@@ -386,7 +386,7 @@ function RacePage() {
                 from={Route.fullPath}
                 search={(prev) => ({ ...prev, variant: "news" })}
                 replace
-                className={segClass(variant === "news")}
+                className="seg"
                 aria-current={variant === "news" ? "page" : undefined}
               >
                 With news
@@ -395,7 +395,7 @@ function RacePage() {
           </div>
 
           <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2 px-1">
-            <h2 id="odds-heading" className="text-2xl font-semibold uppercase">
+            <h2 id="odds-heading" className="section-title">
               Win &amp; podium odds
             </h2>
             <p className="text-xs text-muted-foreground">
@@ -415,15 +415,13 @@ function RacePage() {
             </p>
           )}
           {rows.length === 0 ? (
-            <div
-              className="panel mt-3 flex flex-col items-center gap-2 px-4 py-16 text-center"
+            <EmptyState
+              className="mt-3"
               data-testid="stage-pending"
+              title={stageArrival(stage, race)}
             >
-              <p className="text-lg font-medium">{stageArrival(stage, race)}</p>
-              <p className="max-w-sm text-sm text-muted-foreground">
-                The model has not sent {STAGE_LABEL[stage] ?? stage} odds for this race yet.
-              </p>
-            </div>
+              The model has not sent {STAGE_LABEL[stage] ?? stage} odds for this race yet.
+            </EmptyState>
           ) : (
             <ol className="panel mt-3">
               {rows.map((p, i) => {
