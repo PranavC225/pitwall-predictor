@@ -130,3 +130,32 @@ async def test_season_collects_only_races_already_run(tmp_path, servers):
     assert await collect.finished_rounds(2026, today=date(2026, 3, 30)) == [3]
     reports = await collect.collect_season(tmp_path, 2026, today=date(2026, 12, 17))
     assert [r.race_id for r in reports] == ['2026-03-suzuka']
+
+
+async def test_before_race_snapshot_needs_qualifying_not_results(tmp_path, servers):
+    jolpica_server, _ = servers
+    jolpica_server.results = []
+    report = await collect.collect_weekend(tmp_path, 2026, 3, before_race=True)
+    assert report.sources['jolpica'].tables['results'] is None  # unknown yet, never zero
+    assert report.sources['jolpica'].tables['qualifying'] == 2
+    assert report.sources['openf1'].fetched
+
+
+async def test_before_race_without_qualifying_is_refused(tmp_path, servers):
+    jolpica_server, _ = servers
+    jolpica_server.results, jolpica_server.qualifying = [], []
+    with pytest.raises(collect.jolpica.JolpicaError, match='no qualifying'):
+        await collect.collect_weekend(tmp_path, 2026, 3, before_race=True)
+
+
+async def test_a_pre_race_snapshot_is_fetched_again_once_the_race_is_run(tmp_path, servers):
+    jolpica_server, _ = servers
+    results = jolpica_server.results
+    jolpica_server.results = []
+    await collect.collect_weekend(tmp_path, 2026, 3, before_race=True)
+    jolpica_server.results = results
+    report = await collect.collect_weekend(tmp_path, 2026, 3)  # no --refresh needed
+    assert report.sources['jolpica'].fetched and report.sources['openf1'].fetched
+    assert report.sources['jolpica'].tables['results'] == 3
+    again = await collect.collect_weekend(tmp_path, 2026, 3)
+    assert not again.sources['jolpica'].fetched  # a finished snapshot is reused as before

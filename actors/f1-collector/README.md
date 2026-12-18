@@ -31,17 +31,18 @@ Notes:
 - `history.read_before(out, source, table, before)` is how features and the backtest read history. It returns only rows from races run before the date `before`, and `None` if the table was never collected.
 - `circuits_map.csv` maps the app's circuit slugs to Jolpica `circuitId` and OpenF1 `circuit_short_name`. It was checked by hand against the 2018–2026 schedules, and Portimão and Istanbul have no OpenF1 name.
 
-A weekend that already has a finished snapshot is not fetched again unless `--refresh` is passed. A refresh adds a new snapshot and keeps the old one. A folder without `manifest.parquet` is an unfinished run and is ignored. Loading a snapshot checks every file against its sha256.
+A weekend that already has a finished snapshot is not fetched again unless `--refresh` is passed. `--before-race` snapshots a weekend whose race has not been run yet (it needs qualifying instead of results, for post-qualifying predictions); such a snapshot never counts as finished, so the next plain collect fetches the weekend again. A refresh adds a new snapshot and keeps the old one. A folder without `manifest.parquet` is an unfinished run and is ignored. Loading a snapshot checks every file against its sha256.
 
 ## Run locally (Docker)
 
 ```bash
 cd actors/f1-collector
 docker compose build dev
-docker compose run --rm dev pytest                                    # 55 tests, no network
+docker compose run --rm dev pytest                                    # 59 tests, no network
 docker compose run --rm dev python -m pitwall_collect collect --season 2026 --round 3
 docker compose run --rm dev python -m pitwall_collect collect --season 2018 --to-season 2026   # full history
 docker compose run --rm dev python -m pitwall_collect rebuild --season 2026 --round 3          # tables from snapshots, no network
+docker compose run --rm dev python -m pitwall_collect collect --season 2027 --round 3 --before-race --refresh  # after qualifying, before the race
 ```
 
 Requests are spaced to respect free-tier limits:

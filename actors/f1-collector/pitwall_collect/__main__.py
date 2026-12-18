@@ -1,6 +1,7 @@
 """No arguments: run as the Apify Actor. With arguments: a local command line.
 
     python -m pitwall_collect collect --season 2026 --round 3 --out data
+    python -m pitwall_collect collect --season 2027 --round 3 --before-race --out data   # after qualifying
     python -m pitwall_collect collect --season 2023 --to-season 2026 --out data
     python -m pitwall_collect rebuild --season 2026 --round 3 --out data
 """
@@ -25,7 +26,8 @@ def _print(report: WeekendReport) -> None:
 async def _collect(args: argparse.Namespace) -> None:
     for season in range(args.season, (args.to_season or args.season) + 1):
         if args.round is not None:
-            _print(await collect.collect_weekend(args.out, season, args.round, refresh=args.refresh))
+            _print(await collect.collect_weekend(args.out, season, args.round, refresh=args.refresh,
+                                                 before_race=args.before_race))
         else:
             for report in await collect.collect_season(args.out, season, refresh=args.refresh):
                 _print(report)
@@ -42,7 +44,11 @@ def cli(argv: list[str]) -> None:
         if name == 'collect':
             command.add_argument('--to-season', type=int, help='last season, for several seasons in one go')
             command.add_argument('--refresh', action='store_true', help='fetch again even if a snapshot exists')
+            command.add_argument('--before-race', action='store_true',
+                                 help='the race has not been run yet: needs qualifying, not results (with --round)')
     args = parser.parse_args(argv)
+    if args.command == 'collect' and args.before_race and args.round is None:
+        parser.error('--before-race needs --round')
     if args.command == 'collect':
         asyncio.run(_collect(args))
     elif args.round is None:

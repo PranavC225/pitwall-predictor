@@ -548,7 +548,10 @@ def feature_tables(out: Path, stages: tuple[str, ...] = STAGES) -> dict[str, pd.
     """Every race's rows, each built with its own race-date cutoff (one read, then cut per race)."""
     everything = History(out, '9999-12-31')
     parts: dict[str, list[pd.DataFrame]] = {stage: [] for stage in stages}
+    raced = set(labels(out)['race_id'])
     for race in list_races(out).to_dict('records'):
+        if race['race_id'] not in raced:
+            continue  # collected after qualifying, before the race: no entry list or result yet
         for stage, table in _compute(out, race, stages, everything).items():
             parts[stage].append(table)
     return {stage: pd.concat(tables, ignore_index=True) for stage, tables in parts.items()}
