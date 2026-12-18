@@ -13,6 +13,13 @@ const NAV = [
   { to: "/news", label: "News" },
 ] as const;
 
+// Match on the path alone, so shared links with tracking parameters (?utm_source=…) or a hash still mark
+// their page. Module constants keep the options' identity stable across renders.
+const NAV_ACTIVE = {
+  exact: { exact: true, includeSearch: false, includeHash: false },
+  prefix: { includeSearch: false, includeHash: false },
+} as const;
+
 const linkClass =
   "label-caps rounded-[2px] px-2.5 py-1.5 transition-colors hover:text-foreground data-[status=active]:bg-accent data-[status=active]:text-foreground";
 
@@ -37,7 +44,15 @@ export function AppHeader() {
         Skip to content
       </a>
       <div className="mx-auto flex max-w-[1400px] items-center gap-x-6 px-4 py-2.5 sm:px-6">
-        <Link to="/" className="flex items-center gap-2" aria-label="Pitwall 2027 home">
+        <Link
+          key={`home:${hydrated}`}
+          to="/"
+          className="flex items-center gap-2"
+          aria-label="Pitwall 2027 home"
+          activeOptions={NAV_ACTIVE.exact}
+          // Not a nav item: no "active" class (aria-current still marks the home page).
+          activeProps={{}}
+        >
           <img src={`${BASE}favicon.svg`} alt="" className="size-6" />
           <span className="font-display text-xl font-semibold uppercase tracking-wide">
             Pitwall <span className="num text-sm font-normal text-muted-foreground">2027</span>
@@ -51,7 +66,7 @@ export function AppHeader() {
               key={`${item.to}:${hydrated}`}
               to={item.to}
               className={linkClass}
-              activeOptions={{ exact: item.to === "/" }}
+              activeOptions={item.to === "/" ? NAV_ACTIVE.exact : NAV_ACTIVE.prefix}
             >
               {item.label}
             </Link>
@@ -83,7 +98,7 @@ export function AppHeader() {
               key={item.to}
               to={item.to}
               className={`${linkClass} px-3 py-3`}
-              activeOptions={{ exact: item.to === "/" }}
+              activeOptions={item.to === "/" ? NAV_ACTIVE.exact : NAV_ACTIVE.prefix}
               onClick={() => setOpen(false)}
             >
               {item.label}

@@ -139,7 +139,7 @@ const NAV_FOR = {
   news: "News",
 };
 function activeNav(route) {
-  const label = NAV_FOR[route.replace(/#.*/, "").split("/")[1]];
+  const label = NAV_FOR[route.replace(/[?#].*/, "").split("/")[1]];
   return label ? [label] : [];
 }
 
@@ -192,6 +192,17 @@ async function check(route, act) {
       problems.push(
         `active nav item: ${active.join(" | ") || "none"}, expected ${want.join(" | ") || "none"}`,
       );
+    // The logo links home but is not a nav item: no "active" class, and aria-current only on the home page.
+    const logo = await page.locator('header a[aria-label="Pitwall 2027 home"]').evaluate((a) => ({
+      active: a.classList.contains("active"),
+      current: a.getAttribute("aria-current"),
+    }));
+    if (logo.active) problems.push('logo link has the "active" class');
+    const home = route.replace(/[?#].*/, "") === "/";
+    if ((logo.current === "page") !== home)
+      problems.push(
+        `logo link aria-current: ${logo.current ?? "none"} on ${home ? "" : "not "}the home page`,
+      );
   } catch (err) {
     problems.push(String(err.message ?? err).split("\n")[0]);
   }
@@ -201,6 +212,9 @@ async function check(route, act) {
 }
 
 for (const route of routes) await check(route);
+// Shared links carry tracking parameters or a hash; the home page must still mark Season active.
+const extra = ["/?utm_source=linkedin", "/?trk=x", "/#main"];
+for (const route of extra) await check(route);
 // The strategy lab simulates in the browser: running it must not call a server.
 await check("/lab#simulate", async (page) => {
   await page.getByRole("button", { name: "Run simulation" }).click();
@@ -216,7 +230,7 @@ for (const r of routes) {
 }
 const kinds = [...counts].map(([k, n]) => (n > 1 ? `${k} (${n})` : k));
 console.log(
-  `checked ${checked.length} page loads under ${BASE}: ${kinds.join(", ")}, lab simulation`,
+  `checked ${checked.length} page loads under ${BASE}: ${kinds.join(", ")}, ${extra.join(", ")}, lab simulation`,
 );
 for (const f of failures) console.log(`FAIL ${f.route}\n  ${f.problems.join("\n  ")}`);
 if (failures.length) {
