@@ -14,6 +14,7 @@ import type {
   RaceLite,
   ScoreRow,
   SeasonOdds,
+  StageOddsRow,
   StoredResult,
   WeatherRow,
 } from "@/lib/queries";
@@ -294,6 +295,20 @@ export function createStaticBackend(load: LoadTable): Backend {
           .filter((r) => r.race_id === race.id)
           .map((r) => pick(r, ["driver_id", "grid_position", "finish_position", "is_sample"])),
       };
+    },
+
+    async seasonOdds(): Promise<StageOddsRow[]> {
+      const [predictions, races] = await tables("season odds", "predictions", "races");
+      const season = new Set(races.filter((r) => r.season === SEASON).map((r) => r.id));
+      return predictions
+        .filter(
+          (p) =>
+            p.variant === "base" &&
+            p.model_version.startsWith(MODEL_VERSION_PREFIX) &&
+            season.has(p.race_id),
+        )
+        .sort((a, b) => byText(a.id, b.id))
+        .map((p) => pick(p, ["race_id", "stage", "driver_id", "p_win", "p_podium"]));
     },
 
     async preSeasonOdds(driverIds: string[]): Promise<SeasonOdds> {

@@ -3,6 +3,7 @@ import path from "node:path";
 import { isNotFound } from "@tanstack/react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { dataSource } from "@/lib/data/source";
+import { expectedTotals, latestStageOdds } from "@/lib/model";
 import {
   createStaticBackend,
   fetchTables,
@@ -174,6 +175,25 @@ describe("static backend on synthetic tables", () => {
     expect((await old.preSeasonOdds(["d1"])).odds).toEqual([]);
   });
 
+  it("seasonOdds: the model's base odds of 2027 races at every stage, in id order", async () => {
+    // p3 is a news variant, p4 placeholder odds; neither counts.
+    expect(await backend.seasonOdds()).toEqual([
+      { race_id: "r1", stage: "pre_season", driver_id: "d1", p_win: 0.3, p_podium: 0.5 },
+      { race_id: "r1", stage: "pre_season", driver_id: "d2", p_win: 0.7, p_podium: 0.5 },
+    ]);
+    const staged = createStaticBackend(
+      fromTables({
+        races: [race("r1", 2027, 1), race("old", 2026, 1)],
+        predictions: [
+          pred("b", "r1", "d1", 0.4, { stage: "post_quali" }),
+          pred("a", "r1", "d1", 0.3),
+          pred("c", "old", "d1", 0.5),
+        ],
+      }),
+    );
+    expect((await staged.seasonOdds()).map((o) => o.stage)).toEqual(["pre_season", "post_quali"]);
+  });
+
   it("news: includes all races and samples, newest first with stable ties and joined labels", async () => {
     const feed = createStaticBackend(
       fromTables({
@@ -322,6 +342,20 @@ describe.skipIf(!existsSync(BACKUP))("static backend on the 18 December 2026 bac
     ) => (`${a.race_id}/${a.stage}` < `${b.race_id}/${b.stage}` ? -1 : 1);
     const ours = (await backend.calendar()).favourites.map(pickFav).sort(byKey);
     expect(ours).toEqual(backup("race_favourites").map(pickFav).sort(byKey));
+  });
+
+  it("season odds: every race at its latest stage, the favourite as in race_favourites", async () => {
+    const latest = latestStageOdds(await backend.seasonOdds());
+    expect(latest.size).toBe(24);
+    const view = backup("race_favourites");
+    for (const [raceId, { stage, odds }] of latest) {
+      expect(odds.reduce((s, o) => s + o.p_win, 0)).toBeCloseTo(1, 9);
+      const fav = view.find((f) => f["race_id"] === raceId && f["stage"] === stage);
+      expect(odds[0]?.driver_id).toBe(fav?.["driver_id"]);
+    }
+    const totals = expectedTotals(latest);
+    expect(totals.reduce((s, t) => s + t.wins, 0)).toBeCloseTo(24, 9);
+    expect(totals.reduce((s, t) => s + t.podiums, 0)).toBeCloseTo(72, 9);
   });
 
   it("loads a race: 44 predictions, the base variant's 110 factors, news newest first", async () => {

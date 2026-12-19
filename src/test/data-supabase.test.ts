@@ -192,6 +192,51 @@ describe("Supabase backend queries", () => {
     ]);
   });
 
+  it("seasonOdds: the model's base odds for 2027 at every stage, paged to the end", async () => {
+    const row = (race_id: string, stage: string) => ({
+      race_id,
+      stage,
+      driver_id: "d1",
+      p_win: 0.2,
+      p_podium: 0.5,
+      races: { season: 2027 },
+    });
+    state.respond = (q) => {
+      const from = q.chain.find(([m]) => m === "range")?.[1][0];
+      return {
+        data: from === 0 ? [row("r1", "pre_season")] : from === 1 ? [row("r1", "post_quali")] : [],
+        error: null,
+      };
+    };
+    expect(await supabaseBackend.seasonOdds()).toEqual([
+      { race_id: "r1", stage: "pre_season", driver_id: "d1", p_win: 0.2, p_podium: 0.5 },
+      { race_id: "r1", stage: "post_quali", driver_id: "d1", p_win: 0.2, p_podium: 0.5 },
+    ]);
+    expect(state.queries.map((q) => q.table)).toEqual([
+      "predictions",
+      "predictions",
+      "predictions",
+    ]);
+    expect(state.queries.map((q) => q.chain.at(-1))).toEqual([
+      ["range", [0, 999]],
+      ["range", [1, 1000]],
+      ["range", [2, 1001]],
+    ]);
+    expect(state.queries[0]?.chain.slice(0, -1)).toEqual([
+      ["select", ["race_id,stage,driver_id,p_win,p_podium,races!inner(season)"]],
+      ["eq", ["variant", "base"]],
+      ["like", ["model_version", "pitwall-model/%"]],
+      ["eq", ["races.season", 2027]],
+      ["order", ["id"]],
+    ]);
+  });
+
+  it("seasonOdds: a failed page fails the whole read", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    state.respond = () => ({ data: null, error: { message: "failed" } });
+    await expect(supabaseBackend.seasonOdds()).rejects.toThrow("Could not load season odds");
+  });
+
   it("preSeasonOdds: no drivers, no request; a failed page fails the whole read", async () => {
     expect(await supabaseBackend.preSeasonOdds([])).toEqual({ odds: [], factors: [] });
     expect(state.queries).toEqual([]);

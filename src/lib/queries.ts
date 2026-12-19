@@ -176,6 +176,19 @@ export const preSeasonOddsQuery = (driverIds: string[]) => {
   });
 };
 
+export interface StageOddsRow {
+  race_id: string;
+  stage: string;
+  driver_id: string;
+  p_win: number;
+  p_podium: number;
+}
+/** The Python model's base odds for every 2027 race at every stage it has sent; the Season page's top 3 and outlook. */
+export const seasonOddsQuery = queryOptions({
+  queryKey: ["season-odds"],
+  queryFn: (): Promise<StageOddsRow[]> => backend.seasonOdds(),
+});
+
 export interface ScoreRow {
   race_id: string;
   stage: string;
