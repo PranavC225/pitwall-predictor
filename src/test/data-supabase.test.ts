@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { isNotFound } from "@tanstack/react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -42,10 +44,11 @@ vi.mock("@/integrations/supabase/client", () => {
 
 const { supabaseBackend } = await import("@/lib/data/supabase");
 const { backend, DATA_SOURCE } = await import("@/lib/data");
+const { createStaticBackend } = await import("@/lib/data/static");
 
 const RACE_SELECT =
-  "id,round,name,start_date,race_date,is_sprint,news_fetched_at,circuit:circuits(id,name,location,country,length_km,laps,turns,rain_prob_base,overtaking,outline_points)";
-const circuit = { id: "c1", name: "Ring" };
+  "id,round,name,start_date,race_date,is_sprint,news_fetched_at,circuit:circuits(id,name,location,country,length_km,laps,turns,rain_prob_base,overtaking,slug)";
+const circuit = { id: "c1", name: "Ring", slug: "bahrain" };
 const raceRow = { id: "r1", round: 1, name: "One", circuit };
 
 beforeEach(() => {
@@ -299,7 +302,16 @@ describe("Supabase backend queries", () => {
         ],
       },
     ]);
-    expect(cal.races).toEqual([raceRow]);
+    expect(cal.races).toEqual([
+      {
+        ...raceRow,
+        circuit: {
+          id: "c1",
+          name: "Ring",
+          outline_points: expect.stringMatching(/^[\d.]+,[\d.]+ /),
+        },
+      },
+    ]);
     expect(cal.favourites).toEqual([
       { race_id: "r1", stage: "pre_season", driver_id: "d1", p_win: 0.4, model_version: "" },
     ]);
@@ -420,5 +432,63 @@ describe("Supabase backend queries", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     state.respond = () => ({ data: null, error: { message: "boom" } });
     await expect(supabaseBackend.drivers()).rejects.toThrow("Could not load drivers");
+  });
+});
+
+// The app's tables on 18 December 2026 (docs/MIGRATION.md, step 1), whose circuits hold the hand-drawn sketches,
+// against the static site's published data.
+const BACKUP = path.resolve("data/app-export/2026-12-18");
+type Row = Record<string, unknown>;
+const rows = (dir: string, table: string): Row[] =>
+  JSON.parse(readFileSync(path.join(dir, `${table}.json`), "utf8"));
+
+describe.skipIf(!existsSync(BACKUP))("circuit outlines", () => {
+  /** Answers the races queries from the backup, with the whole circuit row joined as the database would. */
+  const respondFromBackup = (circuits: Row[]) => {
+    const races = rows(BACKUP, "races")
+      .filter((r) => r["season"] === 2027)
+      .map((r) => ({ ...r, circuit: circuits.find((c) => c["id"] === r["circuit_id"]) }));
+    state.respond = (q) => {
+      if (q.table !== "races") return { data: [], error: null };
+      const round = q.chain.find(([m, args]) => m === "eq" && args[0] === "round")?.[1][1];
+      if (round === undefined) return { data: races, error: null };
+      return {
+        data: races.find((r) => (r as Row)["round"] === round) ?? null,
+        error: null,
+      };
+    };
+  };
+  const staticBackend = createStaticBackend((async (table: string) =>
+    rows(path.resolve("public/data"), table)) as Parameters<typeof createStaticBackend>[0]);
+
+  it("are the same in both backends for all 24 circuits, and never the database's sketches", async () => {
+    const circuits = rows(BACKUP, "circuits");
+    const sketches = new Map(circuits.map((c) => [c["id"], c["outline_points"]]));
+    respondFromBackup(circuits);
+    const ours = (await supabaseBackend.calendar()).races;
+    const theirs = (await staticBackend.calendar()).races;
+    const outlines = (races: typeof ours) =>
+      Object.fromEntries(races.map((r) => [r.circuit.id, r.circuit.outline_points]));
+    expect(Object.keys(outlines(ours))).toHaveLength(24);
+    expect(outlines(ours)).toEqual(outlines(theirs));
+    for (const { round, circuit } of ours) {
+      expect(circuit.outline_points).not.toBe(sketches.get(circuit.id));
+      const detail = (await supabaseBackend.race(round)).race.circuit;
+      expect(detail.outline_points).toBe(circuit.outline_points);
+      expect((await staticBackend.race(round)).race.circuit.outline_points).toBe(
+        circuit.outline_points,
+      );
+    }
+  });
+
+  it("fail the read when a circuit has no track file", async () => {
+    respondFromBackup(
+      rows(BACKUP, "circuits").map((c) => (c["slug"] === "monaco" ? { ...c, slug: "nowhere" } : c)),
+    );
+    await expect(supabaseBackend.calendar()).rejects.toThrow("no track for circuit nowhere");
+    const monaco = rows(BACKUP, "races").find((r) => r["name"] === "Monaco Grand Prix");
+    await expect(supabaseBackend.race(monaco?.["round"] as number)).rejects.toThrow(
+      "no track for circuit nowhere",
+    );
   });
 });

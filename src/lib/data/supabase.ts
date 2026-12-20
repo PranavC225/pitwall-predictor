@@ -1,8 +1,10 @@
 import { notFound } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { MODEL_VERSION_PREFIX } from "@/lib/model";
+import { circuitOutline } from "@/lib/tracks";
 import type {
   Calendar,
+  CircuitLite,
   DriverLite,
   FactorLite,
   Favourite,
@@ -15,6 +17,7 @@ import type {
   StoredResult,
 } from "@/lib/queries";
 import type { Backend } from "./backend";
+import { TRACKS } from "./tracks";
 import { fail, one } from "./util";
 
 /** The Lovable build's backend: the app's database through the Supabase client. */
@@ -84,7 +87,7 @@ export const supabaseBackend: Backend = {
     const outRaces: RaceLite[] = [];
     for (const r of races.data) {
       const circuit = one(r.circuit);
-      if (circuit) outRaces.push({ ...r, circuit });
+      if (circuit) outRaces.push({ ...r, circuit: circuitLite(circuit) });
     }
     const favourites: Favourite[] = [];
     for (const f of favs.data) {
@@ -116,7 +119,7 @@ export const supabaseBackend: Backend = {
     if (raceRes.error) fail("race", raceRes.error.message);
     const circuit = raceRes.data ? one(raceRes.data.circuit) : null;
     if (!raceRes.data || !circuit) throw notFound();
-    const race: RaceLite = { ...raceRes.data, circuit };
+    const race: RaceLite = { ...raceRes.data, circuit: circuitLite(circuit) };
     const [preds, factors, weather, news, grid] = await Promise.all([
       supabase
         .from("predictions")
@@ -261,7 +264,16 @@ export const supabaseBackend: Backend = {
 };
 
 const RACE_SELECT =
-  "id,round,name,start_date,race_date,is_sprint,news_fetched_at,circuit:circuits(id,name,location,country,length_km,laps,turns,rain_prob_base,overtaking,outline_points)";
+  "id,round,name,start_date,race_date,is_sprint,news_fetched_at,circuit:circuits(id,name,location,country,length_km,laps,turns,rain_prob_base,overtaking,slug)";
+
+/** A circuit row with its outline drawn from data/tracks/, as in the static site's data. The table's own
+ * outline_points are hand-drawn sketches and are not read. */
+function circuitLite({
+  slug,
+  ...circuit
+}: Omit<CircuitLite, "outline_points"> & { slug: string }): CircuitLite {
+  return { ...circuit, outline_points: circuitOutline(slug, TRACKS) };
+}
 
 async function fetchFactors(raceId: string): Promise<FactorLite[]> {
   const out: FactorLite[] = [];
