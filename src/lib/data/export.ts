@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { championshipOrder, isModelVersion, type DriverInput } from "@/lib/model";
 import { planRace } from "@/lib/predict-core";
-import { outlinePoints, type Track } from "@/lib/tracks";
+import { circuitOutline, type Track } from "@/lib/tracks";
 import type { StaticTables, TableName } from "./static";
 
 /** One file of the model's publish output (`pitwall_model publish --dry-run`): an ingest request body. */
@@ -217,14 +217,10 @@ export function applyModelRequests(
 }
 
 /** The circuits with outline_points drawn from the real outlines of data/tracks/ (step 5), every circuit needing
- * one. The app's database keeps its hand-drawn sketches; only the static site's data changes. */
+ * one. The app's database keeps its hand-drawn sketches, which the Supabase backend replaces as it reads. */
 export function withTracks(
   circuits: ExportTables["circuits"],
   tracks: Map<string, Track>,
 ): ExportTables["circuits"] {
-  return circuits.map((c) => {
-    const track = tracks.get(c.slug);
-    if (!track) throw new Error(`no track for circuit ${c.slug}`);
-    return { ...c, outline_points: outlinePoints(track.points) };
-  });
+  return circuits.map((c) => ({ ...c, outline_points: circuitOutline(c.slug, tracks) }));
 }

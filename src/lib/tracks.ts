@@ -55,3 +55,10 @@ export function outlinePoints(points: [number, number][]): string {
     .map(([x, y]) => `${((x - minX) * scale).toFixed(1)},${((maxY - y) * scale).toFixed(1)}`)
     .join(" ");
 }
+
+/** A circuit's outline_points from its track. Every circuit needs one: no fallback to the database's sketches. */
+export function circuitOutline(slug: string, tracks: Map<string, Pick<Track, "points">>): string {
+  const track = tracks.get(slug);
+  if (!track) throw new Error(`no track for circuit ${slug}`);
+  return outlinePoints(track.points);
+}
