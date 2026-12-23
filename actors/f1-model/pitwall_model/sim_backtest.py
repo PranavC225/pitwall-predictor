@@ -130,7 +130,7 @@ def run(out: Path, tables: dict[str, pd.DataFrame], labels: pd.DataFrame, season
     print(f'simulate: season_start done ({predictions["season_start"]["race_id"].nunique()} races)', flush=True)
     for stage, frame in predictions.items():
         frame = frame.assign(raw_podium_sim=frame.get('raw_podium_sim', frame['p_podium_sim']),
-                             p_win_sim_uncalibrated=frame['p_win_sim'])
+                             uncalibrated_win_sim=frame['p_win_sim'])
         predictions[stage], _ = backtest.calibrate_prequential(frame, 'sim', backtest.Settings())
     checks = realism(sims_by_stage['post_quali'].stats, data.facts)
     return {'predictions': predictions, 'realism': checks, 'decision': decision(predictions, checks)}

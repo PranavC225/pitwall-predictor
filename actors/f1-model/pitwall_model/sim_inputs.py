@@ -8,7 +8,9 @@ races only:
   age with half-life HALF_LIFE_DAYS, its regulation era only; the rolled qualifying gap while it has under
   MIN_RACES fitted races) and, after qualifying, its qualifying gap that weekend. Both sides are taken relative to
   each race's mean. The map's residual sd is the race-day team draw (team_sd);
-- driver: the driver's rolled gap to the faster car of their team, shrunk toward the field's median gap;
+- driver: a least-squares map, fitted on two-car teams in earlier races, from the driver's rolled gap to the faster
+  car of the team (shrunk toward the field's median gap) and, after qualifying, the qualifying gap, both relative to
+  the team's mean; its residual sd is the race-day driver draw (driver_sd);
 - circuit: wear, compound offsets (against the medium), fuel slope and lap noise from race_pace, pit loss and
   safety-car periods from the facts, each the circuit's mean shrunk toward the all-circuit value (toward street or
   permanent circuits for safety cars) as if from SHRINK_RACES races;
@@ -126,11 +128,12 @@ class Data:
     facts: pd.DataFrame
     fits: pd.DataFrame  # race_pace races, offsets against the medium
     teams: pd.DataFrame  # race_pace teams
-    driver_gaps: pd.DataFrame  # race_id, date, driver_id, gap (% behind the faster car of the team)
+    driver_gaps: pd.DataFrame  # race_id, date, driver_id, constructor_id, gap (% behind the faster car of the team)
     quali: pd.DataFrame  # race_id, date, season, constructor_id, value (team's best qualifying gap, %)
     results: pd.DataFrame
     track_corr: pd.DataFrame
     team_rows: pd.DataFrame  # per race and team: rolled pace before it, qualifying gap there, actual pace
+    driver_rows: pd.DataFrame  # driver_gaps plus the rolled gap before the race and the qualifying gap there
 
 
 def load(out: Path) -> Data:
@@ -144,11 +147,13 @@ def load(out: Path) -> Data:
     drivers = _dated(pace['drivers'])
     drivers = drivers[drivers['laps'] >= race_pace.MIN_DRIVER_LAPS].dropna(subset=['constructor_id', 'driver_id'])
     best = drivers.groupby(['race_id', 'constructor_id'])['pace_pct'].transform('min')
-    gaps = drivers.assign(gap=drivers['pace_pct'] - best)[['race_id', 'date', 'driver_id', 'gap']]
+    gaps = drivers.assign(gap=drivers['pace_pct'] - best)[['race_id', 'date', 'driver_id', 'constructor_id', 'gap']]
     quali = _dated(history.quali_gap.dropna(subset=['value']))
     data = Data(facts=race_facts(out, history), fits=fits, teams=teams, driver_gaps=gaps, quali=quali,
-                results=_dated(history.results), track_corr=_dated(history.track_corr), team_rows=pd.DataFrame())
+                results=_dated(history.results), track_corr=_dated(history.track_corr), team_rows=pd.DataFrame(),
+                driver_rows=pd.DataFrame())
     data.team_rows = _team_rows(data)
+    data.driver_rows = _driver_rows(data)
     return data
 
 
@@ -208,7 +213,8 @@ def _circuit(frame: pd.DataFrame, column: str, circuit: str, before: pd.Timestam
     return _shrunk(past.loc[past['circuit_id'] == circuit, column], prior)
 
 
-def driver_gaps(data: Data, before: pd.Timestamp, drivers: list[str]) -> tuple[dict[str, float], float]:
+def rolled_driver(data: Data, before: pd.Timestamp, drivers: list[str]) -> dict[str, float]:
+    """Per driver: rolled gap to the faster car of the team before a date, shrunk toward the field's median gap."""
     past = data.driver_gaps[data.driver_gaps['date'] < before]
     prior = float(past['gap'].median()) if len(past) else DRIVER_GAP_PCT
     out = {}
@@ -216,8 +222,35 @@ def driver_gaps(data: Data, before: pd.Timestamp, drivers: list[str]) -> tuple[d
         own = past[past['driver_id'] == driver]
         w = _weights(own['date'], before)
         out[driver] = float((np.dot(w, own['gap']) + SHRINK_RACES * prior) / (w.sum() + SHRINK_RACES))
-    spread = past['gap'] - past.groupby('driver_id')['gap'].transform('mean')
-    return out, float(spread.std()) if len(past) > MIN_FIT_ROWS else DRIVER_SD_PCT
+    return out
+
+
+def _within(values: np.ndarray, teams: np.ndarray) -> np.ndarray:
+    return values - pd.Series(values).groupby(teams).transform('mean').to_numpy()
+
+
+def _driver_rows(data: Data) -> pd.DataFrame:
+    rows = [race.assign(rolled=race['driver_id'].map(rolled_driver(data, race['date'].iloc[0], race['driver_id'].tolist())))
+            for _, race in data.driver_gaps.groupby('race_id')]
+    quali = data.results[['race_id', 'driver_id', 'quali_gap_pct']].drop_duplicates(['race_id', 'driver_id'])
+    out = pd.concat(rows, ignore_index=True).merge(quali, on=['race_id', 'driver_id'], how='left')
+    return out.assign(quali=out['quali_gap_pct'].clip(upper=features.MAX_QUALI_GAP_PCT))
+
+
+def driver_map(data: Data, before: pd.Timestamp, with_quali: bool) -> tuple[np.ndarray, float]:
+    """Coefficients on (rolled gap[, qualifying gap]) for a driver's race gap to the teammate, each taken relative to
+    the team's mean, fitted on two-car teams in races before a date; and a driver's race-day sd."""
+    columns = ['rolled', 'quali'] if with_quali else ['rolled']
+    rows = data.driver_rows[data.driver_rows['date'] < before].dropna(subset=['gap', *columns])
+    rows = rows[rows.groupby(['race_id', 'constructor_id'])['driver_id'].transform('size') == 2]
+    if len(rows) < MIN_FIT_ROWS:
+        return np.array([1.0, 0.0][:len(columns)]), DRIVER_SD_PCT
+    centred = rows[['gap', *columns]] - rows.groupby(['race_id', 'constructor_id'])[['gap', *columns]].transform('mean')
+    x, y = centred[columns].to_numpy(), centred['gap'].to_numpy()
+    beta = np.linalg.lstsq(x, y, rcond=None)[0]
+    # A pair's two centred residuals are plus and minus half its difference, so one driver's own draw is sqrt(2)
+    # times their sd.
+    return beta, float(np.std(y - x @ beta) * np.sqrt(2))
 
 
 def dnf_rates(data: Data, before: pd.Timestamp, season: int, teams: list[str]) -> dict[str, float]:
@@ -262,8 +295,11 @@ def setup(data: Data, rows: pd.DataFrame, stage: str) -> Setup:
     """The race's simulator setup from data before its date (rows: its entrants at a stage, with date)."""
     race_id, circuit = rows['race_id'].iloc[0], rows['circuit_id'].iloc[0]
     before, season = pd.Timestamp(rows['date'].iloc[0]), int(rows['season'].iloc[0])
-    facts = data.facts[data.facts['race_id'] == race_id]
-    laps = int(facts['laps'].iloc[0]) if len(facts) else DISTANCE
+    # Aborted starts shorten races, so the distance is the most laps the circuit ran before (the race's own at its
+    # first visit, which may be a lap or two short).
+    earlier = data.facts.loc[(data.facts['circuit_id'] == circuit) & (data.facts['date'] < before), 'laps']
+    own = data.facts.loc[data.facts['race_id'] == race_id, 'laps']
+    laps = int(earlier.max()) if len(earlier) else int(own.iloc[0]) if len(own) else DISTANCE
     teams = rows['constructor_id'].tolist()
     team_index = {t: i for i, t in enumerate(dict.fromkeys(teams))}
 
@@ -280,9 +316,15 @@ def setup(data: Data, rows: pd.DataFrame, stage: str) -> Setup:
         quali = np.where(np.isnan(quali), np.nanmax(quali) if np.isfinite(quali).any() else 0.0, quali)
         x.append(quali - quali.mean())
     team_pct = np.column_stack(x) @ beta
-    gaps, driver_sd = driver_gaps(data, before, rows['driver_id'].tolist())
-    gap = np.array([gaps[d] for d in rows['driver_id']])
-    gap = gap - pd.Series(gap).groupby(np.array(teams)).transform('min').to_numpy()
+    rolled_gaps = rolled_driver(data, before, rows['driver_id'].tolist())
+    by_team = np.array(teams)
+    beta_d, driver_sd = driver_map(data, before, with_quali)
+    xd = [_within(np.array([rolled_gaps[d] for d in rows['driver_id']]), by_team)]
+    if with_quali:
+        q = rows['quali_gap_pct'].to_numpy(dtype=float)
+        xd.append(_within(np.where(np.isnan(q), np.nanmax(q) if np.isfinite(q).any() else 0.0, q), by_team))
+    gap = np.column_stack(xd) @ beta_d
+    gap = gap - pd.Series(gap).groupby(by_team).transform('min').to_numpy()
     pct = team_pct + gap
 
     fastest = data.teams[(data.teams['date'] < before) & (data.teams['value'] == 0)]
