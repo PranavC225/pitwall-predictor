@@ -95,6 +95,30 @@ def test_one_stint_each_holds_fuel_at_the_prior():
     assert len(drivers) == 10 and min(d['pace_pct'] for d in drivers) == 0.0
 
 
+def unlinked_race():
+    """One stint each, drivers 8-10 on hards: no driver ran both compounds, as at Spa 2025."""
+    laps, stints, pits, control = race(stops=False)
+    stints.loc[stints['driver_number'] >= 8, 'compound'] = 'HARD'
+    return laps, stints, pits, control
+
+
+def test_a_compound_no_driver_links_to_the_reference_is_left_out():
+    laps, stints, pits, control = unlinked_race()
+    got = race_pace.label_laps(laps, stints, pits, control, NO_RAIN)
+    assert (got['reason'] == 'unlinked_compound').sum() > race_pace.MIN_COMPOUND_LAPS
+    assert not (got['reason'].isna() & (got['compound'] == 'HARD')).any()
+    summary, drivers = race_pace._race(laps, stints, pits, control, NO_RAIN)
+    assert summary['out_unlinked_compound'] > race_pace.MIN_COMPOUND_LAPS
+    assert len(drivers) == 7 and max(d['pace_pct'] for d in drivers) < 2
+
+
+def test_the_fit_refuses_laps_that_cannot_separate_driver_pace_from_compound_offset():
+    laps, stints, pits, control = unlinked_race()
+    got = race_pace.label_laps(laps, stints, pits, control, NO_RAIN)
+    with pytest.raises(ValueError, match='rank'):
+        race_pace.fit_race(got[got['reason'].isna() | (got['reason'] == 'unlinked_compound')])
+
+
 def test_stops_on_the_same_laps_hold_fuel_and_keep_wear_close():
     laps, stints, pits, control = race(same_stops=True)
     clean = race_pace.label_laps(laps, stints, pits, control, NO_RAIN).query('reason.isna()')

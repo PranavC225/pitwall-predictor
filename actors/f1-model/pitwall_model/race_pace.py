@@ -7,7 +7,9 @@ with the offset relative to the race's most-used compound. Clean laps are:
 - green flag: not during a safety car, VSC or red flag, nor the lap or two after one (NEUTRAL_EXTRA_LAPS);
 - not lap 1, not an in-lap or out-lap;
 - on a compound with at least MIN_COMPOUND_LAPS such laps in the race, by a driver with at least MIN_DRIVER_LAPS;
-- within OUTLIER_PCT of the driver's median clean lap (traffic, damage, a spin).
+- within OUTLIER_PCT of the driver's median clean lap (traffic, damage, a spin);
+- on a compound linked to the most-used one through drivers who ran both: otherwise its offset and its drivers' pace
+  cannot be told apart (Spa 2025, where three drivers ran only hards after the rain and everyone else mediums).
 One refit drops residuals over OUTLIER_SD robust standard deviations. Lap number stands for fuel burn and track
 evolution together. Tyre age counts every lap on the set, including those before the stint (tyre_age_at_start).
 
@@ -46,7 +48,8 @@ OUTLIER_SD = 3.0
 RAIN_LOOKBACK = pd.Timedelta(minutes=10)
 # After a period ends laps are still slow: the safety car's in-lap and the restart lap, or the VSC's end.
 NEUTRAL_EXTRA_LAPS = {'sc': 2.0, 'vsc': 1.0, 'red': 2.0}
-REASONS = ('lap_1', 'pit', 'neutralised', 'no_tyre', 'wet', 'rare_compound', 'slow', 'few_driver_laps', 'residual')
+REASONS = ('lap_1', 'pit', 'neutralised', 'no_tyre', 'wet', 'rare_compound', 'slow', 'few_driver_laps',
+           'unlinked_compound', 'residual')
 
 
 def _ts(values: pd.Series) -> pd.Series:
@@ -119,7 +122,25 @@ def label_laps(laps: pd.DataFrame, stints: pd.DataFrame, pit_laps: pd.DataFrame,
     clean = laps['reason'].isna()
     n = laps[clean].groupby('driver_number')['lap_number'].transform('size').reindex(laps.index)
     leave_out(clean & (n < MIN_DRIVER_LAPS), 'few_driver_laps')
+    # Last, so no later filter can drop the laps that link two compounds. A driver loses all laps or none here.
+    clean = laps['reason'].isna()
+    if clean.any():
+        leave_out(clean & ~laps['compound'].isin(linked_compounds(laps[clean])), 'unlinked_compound')
     return laps
+
+
+def linked_compounds(clean: pd.DataFrame) -> set[str]:
+    """The most-used compound and every compound reachable from it through drivers who ran both."""
+    ran = clean.groupby('driver_number')['compound'].agg(set)
+    reached = {str(clean['compound'].value_counts().idxmax())}
+    grew = True
+    while grew:
+        grew = False
+        for compounds in ran:
+            if compounds & reached and not compounds <= reached:
+                reached |= compounds
+                grew = True
+    return reached
 
 
 def lap_vif(columns: list[np.ndarray], lap: np.ndarray) -> float:
@@ -141,6 +162,8 @@ def fit_race(clean: pd.DataFrame, fuel: float | None = None) -> tuple[dict[str, 
     columns = [(clean['driver_number'] == d).to_numpy(float) for d in drivers]
     columns += [(clean['compound'] == c).to_numpy(float) for c in compounds if c != ref]
     columns += [((clean['compound'] == c) * clean['age']).to_numpy(float) for c in compounds]
+    if np.linalg.matrix_rank(np.column_stack(columns)) < len(columns):
+        raise ValueError('rank-deficient design: driver pace, compound offset and wear cannot all be identified')
     y = clean['lap_duration'].to_numpy(float)
     lap = clean['lap_number'].to_numpy(float)
     vif = lap_vif(columns, lap)
