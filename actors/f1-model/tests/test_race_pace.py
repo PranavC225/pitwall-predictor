@@ -9,15 +9,15 @@ LAP_S = 92.0
 TRUTH = {'wear': {'MEDIUM': 0.08, 'HARD': 0.04}, 'offset_hard': 0.3, 'fuel': -0.06}
 
 
-def race(drivers: int = 10, laps: int = 40, stops: bool = True, seed: int = 0):
+def race(drivers: int = 10, laps: int = 40, stops: bool = True, seed: int = 0, same_stops: bool = False):
     """A dry race: driver d is 0.2 s a lap slower than driver d-1 and stops on lap 14 + d, odd drivers going from
     mediums to hards, even ones the other way (stops False: one stint of mediums each). A safety car from lap 30
-    to 32 makes those laps 20 s slower."""
+    to 32 makes those laps 20 s slower. same_stops: everyone goes mediums to hards, stopping on lap 20 or 21."""
     rng = np.random.default_rng(seed)
     lap_rows, stint_rows, pit_rows = [], [], []
     for d in range(1, drivers + 1):
-        pit_lap = 14 + d if stops else None
-        first, second = ('MEDIUM', 'HARD') if d % 2 else ('HARD', 'MEDIUM')
+        pit_lap = (20 + d % 2 if same_stops else 14 + d) if stops else None
+        first, second = ('MEDIUM', 'HARD') if d % 2 or same_stops else ('HARD', 'MEDIUM')
         stints = [(1, 1, pit_lap, first), (2, pit_lap + 1, laps, second)] if pit_lap else [(1, 1, laps, 'MEDIUM')]
         for number, first, last, compound in stints:
             stint_rows.append({'driver_number': d, 'stint_number': number, 'lap_start': first, 'lap_end': last,
@@ -90,3 +90,16 @@ def test_one_stint_each_holds_fuel_at_the_prior():
     assert summary['fuel_fixed'] and summary['fuel_s_per_lap'] == race_pace.FUEL_PRIOR
     assert summary['wear_MEDIUM'] == pytest.approx(0.08, abs=0.01)  # the prior equals the true fuel slope here
     assert len(drivers) == 10 and min(d['pace_pct'] for d in drivers) == 0.0
+
+
+def test_stops_on_the_same_laps_hold_fuel_and_keep_wear_close():
+    laps, stints, pits, control = race(same_stops=True)
+    clean = race_pace.label_laps(laps, stints, pits, control, NO_RAIN).query('reason.isna()')
+    columns = [(clean['driver_number'] == d).to_numpy(float) for d in sorted(clean['driver_number'].unique())]
+    columns += [(clean['compound'] == 'HARD').to_numpy(float)]
+    columns += [((clean['compound'] == c) * clean['age']).to_numpy(float) for c in ('HARD', 'MEDIUM')]
+    assert race_pace.lap_vif(columns, clean['lap_number'].to_numpy(float)) > race_pace.MAX_LAP_VIF
+    params, _ = race_pace.fit_race(clean)
+    assert params['fuel_fixed'] and params['fuel'] == race_pace.FUEL_PRIOR
+    assert params['wear']['MEDIUM'] == pytest.approx(0.08, abs=0.01)
+    assert params['wear']['HARD'] == pytest.approx(0.04, abs=0.01)

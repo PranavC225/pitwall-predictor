@@ -9,9 +9,14 @@ with the offset relative to the race's most-used compound. Clean laps are:
 - on a compound with at least MIN_COMPOUND_LAPS such laps in the race, by a driver with at least MIN_DRIVER_LAPS;
 - within OUTLIER_PCT of the driver's median clean lap (traffic, damage, a spin).
 One refit drops residuals over OUTLIER_SD robust standard deviations. Lap number stands for fuel burn and track
-evolution together. Wear and fuel can only be told apart where tyre age and lap number do not rise together: stops
-on different laps, compounds in different orders. When the design cannot separate them, as at Spa 2025 where
-everyone ran one set of slicks after the rain, fuel is held at FUEL_PRIOR and only wear is fitted. Tyre age counts every lap on the set, including those before the stint (tyre_age_at_start).
+evolution together. Tyre age counts every lap on the set, including those before the stint (tyre_age_at_start).
+
+Wear and fuel can only be told apart where tyre age and lap number do not rise together: stops on different laps,
+compounds in different orders. When lap number is close to a combination of the other terms (variance inflation
+over MAX_LAP_VIF; the median race is about 2), fuel is held at FUEL_PRIOR and only wear is fitted. Spa 2025, where
+everyone ran one set of slicks after the rain, and Mexico 2023, restarted on fresh sets after a red flag, are two.
+A race with over MIXED_WET_SHARE of its laps wet or on a damp track is marked mixed: its lap-number slope is the
+track drying, so its parameters are left out of the summaries, though its team pace is kept.
 
 A team's pace in a race is its faster driver's, in percent over the fastest team: the same shape as
 features.History.pace, which uses the median clean lap without these corrections.
@@ -29,10 +34,12 @@ from pitwall_collect.history import read_folder
 from . import features
 
 SLICKS = ('SOFT', 'MEDIUM', 'HARD')
-MIN_COMPOUND_LAPS = 30
+MIN_COMPOUND_LAPS = 50
 MIN_DRIVER_LAPS = 10
 MIN_RACE_LAPS = 200  # clean laps needed to fit a race at all
 FUEL_PRIOR = -0.06  # s per lap; the median over freely fitted 2023-2025 races is -0.058
+MAX_LAP_VIF = 10.0
+MIXED_WET_SHARE = 0.25
 OUTLIER_PCT = 5.0
 OUTLIER_SD = 3.0
 RAIN_LOOKBACK = pd.Timedelta(minutes=10)
@@ -114,11 +121,19 @@ def label_laps(laps: pd.DataFrame, stints: pd.DataFrame, pit_laps: pd.DataFrame,
     return laps
 
 
+def lap_vif(columns: list[np.ndarray], lap: np.ndarray) -> float:
+    """Variance inflation of the lap-number term: 1 / (1 - R^2) of lap number on the other columns."""
+    x = np.column_stack(columns)
+    fitted = x @ np.linalg.lstsq(x, lap, rcond=None)[0]
+    unexplained = float(((lap - fitted) ** 2).sum() / ((lap - lap.mean()) ** 2).sum())
+    return 1 / unexplained if unexplained > 1e-9 else np.inf
+
+
 def fit_race(clean: pd.DataFrame, fuel: float | None = None) -> tuple[dict[str, Any], np.ndarray]:
-    """Least squares on one race's clean laps; with fuel given, or when the laps cannot identify it, that slope is
-    held (at fuel, else FUEL_PRIOR) instead of fitted. Returns the parameters (fuel_fixed says which) and a mask of
-    the laps the robust refit kept. pace[driver] is the driver's lap time at lap 0 on new tyres of the reference
-    compound."""
+    """Least squares on one race's clean laps; with fuel given, or when the laps cannot identify it (lap_vif over
+    MAX_LAP_VIF), that slope is held (at fuel, else FUEL_PRIOR) instead of fitted. Returns the parameters
+    (fuel_fixed says which) and a mask of the laps the robust refit kept. pace[driver] is the driver's lap time at
+    lap 0 on new tyres of the reference compound."""
     ref = str(clean['compound'].value_counts().idxmax())
     drivers = sorted(clean['driver_number'].unique())
     compounds = sorted(clean['compound'].unique())
@@ -127,10 +142,10 @@ def fit_race(clean: pd.DataFrame, fuel: float | None = None) -> tuple[dict[str, 
     columns += [((clean['compound'] == c) * clean['age']).to_numpy(float) for c in compounds]
     y = clean['lap_duration'].to_numpy(float)
     lap = clean['lap_number'].to_numpy(float)
+    vif = lap_vif(columns, lap)
     if fuel is None:
-        with_lap = np.column_stack([*columns, lap])
-        if np.linalg.matrix_rank(with_lap) == with_lap.shape[1]:
-            x = with_lap
+        if vif <= MAX_LAP_VIF:
+            x = np.column_stack([*columns, lap])
         else:
             fuel = FUEL_PRIOR
     if fuel is not None:
@@ -144,11 +159,12 @@ def fit_race(clean: pd.DataFrame, fuel: float | None = None) -> tuple[dict[str, 
     resid = y - x @ beta
     if fuel is not None:
         beta = np.append(beta, fuel)
-        y = y + fuel * clean['lap_number'].to_numpy(float)
-        resid = y - np.column_stack([x, clean['lap_number'].to_numpy(float)]) @ beta
+        y = y + fuel * lap
+        resid = y - np.column_stack([x, lap]) @ beta
     n_d = len(drivers)
     others = [c for c in compounds if c != ref]
-    params = {'ref_compound': ref, 'fuel_fixed': fuel is not None, 'pace': dict(zip(drivers, beta[:n_d], strict=True)),
+    params = {'ref_compound': ref, 'fuel_fixed': fuel is not None, 'lap_vif': vif,
+              'pace': dict(zip(drivers, beta[:n_d], strict=True)),
               'offset': {ref: 0.0, **dict(zip(others, beta[n_d:n_d + len(others)], strict=True))},
               'wear': dict(zip(compounds, beta[n_d + len(others):-1], strict=True)), 'fuel': float(beta[-1]),
               'resid_sd': float(resid[keep].std()), 'r2': float(1 - resid[keep].var() / y[keep].var())}
@@ -164,16 +180,18 @@ def _race(laps: pd.DataFrame, stints: pd.DataFrame, pits: pd.DataFrame, race_con
     params, keep = fit_race(clean)
     labelled.loc[clean.index[~keep], 'reason'] = 'residual'
     used = labelled['reason'].isna()
-    race = {'ref_compound': params['ref_compound'], 'fuel_s_per_lap': params['fuel'], 'fuel_fixed': params['fuel_fixed'], 'resid_sd': params['resid_sd'],
+    wet_share = float((labelled['reason'] == 'wet').mean())
+    race = {'ref_compound': params['ref_compound'], 'fuel_s_per_lap': params['fuel'],
+            'fuel_fixed': params['fuel_fixed'], 'lap_vif': params['lap_vif'], 'resid_sd': params['resid_sd'],
             'r2': params['r2'], 'laps_total': len(labelled), 'laps_used': int(used.sum()),
             **{f'out_{r}': int((labelled['reason'] == r).sum()) for r in REASONS},
             **{f'offset_{c}': params['offset'].get(c, np.nan) for c in SLICKS},
             **{f'wear_{c}': params['wear'].get(c, np.nan) for c in SLICKS},
-            'wet_share': float((labelled['reason'] == 'wet').mean())}
+            'wet_share': wet_share, 'mixed': wet_share > MIXED_WET_SHARE}
     per_driver = labelled[used].groupby('driver_number').size()
     best = min(params['pace'].values())
-    drivers = [{'driver_number': d, 'laps': int(per_driver.get(d, 0)), 'pace_s': p, 'pace_pct': (p - best) / best * 100}
-               for d, p in params['pace'].items()]
+    drivers = [{'driver_number': d, 'laps': int(per_driver.get(d, 0)), 'pace_s': p,
+                'pace_pct': (p - best) / best * 100} for d, p in params['pace'].items()]
     return race, drivers
 
 
@@ -254,24 +272,28 @@ def render(tables: dict[str, pd.DataFrame], out: Path, dev_seasons: list[int]) -
         lines.append(f"| {season} | {len(g)} | {g['laps_used'].median():.0f} | {g['laps_total'].median():.0f} | "
                      f"{g['resid_sd'].median():.2f} | {g['r2'].median():.2f} |")
     total = races['laps_total'].sum()
+    mixed = races[races['mixed']]
+    dry = races[~races['mixed']]
     lines += ['', 'Laps left out, by first reason, as a share of all timed laps: '
               + ', '.join(f"{r.replace('_', ' ')} {races[f'out_{r}'].sum() / total:.1%}" for r in REASONS) + '.',
               '', '## Parameters', '',
-              ('Median and middle half over races. Wear is seconds lost per lap of tyre age; fuel is seconds per lap '
-               'of race distance (fuel burn and track evolution together, negative when laps get faster), over '
-               f"races where it was fitted ({int((~races['fuel_fixed']).sum())} of {len(races)}); offsets are "
-               'against the medium in races where both compounds were fitted.'), '',
+              (f'Median and middle half over the {len(dry)} races that were not mixed; mixed (over '
+               f"{MIXED_WET_SHARE:.0%} of laps wet): {', '.join(mixed['race_id']) or 'none'}. Wear is seconds lost "
+               'per lap of tyre age; fuel is seconds per lap of race distance (fuel burn and track evolution '
+               f"together, negative when laps get faster), over races where it was fitted ({int((~dry['fuel_fixed']).sum())}; "
+               f"held at {FUEL_PRIOR:+.2f} in {', '.join(dry.loc[dry['fuel_fixed'], 'race_id']) or 'none'}); offsets "
+               'are against the medium in races where both compounds were fitted.'), '',
               '| parameter | value |', '| --- | --- |',
-              f"| fuel and track (s per lap) | {_iqr(races.loc[~races['fuel_fixed'], 'fuel_s_per_lap'], '+.3f')} |"]
+              f"| fuel and track (s per lap) | {_iqr(dry.loc[~dry['fuel_fixed'], 'fuel_s_per_lap'], '+.3f')} |"]
     for c in SLICKS:
-        lines.append(f"| wear {c.lower()} (s per lap of age) | {_iqr(races[f'wear_{c}'], '+.3f')} |")
+        lines.append(f"| wear {c.lower()} (s per lap of age) | {_iqr(dry[f'wear_{c}'], '+.3f')} |")
     for c in ('SOFT', 'HARD'):
         lines.append(f"| {c.lower()} against medium (s) | "
-                     f"{_iqr(races[f'offset_{c}'] - races['offset_MEDIUM'], '+.2f')} |")
-    lines += ['', '## Wear by circuit', '', 'Median over seasons; empty: compound not fitted there.', '',
+                     f"{_iqr(dry[f'offset_{c}'] - dry['offset_MEDIUM'], '+.2f')} |")
+    lines += ['', '## Wear by circuit', '', 'Median over seasons, mixed races left out; empty: compound not fitted.', '',
               '| circuit | races | soft | medium | hard | fuel and track | residual sd |',
               '| --- | --- | --- | --- | --- | --- | --- |']
-    per = races.groupby('circuit_id').agg(races=('race_id', 'size'), soft=('wear_SOFT', 'median'),
+    per = dry.groupby('circuit_id').agg(races=('race_id', 'size'), soft=('wear_SOFT', 'median'),
                                           medium=('wear_MEDIUM', 'median'), hard=('wear_HARD', 'median'),
                                           fuel=('fuel_s_per_lap', 'median'), sd=('resid_sd', 'median'))
     for circuit, r in per.sort_values('medium', ascending=False).iterrows():
