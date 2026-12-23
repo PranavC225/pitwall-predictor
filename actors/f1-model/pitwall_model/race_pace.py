@@ -233,8 +233,13 @@ def _race(laps: pd.DataFrame, stints: pd.DataFrame, pits: pd.DataFrame, race_con
     return race, drivers
 
 
-def build(out: Path) -> dict[str, pd.DataFrame]:
-    """Per race: the fit's parameters (races), each driver's pace (drivers) and each team's (teams)."""
+EMPTY_RC = pd.DataFrame(columns=['date', 'category', 'flag', 'message'])
+EMPTY_PIT = pd.DataFrame(columns=['driver_number', 'lap_number'])
+NO_RAIN = pd.Series([], dtype='datetime64[ns, UTC]')
+
+
+def race_sessions(out: Path) -> dict[str, dict[Any, Any]]:
+    """Race-session OpenF1 rows keyed by session_key: laps, stints, pits, race control, and rain times."""
     def read(table: str, columns: list[str]) -> pd.DataFrame:
         return features._pandas(read_folder(out / 'parquet' / 'openf1' / table), columns)
 
@@ -244,25 +249,27 @@ def build(out: Path) -> dict[str, pd.DataFrame]:
     def race_rows(frame: pd.DataFrame) -> dict[Any, pd.DataFrame]:
         return {k: g for k, g in frame[frame['session_key'].isin(keys)].groupby('session_key')}
 
-    laps = race_rows(read('laps', ['race_id', 'session_key', 'driver_number', 'lap_number', 'date_start',
-                                   'lap_duration', 'is_pit_out_lap']))
-    stints = race_rows(read('stints', ['session_key', 'driver_number', 'stint_number', 'lap_start', 'lap_end',
-                                       'compound', 'tyre_age_at_start']))
-    pits = race_rows(read('pit', ['session_key', 'driver_number', 'lap_number']).dropna())
-    control = race_rows(read('race_control', ['session_key', 'date', 'category', 'flag', 'message']))
     weather = read('weather', ['session_key', 'date', 'rainfall'])
-    rain = race_rows(weather[weather['rainfall'].fillna(0) > 0])
-    empty_rc = pd.DataFrame(columns=['date', 'category', 'flag', 'message'])
-    empty_pit = pd.DataFrame(columns=['driver_number', 'lap_number'])
-    no_rain = pd.Series([], dtype='datetime64[ns, UTC]')
+    return {'laps': race_rows(read('laps', ['race_id', 'session_key', 'driver_number', 'lap_number', 'date_start',
+                                            'lap_duration', 'is_pit_out_lap'])),
+            'stints': race_rows(read('stints', ['session_key', 'driver_number', 'stint_number', 'lap_start',
+                                                'lap_end', 'compound', 'tyre_age_at_start'])),
+            'pits': race_rows(read('pit', ['session_key', 'driver_number', 'lap_number']).dropna()),
+            'control': race_rows(read('race_control', ['session_key', 'date', 'category', 'flag', 'message'])),
+            'rain': {k: _ts(g['date']) for k, g in race_rows(weather[weather['rainfall'].fillna(0) > 0]).items()}}
 
+
+def build(out: Path) -> dict[str, pd.DataFrame]:
+    """Per race: the fit's parameters (races), each driver's pace (drivers) and each team's (teams)."""
+    tables = race_sessions(out)
+    stints, pits, control, rain = tables['stints'], tables['pits'], tables['control'], tables['rain']
     meta = features.list_races(out)[['race_id', 'season', 'circuit_id', 'date']]
     inputs, fits = {}, {}
-    for key, race_laps in laps.items():
+    for key, race_laps in tables['laps'].items():
         if key not in stints:
             continue
-        inputs[key] = (race_laps, stints[key], pits.get(key, empty_pit), control.get(key, empty_rc),
-                       _ts(rain[key]['date']) if key in rain else no_rain)
+        inputs[key] = (race_laps, stints[key], pits.get(key, EMPTY_PIT), control.get(key, EMPTY_RC),
+                       rain.get(key, NO_RAIN))
         got = _race(*inputs[key])
         if got is not None:
             fits[key] = (race_laps['race_id'].iloc[0], got)

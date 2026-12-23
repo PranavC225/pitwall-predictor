@@ -133,6 +133,22 @@ Decision: r3 stays, and nothing was scored on 2026. Not decided yet: circuit eff
 
 Decision: car fit stays out of the win model. Circuits enter through the race simulator instead: tyre wear, pit-lane loss and safety-car chance per circuit, which change strategy and race outcomes rather than raw pace.
 
+**Race simulator (scored 23 December 2026, `reports/simulator.md`).** A lap-by-lap Monte Carlo simulator (`pitwall_model/simulator.py`). It models race-day pace draws, tyre wear and compound offsets, fuel, pit stops, safety cars and VSCs, retirements, and overtaking with dirty-air queues. Its inputs come only from races before each race's date (`pitwall_model/sim_inputs.py`):
+
+- team and driver pace maps from rolled race pace and this weekend's qualifying;
+- per-circuit wear, pit loss, safety-car rate and grid-finish correlation;
+- strategies drawn from past finishers.
+
+The decision rule was fixed and pushed before the first score (`pitwall_model/sim_backtest.py`). The simulator replaces r3 at a stage only if its calibrated win Brier beats r3's with the paired 95% interval below 0, and its race realism checks pass.
+
+- Result v1 (70 development races), simulator minus r3 in win Brier:
+  - post_quali: +0.0060 [+0.0018, +0.0103], also worse than the grid baseline (0.0321 against 0.0310);
+  - race_week: +0.0035 [+0.0007, +0.0065];
+  - season_start: +0.0027 [−0.0005, +0.0057].
+- Realism: stops, safety-car periods and retirements pass. Grid-to-finish change fails: 4.15 simulated against 2.86 actual.
+
+Decision: the simulator does not replace r3 at any stage. It is used for what-ifs only (strategy, safety-car and weather scenarios), as changes on top of r3's odds. Every scored version is logged in `reports/simulator-runs.json`.
+
 **History gaps at 2027 tracks.** Checked against the collected sources on 17 December 2026; the circuit map is `actors/f1-collector/circuits_map.csv`.
 
 - **Portimão and Istanbul:** Jolpica results for 2020–2021 only. Both are before OpenF1, so there are no laps, stints or weather there. Pace and degradation features for these two tracks must come from similar tracks.

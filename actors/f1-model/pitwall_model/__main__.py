@@ -228,7 +228,7 @@ def main() -> None:
         from . import results
         sys.exit(results.main(sys.argv[2:]))
     parser = argparse.ArgumentParser(prog='pitwall_model')
-    parser.add_argument('command', nargs='?', choices=['dev', 'test', 'tune', 'dryrun', 'circuits', 'telemetry', 'race-pace', 'pace-fit'], default='dev')
+    parser.add_argument('command', nargs='?', choices=['dev', 'test', 'tune', 'dryrun', 'circuits', 'telemetry', 'race-pace', 'pace-fit', 'simulate'], default='dev')
     parser.add_argument('--round', default=features.CURRENT_ROUND, choices=list(features.ROUNDS))
     parser.add_argument('--commit', help='git commit of the frozen features (test only)')
     parser.add_argument('--note', default='')
@@ -265,6 +265,16 @@ def main() -> None:
     log = args.reports / 'rounds.json'
     tables = load_features(args.data, args.cache, args.rebuild)
     labels = features.labels(args.data)
+    if args.command == 'simulate':
+        from . import sim_backtest
+        if not args.note or not args.commit:
+            raise SystemExit('simulate logs every scored version: give --note <version> and --commit <git sha>')
+        result = sim_backtest.run(args.data, tables, labels, DEV_SEASONS)
+        args.reports.mkdir(parents=True, exist_ok=True)
+        runs = sim_backtest.log_run(args.reports / 'simulator-runs.json', args.note, args.commit, result)
+        (args.reports / 'simulator.md').write_text(sim_backtest.render(result, runs, DEV_SEASONS))
+        print(f"simulate: wrote {args.reports / 'simulator.md'}")
+        return
     if args.command == 'dryrun':
         entrants = lineup_entrants(args.lineup) if args.lineup else placeholder_entrants(args.data)
         source = args.lineup.name if args.lineup else "the last race's, one seat to a rookie"
