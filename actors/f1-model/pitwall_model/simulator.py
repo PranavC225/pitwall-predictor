@@ -3,10 +3,12 @@
 Each simulated race draws a race-day pace for every team (team_sd) and driver (driver_sd) on top of the expected
 pace, then runs lap by lap:
 - lap time = pace + fuel x lap number + wear(compound) x tyre age + offset(compound) + noise (lap_sd);
-- lap 1: cars start start_gap seconds apart per grid slot, with extra noise (lap1_sd), and reorder freely;
+- lap 1: cars start start_gap seconds apart per grid slot, with extra noise (lap1_sd); a car whose first lap would
+  put it ahead of the car in front gets by with chance lap1_pass (the first-lap scramble);
 - later green laps: a car whose lap would bring it within min_gap of the car ahead, or past it, gets by with chance
-  1 - exp(-advantage / pass_scale), where advantage is how far ahead it would come out; otherwise it is held min_gap
-  behind (dirty air). Cars in the pits are passed freely, as their stop puts them far behind;
+  1 - exp(-advantage / pass_scale), where advantage is how much faster its underlying lap is (race-day pace, tyres
+  and fuel, without the lap's noise); otherwise it is held min_gap behind (dirty air), so slower cars form trains.
+  A car it would come out over FREE_PASS_S ahead of (one in the pits, or crawling) is out of reach and passed freely;
 - a safety car (or VSC) starts on a green lap from lap 2 with chance sc_hazard and lasts sc_laps laps: every car
   laps at the same speed, the field closes up to sc_gap apart, and a stop costs pit_loss_sc instead of pit_loss;
 - a car retires on any lap with chance dnf_hazard;
@@ -22,6 +24,7 @@ import numpy as np
 
 COMPOUNDS = ('SOFT', 'MEDIUM', 'HARD')
 SC_LAP_FACTOR = 1.4  # a safety-car lap against a racing lap
+FREE_PASS_S = 3.0
 Plan = tuple[tuple[int, str], ...]  # ((0, start compound), (stop lap, next compound), ...)
 
 
@@ -47,6 +50,7 @@ class Race:
     dnf_hazard: float | np.ndarray = 0.0015
     start_gap: float = 0.3
     lap1_sd: float = 0.8
+    lap1_pass: float = 0.5
     min_gap: float = 0.4
     pass_scale: float = 0.5
     stop_jitter: int = 2
@@ -58,6 +62,7 @@ class Result:
     classified: np.ndarray  # (sims, drivers) still running at the end
     stops: np.ndarray  # (sims, drivers)
     neutral: np.ndarray  # (sims,) safety-car periods
+    grid: np.ndarray  # (sims, drivers) grid slot the race started from
 
     def p_win(self) -> np.ndarray:
         return (self.position == 1).mean(axis=0)
@@ -101,7 +106,7 @@ def simulate(race: Race, n: int, seed: int) -> Result:
     sc_lap = SC_LAP_FACTOR * float(np.median(race.pace))
     rows, cols = np.arange(n)[:, None], np.arange(d)[None, :]
 
-    total = np.zeros((n, d))
+    total = np.tile((grid - 1) * race.start_gap, (n, 1))
     compound = np.tile(start, (n, 1))
     age = np.zeros((n, d))
     stops = np.zeros((n, d), dtype=np.int64)
@@ -123,18 +128,17 @@ def simulate(race: Race, n: int, seed: int) -> Result:
         if lap == 1:
             pit[:] = False
 
-        lap_time = (day + race.fuel * lap + wear[compound] * age + offset[compound]
-                    + rng.normal(0, race.lap_sd, (n, d)))
-        lap_time = np.where(sc[:, None], sc_lap, lap_time)
+        pace = day + race.fuel * lap + wear[compound] * age + offset[compound]
+        lap_time = np.where(sc[:, None], sc_lap, pace + rng.normal(0, race.lap_sd, (n, d)))
         if lap == 1:
-            lap_time = lap_time + (grid - 1) * race.start_gap + rng.normal(0, race.lap1_sd, (n, d))
+            lap_time = lap_time + rng.normal(0, race.lap1_sd, (n, d))
         loss = np.where(sc[:, None], race.pit_loss_sc, race.pit_loss)
         retire = alive & (rng.random((n, d)) < hazard)
         alive &= ~retire
 
         before = np.where(alive | retire, total, np.inf)
         tentative = np.where(alive, total + lap_time + pit * loss, np.inf)
-        total = tentative if lap == 1 else _resolve(before, tentative, sc, race, rng)
+        total = _resolve(before, tentative, pace, sc, race, rng, first=lap == 1)
 
         age = np.where(pit, 0.0, age + 1)
         compound = np.where(pit, next_compound[cols, k], compound)
@@ -146,26 +150,35 @@ def simulate(race: Race, n: int, seed: int) -> Result:
     order = np.lexsort((key, -laps_done), axis=1)
     position = np.empty_like(order)
     np.put_along_axis(position, order, np.broadcast_to(np.arange(1, d + 1), (n, d)).copy(), axis=1)
-    return Result(position=position, classified=alive, stops=stops, neutral=neutral)
+    return Result(position=position, classified=alive, stops=stops, neutral=neutral,
+                  grid=np.broadcast_to(grid.astype(np.int64), (n, d)).copy())
 
 
-def _resolve(before: np.ndarray, tentative: np.ndarray, sc: np.ndarray, race: Race,
-             rng: np.random.Generator) -> np.ndarray:
-    """Total times after a lap, given those before it (the running order) and each car's own lap."""
+def _resolve(before: np.ndarray, tentative: np.ndarray, pace: np.ndarray, sc: np.ndarray, race: Race,
+             rng: np.random.Generator, first: bool = False) -> np.ndarray:
+    """Total times after a lap, given those before it (the running order), each car's own lap (tentative) and its
+    underlying lap time (pace). On the first lap a car that would come out ahead gets by with chance lap1_pass."""
     n, d = before.shape
     order = np.argsort(before, axis=1, kind='stable')
     lap = np.take_along_axis(tentative, order, axis=1)
+    speed = np.take_along_axis(pace, order, axis=1)
     out = lap.copy()
-    front = lap[:, 0].copy()
+    rows = np.arange(n)
     for i in range(1, d):
         cur = lap[:, i]
-        close = cur < front + race.min_gap
-        both = np.isfinite(cur) & np.isfinite(front)
-        advantage = np.maximum(np.subtract(front, cur, out=np.zeros(n), where=both), 0.0)
-        gets_by = rng.random(n) < 1 - np.exp(-advantage / race.pass_scale)
-        new = np.where(close & ~gets_by & np.isfinite(cur), front + race.min_gap, cur)
-        out[:, i] = new
-        front = np.maximum(front, np.where(np.isfinite(new), new, front))
+        # The car to pass or queue behind: the last of the cars ahead at the lap's start that is still within
+        # FREE_PASS_S of this one (a car in the pits has dropped out of reach).
+        ahead = out[:, :i]
+        reach = np.isfinite(ahead) & np.isfinite(cur)[:, None]
+        reach &= ahead < np.where(np.isfinite(cur), cur, 0.0)[:, None] + FREE_PASS_S
+        j = np.argmax(np.where(reach, ahead, -np.inf), axis=1)
+        front = np.where(reach.any(axis=1), ahead[rows, j], np.inf)
+        if first:
+            chance = np.where(cur < front, race.lap1_pass, 0.0)
+        else:
+            chance = 1 - np.exp(-np.maximum(speed[rows, j] - speed[:, i], 0.0) / race.pass_scale)
+        held = np.isfinite(front) & (cur < front + race.min_gap) & (rng.random(n) >= chance)
+        out[:, i] = np.where(held, front + race.min_gap, cur)
     # Safety car: every car laps alike, so the order holds except for stops, and the field closes up.
     rank = np.argsort(np.argsort(lap, axis=1, kind='stable'), axis=1)
     leader = np.min(lap, axis=1, keepdims=True)

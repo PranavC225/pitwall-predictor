@@ -55,5 +55,16 @@ def test_stops_follow_the_plan_and_safety_cars_follow_their_chance():
 def test_a_safety_car_closes_the_field_up_in_running_order():
     before = np.array([[0.0, 5.0, 12.0, np.inf]])
     tentative = before + 130.0
-    got = simulator._resolve(before, tentative, np.array([True]), field(), np.random.default_rng(0))
+    pace = np.full((1, 4), 90.0)
+    got = simulator._resolve(before, tentative, pace, np.array([True]), field(), np.random.default_rng(0))
     assert got[0, :3] == pytest.approx([130.0, 130.5, 131.0]) and np.isinf(got[0, 3])
+
+
+def test_a_car_behind_one_in_the_pits_still_queues_behind_the_car_ahead_of_it():
+    # Running order A, B, C. A stops (22 s), B and C go by it freely, but C, no faster than B, must queue behind B
+    # even though its lap would have put it 0.3 s ahead.
+    before = np.array([[100.0, 100.5, 101.0]])
+    tentative = np.array([[100.0 + 90.0 + 22.0, 190.5, 190.2]])
+    pace = np.full((1, 3), 90.0)
+    got = simulator._resolve(before, tentative, pace, np.array([False]), field(), np.random.default_rng(0))
+    assert got[0] == pytest.approx([212.0, 190.5, 190.5 + field().min_gap])
