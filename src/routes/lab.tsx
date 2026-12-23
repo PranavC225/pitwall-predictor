@@ -28,7 +28,7 @@ import {
   type RaceDetail,
 } from "@/lib/queries";
 import { loadSimSettings } from "@/lib/sim-settings";
-import { MAX_SIMS, STRATEGIES } from "@/lib/simulate-core";
+import { baselineRain, MAX_SIMS, STRATEGIES } from "@/lib/simulate-core";
 
 const searchSchema = z.object({
   round: z.number().optional(),
@@ -170,13 +170,15 @@ function Lab({
     [settings.isSuccess, settings.data, detail, drivers, stage],
   );
   // The controls start at the what-ifs' baseline, where the odds are the stored prediction.
-  const defaultRain = Math.round((inputs?.baseline.rain_prob ?? 0) * 100);
-  const defaultSc = Math.round((inputs?.baseline.sc_prob ?? 0) * 100);
+  const defaultRain = Math.round(
+    baselineRain(detail.weather, detail.race.circuit.rain_prob_base) * 100,
+  );
+  const defaultSc = inputs ? Math.round(inputs.baseline.sc_prob * 100) : null;
   const [strategies, setStrategies] = useState<Record<string, string>>({});
   const [rainSet, setRain] = useState<number | null>(null);
   const [scSet, setSc] = useState<number | null>(null);
   const rain = rainSet ?? defaultRain;
-  const sc = scSet ?? defaultSc;
+  const sc = scSet ?? defaultSc ?? 0;
   const [nSims, setNSims] = useState(2000);
 
   const sim = useMutation({
@@ -264,7 +266,7 @@ function Lab({
               value={[rain]}
               min={0}
               max={100}
-              step={5}
+              step={1}
               onValueChange={(v) => setRain(v[0] ?? 0)}
             />
           </div>
@@ -273,15 +275,16 @@ function Lab({
               <label id="sc-label" className="text-sm">
                 Chance of a safety car
               </label>
-              <span className="num text-lg">{sc}%</span>
+              <span className="num text-lg">{defaultSc === null ? "—" : `${sc}%`}</span>
             </div>
             <Slider
               className="mt-2"
               aria-labelledby="sc-label"
+              disabled={defaultSc === null}
               value={[sc]}
               min={0}
               max={100}
-              step={5}
+              step={1}
               onValueChange={(v) => setSc(v[0] ?? 0)}
             />
           </div>

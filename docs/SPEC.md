@@ -171,6 +171,7 @@ Python computes the predictions; the Lovable app reads them. In v1 a heuristic e
 ```mermaid
 flowchart TB
     app["Lovable app (React)<br/>Race page · Season · Strategy lab · News · Scoreboard"]
+    labsim["Race simulator in a Web Worker<br/>settings from data/sim/"]
     subgraph cloud["Lovable Cloud (built-in backend)"]
         db["Database<br/>predictions, news, scores"]
         fn["Server functions<br/>predict, simulate"]
@@ -185,7 +186,8 @@ flowchart TB
     data["F1 data<br/>OpenF1 laps, tyres, weather (2023+) · Jolpica results since 1950 · no login"]
 
     app -->|reads| db
-    app -->|calls simulate| fn
+    app -->|strategy lab runs| labsim
+    py -->|sim-export, committed| labsim
     cloud -->|calls| px
     cloud --> gm
     cloud --> ap
@@ -194,7 +196,7 @@ flowchart TB
     py -->|writes predictions| db
 ```
 
-The app only ever reads the database or calls the simulate endpoint. Whatever produces the predictions, first a heuristic edge function and later the Python model, can change without touching the screens. The Python model writes through the app's ingest endpoint (`docs/predictions-ingest.md`), not straight into the database; the heuristic only fills races and stages the model has not sent. Apify was the one unverified piece; it passed on 17 December 2026, when Lovable's Apify connector ran the private Python Actor actors/openf1-laps.
+The app only ever reads the database; the strategy lab runs the race simulator in the browser on settings files the Python side exports (Strategy what-ifs, above), and the public simulate endpoint runs the same code on the server. Whatever produces the predictions, first a heuristic edge function and later the Python model, can change without touching the screens. The Python model writes through the app's ingest endpoint (`docs/predictions-ingest.md`), not straight into the database; the heuristic only fills races and stages the model has not sent. Apify was the one unverified piece; it passed on 17 December 2026, when Lovable's Apify connector ran the private Python Actor actors/openf1-laps.
 
 ## Hosting
 
@@ -214,7 +216,7 @@ Six screens make up the prototype. The race page is the core one and should be b
 | --- | --- | --- |
 | Season overview | 24-round calendar, sprint badges, venue map, favourite per race | races, circuits, predictions |
 | Race page | Track outline with corners; win and podium bars per driver; stage switcher; change since the last stage; top 3 reasons per driver; weather panel | predictions, prediction\_factors, weather |
-| Strategy lab | Strategy per driver or team, rain and safety-car sliders, odds updating live | simulate API |
+| Strategy lab | Strategy per driver or team, rain and safety-car sliders, odds updating live | `data/sim/` settings, race simulator in a Web Worker |
 | News and upgrades | Per-team feed with extracted events and the odds each one moved | news\_events |
 | Driver and team pages | 2026 form, experience, history at each track, teammate head-to-head | drivers, teams, results |
 | Scoreboard | Per-race and running score for model, news-adjusted model, grid baseline and bookmakers | scores |

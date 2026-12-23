@@ -6,6 +6,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SEASON=2027
 ROUND=""
 DRY_RUN=()
+SIM_OUT=()  # a dry run writes the strategy lab's settings to actors/f1-model/out/sim/, not data/sim/
 
 usage() {
   echo "usage: $(basename "$0") --round N [--dry-run]" >&2
@@ -16,7 +17,7 @@ usage() {
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --round) ROUND="${2:-}"; shift 2 ;;
-    --dry-run) DRY_RUN=(--dry-run); shift ;;
+    --dry-run) DRY_RUN=(--dry-run); SIM_OUT=(--out out/sim); shift ;;
     *) usage ;;
   esac
 done
