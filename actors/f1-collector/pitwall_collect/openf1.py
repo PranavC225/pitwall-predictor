@@ -14,7 +14,8 @@ BASE_URL = 'https://api.openf1.org/v1'
 USER_AGENT = 'pitwall-f1-collector/0.1'
 FIRST_SEASON = 2023
 
-# Each is fetched once per weekend with meeting_key. car_data and location (telemetry) are left out: too big.
+# Each is fetched once per weekend with meeting_key. car_data and location (telemetry) are too big for that;
+# telemetry.py fetches them for each driver's fastest qualifying lap only.
 ENDPOINTS = (
     'sessions',
     'drivers',

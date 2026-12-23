@@ -48,7 +48,11 @@ def _retry_delay(attempt: int, retry_after: str | None) -> float:
 
 
 class Fetcher:
-    """GETs from one API, at most one request per min_interval seconds."""
+    """GETs from one API, at most one request per min_interval seconds.
+
+    rate_limited_wait: how long a 429 without a Retry-After header waits before the next attempt. Unset, it
+    waits 1, 2, then 4 seconds, which is too short for a per-minute limit.
+    """
 
     def __init__(
         self,
@@ -57,11 +61,13 @@ class Fetcher:
         min_interval: float = 0.0,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         clock: Callable[[], float] = time.monotonic,
+        rate_limited_wait: float | None = None,
     ) -> None:
         self.client = client
         self.min_interval = min_interval
         self.sleep = sleep
         self.clock = clock
+        self.rate_limited_wait = rate_limited_wait
         self._last: float | None = None
 
     async def _pace(self) -> None:
@@ -82,7 +88,11 @@ class Fetcher:
                 await self.sleep(_retry_delay(attempt, None))
                 continue
             if response.status_code in RETRY_STATUSES and attempt < MAX_ATTEMPTS:
-                await self.sleep(_retry_delay(attempt, response.headers.get('Retry-After')))
+                retry_after = response.headers.get('Retry-After')
+                if response.status_code == 429 and not retry_after and self.rate_limited_wait is not None:
+                    await self.sleep(self.rate_limited_wait)
+                else:
+                    await self.sleep(_retry_delay(attempt, retry_after))
                 continue
             if response.status_code not in (200, 404):
                 raise FetchError(f'HTTP {response.status_code} for {response.request.url}')
