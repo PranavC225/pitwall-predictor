@@ -227,6 +227,9 @@ def main() -> None:
     if sys.argv[1:2] == ['publish-results']:
         from . import results
         sys.exit(results.main(sys.argv[2:]))
+    if sys.argv[1:2] == ['sim-export']:
+        from . import sim_export
+        sys.exit(sim_export.main(sys.argv[2:]))
     parser = argparse.ArgumentParser(prog='pitwall_model')
     parser.add_argument('command', nargs='?', choices=['dev', 'test', 'tune', 'dryrun', 'circuits', 'telemetry', 'race-pace', 'pace-fit', 'simulate'], default='dev')
     parser.add_argument('--round', default=features.CURRENT_ROUND, choices=list(features.ROUNDS))
