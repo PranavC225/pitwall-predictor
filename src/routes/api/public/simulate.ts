@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { simulateInput, simulateRace } from "@/lib/simulate.server";
 
-// Public, read-only HTTP form of the "simulate" contract. It only returns data that is
-// already publicly readable (perturbed stored predictions) and writes nothing.
+// Public, read-only HTTP form of the "simulate" contract: the stored predictions moved by the race
+// simulator's what-ifs (src/lib/simulate-core.ts), capped at SERVER_MAX_SIMS races. Writes nothing.
 export const Route = createFileRoute("/api/public/simulate")({
   server: {
     handlers: {

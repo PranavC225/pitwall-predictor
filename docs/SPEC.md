@@ -157,7 +157,12 @@ Decision: the simulator does not replace r3 at any stage. It is used for what-if
 
 **News nudge.** An LLM reads Perplexity results and pulls out structured events: team, race, type (upgrade, penalty, reliability, driver change), size (small, medium, large), confidence and source link. Each event shifts that team's pace score by a bounded amount. The app shows base odds and news-adjusted odds side by side and scores both, which turns "does news help?" into something you can measure.
 
-**Strategy what-ifs.** The simulator models each driver's base pace, tyre wear per compound (from 2026 long runs at similar tracks), pit-lane time loss per track, and safety-car chance. It runs thousands of simulated races per strategy choice. v1 can fake this with a small precomputed grid of scenarios: one stop vs two, dry vs mixed.
+**Strategy what-ifs (built 23 December 2026).** The strategy lab and `POST /api/public/simulate` run the race simulator, ported to TypeScript (`src/lib/sim-engine.ts`), on per-race settings that `python -m pitwall_model sim-export` writes to `data/sim/<season>-<round>-<stage>.json` (pace, team, grid or qualifying score per driver; circuit wear, pit loss, safety-car hazard; the pool of past strategies). `data/sim/fixtures/parity.json` holds the Python engine's odds on two fixed races, and `src/test/sim-engine.test.ts` checks the port matches them within Monte Carlo error.
+
+- **What-if, not forecast:** each run simulates the race twice with the same random draws, once at the baseline and once with the user's changes, and multiplies the stored r3 odds by the ratio of the two simulated chances (one simulated race added to each side so a driver the simulator never puts first keeps odds). Win odds are renormalised to 1 and podium odds to 3, each between the driver's win odds and 1.
+- **Baseline:** rain is the race's Sunday forecast, else the circuit's base rate; the safety-car chance is the settings' per-lap hazard over the race distance. At the baseline, or for a race and stage with no settings file, the result is the stored odds unchanged.
+- **Controls:** rain makes cars switch to intermediates within two laps and slows each driver by their `wet_skill`, and doubles the safety-car hazard. Strategies: standard draws from the pool; one-stop and two-stop take the pool's most common such plan; early undercut stops 3 laps earlier; long first stint stops 5 laps later.
+- **Where it runs:** the lab runs it in a Web Worker in both builds, at most 5,000 races per side (about 3 seconds at Monaco). The public endpoint runs on the server, capped at 1,000.
 
 ## Architecture
 
@@ -196,7 +201,7 @@ The app only ever reads the database or calls the simulate endpoint. Whatever pr
 Decided 18 December 2026. The Lovable plan ends on 31 December 2026, so a static version of the app goes live on GitHub Pages before then. The plan, its steps and their status are in `docs/MIGRATION.md`.
 
 - **One codebase, two data sources.** Every data read goes through `src/lib/queries.ts`, which picks a backend at build time: `VITE_DATA_SOURCE=supabase` (the Lovable build, unchanged) or `VITE_DATA_SOURCE=static` (JSON files under `public/data/`).
-- **The static build makes no server calls.** The strategy lab runs `simulate-core` in the browser. Admin controls (run model, fetch news, enter results) are hidden. Deep links such as `/race/7` work on GitHub Pages.
+- **The static build makes no server calls.** The strategy lab runs the race simulator in a Web Worker, as it does in the Lovable build. Admin controls (run model, fetch news, enter results) are hidden. Deep links such as `/race/7` work on GitHub Pages.
 - **Static data comes from files, not the app's database.** An export script writes `public/data/*.json` from the backup of the app's tables (`data/app-export/`) and from the model's publish output, so pre-season odds come straight from `pitwall-model/r3`.
 - **Deployment** is a GitHub Actions workflow that builds and deploys on every push to main. A second workflow, run by hand, rebuilds the pre-season odds and commits `public/data/`. Both use only `GITHUB_TOKEN`.
 - **What stops with Lovable:** the database, the server functions (predict, simulate, ingest), the scheduled jobs and the Perplexity and Google Maps calls. The static site shows the last exported news and weather.
@@ -261,17 +266,17 @@ Ingestion (`actors/f1-collector`, built 17 December 2026) implements this as fil
 - A weekend with no rows for a table records it as `missing` in `parquet/coverage`, with no Parquet file: unknown, never zero. OpenF1 has no pit stops for 2023 rounds 1–6 (Bahrain to Monaco), so pit-stop features for those races are unknown. Sprint results on a weekend without a sprint are `not_applicable`.
 - `race_id` there is `{season}-{round}-{jolpica circuitId}` (for example `2026-03-suzuka`). Ingestion data joins on season and round, not on the app's circuit slugs.
 
-Simulation endpoint (mocked as a Lovable edge function first, then a Python Actor or FastAPI):
+Simulation endpoint (`src/routes/api/public/simulate.ts`; the strategy what-ifs above, with `strategies` keyed by driver code and valued by the lab's strategy ids, and `n_sims` capped at 1,000 on the server):
 
 ```json
 POST /simulate
 {
   "race_id": "2027-01-bahrain",
   "stage": "race_week",
-  "strategies": { "VER": "1-stop M-H", "NOR": "2-stop S-M-H" },
+  "strategies": { "VER": "one_stop", "NOR": "undercut" },
   "rain_prob": 0.2,
   "sc_prob": 0.4,
-  "n_sims": 5000
+  "n_sims": 1000
 }
 → [{ "driver_id": "VER", "p_win": 0.31, "p_podium": 0.72 }, …]
 ```

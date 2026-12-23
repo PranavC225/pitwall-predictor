@@ -1,8 +1,8 @@
 import { DriverLink, TeamLink } from "@/components/entity-links";
-import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Play, RotateCcw } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { z } from "zod";
 import { EmptyState } from "@/components/page-bits";
 import { OddsRow } from "@/components/odds-row";
@@ -19,7 +19,7 @@ import {
 import { Slider } from "@/components/ui/slider";
 import { nextRound, pad2, STAGE_LABEL, todayISO } from "@/lib/format";
 import { defaultStage, isStage, STAGES, type Stage } from "@/lib/model";
-import { useSimulate } from "@/lib/use-simulate";
+import { raceSimulationInputs, simulateInWorker } from "@/lib/use-simulate";
 import {
   calendarQuery,
   driversQuery,
@@ -27,7 +27,8 @@ import {
   type DriverLite,
   type RaceDetail,
 } from "@/lib/queries";
-import { STRATEGIES } from "@/lib/simulate-core";
+import { loadSimSettings } from "@/lib/sim-settings";
+import { MAX_SIMS, STRATEGIES } from "@/lib/simulate-core";
 
 const searchSchema = z.object({
   round: z.number().optional(),
@@ -148,7 +149,7 @@ function LabPage() {
   );
 }
 
-const N_SIMS = [1000, 10000, 50000];
+const N_SIMS = [1000, 2000, MAX_SIMS];
 
 function Lab({
   detail,
@@ -159,27 +160,37 @@ function Lab({
   drivers: DriverLite[];
   stage: Stage;
 }) {
-  const sunday = detail.weather.find((w) => w.session === "sunday");
-  const defaultRain = Math.round((sunday?.rain_prob ?? detail.race.circuit.rain_prob_base) * 100);
-  const [strategies, setStrategies] = useState<Record<string, string>>({});
-  const [rain, setRain] = useState(defaultRain);
-  const [sc, setSc] = useState(40);
-  const [nSims, setNSims] = useState(10000);
-
-  const run = useSimulate();
-  const sim = useMutation({
-    mutationFn: () =>
-      run({
-        data: {
-          race_id: detail.race.id,
-          stage,
-          strategies,
-          rain_prob: rain / 100,
-          sc_prob: sc / 100,
-          n_sims: nSims,
-        },
-      }),
+  const settings = useQuery({
+    queryKey: ["sim-settings", detail.race.round, stage],
+    queryFn: () => loadSimSettings(2027, detail.race.round, stage),
+    staleTime: Infinity,
   });
+  const inputs = useMemo(
+    () => (settings.isSuccess ? raceSimulationInputs(detail, drivers, stage, settings.data) : null),
+    [settings.isSuccess, settings.data, detail, drivers, stage],
+  );
+  // The controls start at the what-ifs' baseline, where the odds are the stored prediction.
+  const defaultRain = Math.round((inputs?.baseline.rain_prob ?? 0) * 100);
+  const defaultSc = Math.round((inputs?.baseline.sc_prob ?? 0) * 100);
+  const [strategies, setStrategies] = useState<Record<string, string>>({});
+  const [rainSet, setRain] = useState<number | null>(null);
+  const [scSet, setSc] = useState<number | null>(null);
+  const rain = rainSet ?? defaultRain;
+  const sc = scSet ?? defaultSc;
+  const [nSims, setNSims] = useState(2000);
+
+  const sim = useMutation({
+    mutationFn: async () => {
+      if (!inputs) throw new Error("Simulator settings not loaded");
+      return simulateInWorker(inputs, {
+        strategies,
+        rain_prob: rain / 100,
+        sc_prob: sc / 100,
+        n_sims: nSims,
+      });
+    },
+  });
+  const noSimulator = settings.isSuccess && settings.data === null;
 
   const driverById = new Map(drivers.map((d) => [d.id, d]));
   const baseline = detail.predictions
@@ -209,8 +220,8 @@ function Lab({
 
   const reset = () => {
     setStrategies({});
-    setRain(defaultRain);
-    setSc(40);
+    setRain(null);
+    setSc(null);
     sim.reset();
   };
 
@@ -292,7 +303,11 @@ function Lab({
             </Select>
           </div>
           <div className="flex gap-2">
-            <Button type="submit" className="flex-1" disabled={sim.isPending}>
+            <Button
+              type="submit"
+              className="flex-1"
+              disabled={sim.isPending || !inputs || noSimulator}
+            >
               <Play className="size-3.5" aria-hidden />
               {sim.isPending ? "Simulating…" : "Run simulation"}
             </Button>
@@ -300,9 +315,15 @@ function Lab({
               <RotateCcw className="size-3.5" aria-hidden /> Reset
             </Button>
           </div>
-          {sim.isError && (
+          {noSimulator && (
+            <p className="text-sm text-muted-foreground">
+              The race simulator has no settings for this race and stage yet, so the odds stay as
+              stored.
+            </p>
+          )}
+          {(sim.isError || settings.isError) && (
             <p role="alert" className="text-sm text-foreground">
-              The simulation didn't run. Check your connection and try again.
+              The simulation didn't run. Reload the page and try again.
             </p>
           )}
         </section>
@@ -435,8 +456,9 @@ function Lab({
           })}
         </ol>
         <p className="mt-3 px-1 text-xs text-muted-foreground">
-          The simulator is a stand-in: it nudges the stored prediction rather than running full race
-          simulations.
+          Each run simulates the race lap by lap twice with the same random draws, once as stored
+          and once with your changes, and moves the stored prediction by the difference. Simulated
+          races run in your browser.
         </p>
       </section>
     </div>

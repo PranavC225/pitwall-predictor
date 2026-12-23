@@ -6,7 +6,7 @@ Live site: https://pranavc225.github.io/pitwall-predictor/
 
 ## Architecture
 
-- **Static site on GitHub Pages.** The React app (TanStack Start, built in SPA mode) reads JSON files from `public/data/` and runs the strategy lab's simulation in the browser. It makes no server calls. `.github/workflows/pages.yml` runs the tests, builds the site, checks every route in headless Chromium and deploys it on every push to `main`.
+- **Static site on GitHub Pages.** The React app (TanStack Start, built in SPA mode) reads JSON files from `public/data/` and runs the strategy lab's race simulations in a Web Worker in the browser. It makes no server calls. `.github/workflows/pages.yml` runs the tests, builds the site, checks every route in headless Chromium and deploys it on every push to `main`.
 - **Collector and model on GitHub Actions.** `actors/f1-collector` (Python) downloads race data from OpenF1 and Jolpica for 2018–2026. `actors/f1-model` (Python, logistic regression) trains on it and writes one request per race. `.github/workflows/preseason.yml`, run by hand, does both. It then turns the requests into `public/data/`, using the same rules as the app's database functions. It commits the result only if the odds changed. Race-weekend updates follow `docs/RUNBOOK.md`.
 - **Lovable site as fallback.** The same codebase also builds the original Lovable app, backed by Supabase (`VITE_DATA_SOURCE=supabase`, the default). The static build sets `VITE_DATA_SOURCE=static`. One data layer (`src/lib/data/`) serves both, so the pages are the same code.
 
