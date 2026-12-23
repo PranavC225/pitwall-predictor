@@ -162,6 +162,11 @@ Decision: the simulator does not replace r3 at any stage. It is used for what-if
 - **What-if, not forecast:** each run simulates the race twice with the same random draws, once at the baseline and once with the user's changes, and multiplies the stored r3 odds by the ratio of the two simulated chances (one simulated race added to each side so a driver the simulator never puts first keeps odds). Win odds are renormalised to 1 and podium odds to 3, each between the driver's win odds and 1.
 - **Baseline:** rain is the race's Sunday forecast, else the circuit's base rate; the safety-car chance is the settings' per-lap hazard over the race distance. At the baseline, or for a race and stage with no settings file, the result is the stored odds unchanged.
 - **Controls:** rain makes cars switch to intermediates within two laps and slows each driver by their `wet_skill`, and doubles the safety-car hazard. Strategies: standard draws from the pool; one-stop and two-stop take the pool's most common such plan; early undercut stops 3 laps earlier; long first stint stops 5 laps later.
+- **Lab-only controls (24 December 2026):** a custom plan per driver (starting compound, then up to 6 stops with lap and compound), a lap for the rain to start, a rain intensity and a safety car on a chosen lap. The public endpoint does not take them. Choosing a rain lap puts the rain chance at 100% unless the user has set the chance.
+  - A custom plan's laps are exact in the dry: no random shift and no early stop under a safety car. Cars still switch to intermediates in the rain.
+  - Intensity multiplies every wet effect (lost pace, `wet_skill`, extra safety cars) by 0.5, 1 or 1.5; 1 is the rain described above. These factors are assumed, not fitted.
+  - The chosen safety car comes out in every simulated race, on top of the random ones. If one is already out on that lap, it stays out for a full period from there.
+- **Lap chart:** the lab draws one simulated race, the one whose finishing order is closest to the average finish over all of them, and labels it as an example. Beside each driver it shows the change in average finish against the baseline.
 - **Where it runs:** the lab runs it in a Web Worker in both builds, at most 5,000 races per side (about 3 seconds at Monaco). The public endpoint runs on the server, capped at 1,000.
 
 ## Architecture

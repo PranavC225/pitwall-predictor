@@ -5,10 +5,13 @@ import { Play, RotateCcw } from "lucide-react";
 import { useMemo, useState } from "react";
 import { z } from "zod";
 import { EmptyState } from "@/components/page-bits";
+import { LapChart, type ChartDriver } from "@/components/lap-chart";
 import { OddsRow } from "@/components/odds-row";
+import { PlanEditor } from "@/components/plan-editor";
 import { RouteError, RouteNotFound } from "@/components/route-states";
 import { RunModelButton } from "@/components/run-model-button";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -28,7 +31,16 @@ import {
   type RaceDetail,
 } from "@/lib/queries";
 import { loadSimSettings } from "@/lib/sim-settings";
-import { baselineRain, MAX_SIMS, STRATEGIES } from "@/lib/simulate-core";
+import type { Stint } from "@/lib/sim-engine";
+import {
+  baselineRain,
+  lapProblem,
+  MAX_SIMS,
+  planProblem,
+  RAIN_INTENSITIES,
+  startingPlan,
+  STRATEGIES,
+} from "@/lib/simulate-core";
 
 const searchSchema = z.object({
   round: z.number().optional(),
@@ -149,6 +161,51 @@ function LabPage() {
   );
 }
 
+/** A lap the user may choose or leave blank. */
+function LapInput({
+  id,
+  label,
+  blank,
+  value,
+  laps,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  blank: string; // what happens with no lap chosen
+  value: number | null;
+  laps: number | null;
+  onChange: (lap: number | null) => void;
+}) {
+  const problem = value !== null && laps !== null ? lapProblem(value, laps) : null;
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-3">
+        <label htmlFor={id} className="text-sm">
+          {label}
+        </label>
+        <Input
+          id={id}
+          type="number"
+          inputMode="numeric"
+          className="num w-32"
+          placeholder={blank}
+          disabled={laps === null}
+          min={2}
+          max={laps === null ? undefined : laps - 1}
+          value={value ?? ""}
+          onChange={(e) => onChange(e.target.value === "" ? null : e.target.valueAsNumber)}
+        />
+      </div>
+      {problem && (
+        <p role="alert" className="mt-1 text-right text-xs">
+          {problem}
+        </p>
+      )}
+    </div>
+  );
+}
+
 const N_SIMS = [1000, 2000, MAX_SIMS];
 
 function Lab({
@@ -177,17 +234,32 @@ function Lab({
   const [strategies, setStrategies] = useState<Record<string, string>>({});
   const [rainSet, setRain] = useState<number | null>(null);
   const [scSet, setSc] = useState<number | null>(null);
-  const rain = rainSet ?? defaultRain;
+  const [rainFrom, setRainFrom] = useState<number | null>(null);
+  // Choosing when it rains means it rains, unless the user has set the chance.
+  const rain = rainSet ?? (rainFrom === null ? defaultRain : 100);
   const sc = scSet ?? defaultSc ?? 0;
   const [nSims, setNSims] = useState(2000);
+  const [plans, setPlans] = useState<Record<string, Stint[]>>({});
+  const [intensity, setIntensity] = useState(1);
+  const [scLap, setScLap] = useState<number | null>(null);
+  const simSettings = settings.data ?? null;
+  const laps = simSettings?.laps ?? null;
+  const invalid =
+    laps !== null &&
+    (Object.values(plans).some((p) => planProblem(p, laps)) ||
+      [rainFrom, scLap].some((lap) => lap !== null && lapProblem(lap, laps)));
 
   const sim = useMutation({
     mutationFn: async () => {
       if (!inputs) throw new Error("Simulator settings not loaded");
       return simulateInWorker(inputs, {
         strategies,
+        stints: plans,
         rain_prob: rain / 100,
+        rain_from: rainFrom ?? undefined,
+        rain_intensity: intensity,
         sc_prob: sc / 100,
+        sc_lap: scLap ?? undefined,
         n_sims: nSims,
       });
     },
@@ -198,7 +270,7 @@ function Lab({
   const baseline = detail.predictions
     .filter((p) => p.stage === stage && p.variant === "base")
     .sort((a, b) => b.p_win - a.p_win);
-  const result = sim.data ? new Map(sim.data.map((r) => [r.driver_id, r])) : null;
+  const result = sim.data ? new Map(sim.data.odds.map((r) => [r.driver_id, r])) : null;
   const shown = baseline.map((b) => {
     const r = result?.get(b.driver_id);
     return {
@@ -214,6 +286,17 @@ function Lab({
   const ordered = [...field].sort(
     (a, b) => a.team.sort_order - b.team.sort_order || a.code.localeCompare(b.code),
   );
+  const chartDrivers = new Map<string, ChartDriver>(
+    ordered.map((d, i) => [
+      d.code,
+      {
+        code: d.code,
+        name: d.name,
+        color: d.team.color,
+        dashed: ordered[i - 1]?.team.name === d.team.name,
+      },
+    ]),
+  );
   const movers = result
     ? [...shown].sort((a, b) => b.pWin - b.base.p_win - (a.pWin - a.base.p_win))
     : [];
@@ -224,7 +307,19 @@ function Lab({
     setStrategies({});
     setRain(null);
     setSc(null);
+    setPlans({});
+    setRainFrom(null);
+    setIntensity(1);
+    setScLap(null);
     sim.reset();
+  };
+  const setStrategy = (code: string, value: string) => {
+    if (value === "custom") {
+      if (simSettings) setPlans((prev) => ({ ...prev, [code]: startingPlan(simSettings) }));
+      return;
+    }
+    setPlans(({ [code]: _, ...rest }) => rest);
+    setStrategies((prev) => ({ ...prev, [code]: value }));
   };
 
   if (baseline.length === 0) {
@@ -270,6 +365,35 @@ function Lab({
               onValueChange={(v) => setRain(v[0] ?? 0)}
             />
           </div>
+          <LapInput
+            id="rain-from"
+            label="Rain starts on lap"
+            blank="Any lap"
+            value={rainFrom}
+            laps={laps}
+            onChange={setRainFrom}
+          />
+          <div className="flex items-center justify-between gap-3">
+            <label htmlFor="rain-intensity" className="text-sm">
+              Rain intensity
+            </label>
+            <Select
+              value={String(intensity)}
+              disabled={laps === null}
+              onValueChange={(v) => setIntensity(Number(v))}
+            >
+              <SelectTrigger id="rain-intensity" className="w-32">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {RAIN_INTENSITIES.map((r) => (
+                  <SelectItem key={r.value} value={String(r.value)}>
+                    {r.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           <div>
             <div className="flex items-baseline justify-between">
               <label id="sc-label" className="text-sm">
@@ -288,6 +412,14 @@ function Lab({
               onValueChange={(v) => setSc(v[0] ?? 0)}
             />
           </div>
+          <LapInput
+            id="sc-lap"
+            label="Safety car on lap"
+            blank="None set"
+            value={scLap}
+            laps={laps}
+            onChange={setScLap}
+          />
           <div className="flex items-center justify-between gap-3">
             <label htmlFor="nsims" className="text-sm">
               Simulated races
@@ -309,7 +441,7 @@ function Lab({
             <Button
               type="submit"
               className="flex-1"
-              disabled={sim.isPending || !inputs || noSimulator}
+              disabled={sim.isPending || !inputs || noSimulator || invalid}
             >
               <Play className="size-3.5" aria-hidden />
               {sim.isPending ? "Simulating…" : "Run simulation"}
@@ -318,6 +450,11 @@ function Lab({
               <RotateCcw className="size-3.5" aria-hidden /> Reset
             </Button>
           </div>
+          {invalid && (
+            <p className="text-sm text-muted-foreground">
+              Correct the laps marked in the controls to run the simulation.
+            </p>
+          )}
           {noSimulator && (
             <p className="text-sm text-muted-foreground">
               The race simulator has no settings for this race and stage yet, so the odds stay as
@@ -337,9 +474,10 @@ function Lab({
               Strategies
             </h2>
             <Select
-              onValueChange={(v) =>
-                setStrategies(Object.fromEntries(field.map((d) => [d.code, v])))
-              }
+              onValueChange={(v) => {
+                setPlans({});
+                setStrategies(Object.fromEntries(field.map((d) => [d.code, v])));
+              }}
             >
               <SelectTrigger
                 className="h-8 w-40 text-xs"
@@ -373,8 +511,8 @@ function Lab({
                   </TeamLink>
                 </span>
                 <Select
-                  value={strategies[d.code] ?? "standard"}
-                  onValueChange={(v) => setStrategies((prev) => ({ ...prev, [d.code]: v }))}
+                  value={plans[d.code] ? "custom" : (strategies[d.code] ?? "standard")}
+                  onValueChange={(v) => setStrategy(d.code, v)}
                 >
                   <SelectTrigger className="h-8 text-xs" aria-label={`Strategy for ${d.name}`}>
                     <SelectValue />
@@ -385,8 +523,20 @@ function Lab({
                         {s.label}
                       </SelectItem>
                     ))}
+                    {laps !== null && <SelectItem value="custom">Custom plan</SelectItem>}
                   </SelectContent>
                 </Select>
+                {plans[d.code] && laps !== null && (
+                  <div className="col-span-2">
+                    <PlanEditor
+                      name={d.name}
+                      plan={plans[d.code] ?? []}
+                      laps={laps}
+                      problem={planProblem(plans[d.code] ?? [], laps)}
+                      onChange={(plan) => setPlans((prev) => ({ ...prev, [d.code]: plan }))}
+                    />
+                  </div>
+                )}
               </li>
             ))}
           </ul>
@@ -432,6 +582,7 @@ function Lab({
             })}
           </div>
         )}
+        {sim.data?.race && <LapChart race={sim.data.race} drivers={chartDrivers} />}
         <ol className="panel mt-3">
           {shown.map((s, i) => {
             const d = driverById.get(s.base.driver_id);

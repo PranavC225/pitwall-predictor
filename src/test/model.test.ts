@@ -22,8 +22,16 @@ import {
   VARIANTS,
   WEIGHTS,
 } from "@/lib/model";
-import type { SimSettings } from "@/lib/sim-engine";
-import { baselineSc, scChance, scHazard, whatIf } from "@/lib/simulate-core";
+import type { SimSettings, Stint } from "@/lib/sim-engine";
+import {
+  baselineSc,
+  labRun,
+  planProblem,
+  scChance,
+  scHazard,
+  whatIf,
+  type LabParams,
+} from "@/lib/simulate-core";
 
 const circuit = { power_demand: 0.5, downforce_demand: 0.5, grip_demand: 0.5, overtaking: 0.5 };
 const driver = {
@@ -205,6 +213,65 @@ describe("what-ifs on the race simulator", () => {
   it("a safety car on most laps shrinks the favourite's win odds", () => {
     const chaos = whatIf(inputs, { ...params, sc_prob: 1 });
     expect(chaos[0]!.p_win).toBeLessThan(field[0]!.p_win);
+  });
+
+  it("each of the lab's own controls moves the odds; none of them leaves them as stored", () => {
+    const stored = whatIf(inputs, params);
+    const favourite = field[0]!.code;
+    const changes: Partial<LabParams>[] = [
+      {
+        stints: {
+          [favourite]: [
+            [0, "SOFT"],
+            [5, "SOFT"],
+            [10, "SOFT"],
+            [15, "HARD"],
+          ],
+        },
+      },
+      { rain_from: 10 },
+      { rain_intensity: 1.5 },
+      { sc_lap: 30 },
+    ];
+    for (const change of changes) {
+      expect(whatIf(inputs, { ...params, ...change }), JSON.stringify(change)).not.toEqual(stored);
+    }
+    expect(whatIf(inputs, { ...params, stints: {}, rain_intensity: 1 })).toEqual(stored);
+  });
+
+  it("a lab run gives whatIf's odds, a race, and each driver's change in average finish", () => {
+    const base = labRun(inputs, params);
+    expect(base.odds).toEqual(whatIf(inputs, params));
+    expect(base.race!.drivers.map((x) => x.code).sort()).toEqual(field.map((f) => f.code).sort());
+    expect(base.race!.drivers.every((x) => x.change === 0)).toBe(true);
+
+    const code = field[0]!.code;
+    const change = { ...params, stints: { [code]: [[0, "SOFT"] as Stint, [2, "SOFT"] as Stint] } };
+    const run = labRun(inputs, change);
+    expect(run.odds).toEqual(whatIf(inputs, change));
+    const driver = run.race!.drivers.find((x) => x.code === code)!;
+    expect(driver.change).toBeGreaterThan(0); // finishes further back on 50 laps of softs
+    expect(run.race!.drivers.reduce((a, x) => a + x.change, 0)).toBeCloseTo(0, 6);
+
+    expect(labRun({ ...inputs, settings: null }, params).race).toBeNull();
+  });
+
+  it("explains a plan that cannot be run", () => {
+    expect(planProblem([[0, "HARD"]], 57)).toBeNull();
+    expect(
+      planProblem(
+        [
+          [0, "HARD"],
+          [2, "SOFT"],
+          [56, "SOFT"],
+        ],
+        57,
+      ),
+    ).toBeNull();
+    for (const laps of [[1], [57], [20, 20], [30, 20], [NaN], [10.5], [2, 3, 4, 5, 6, 7, 8]]) {
+      const plan: Stint[] = [[0, "HARD"], ...laps.map((lap): Stint => [lap, "SOFT"])];
+      expect(planProblem(plan, 57), String(laps)).toEqual(expect.any(String));
+    }
   });
 
   it("reads a race's chance of a safety car from its chance per lap and back", () => {

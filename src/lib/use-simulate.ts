@@ -2,8 +2,8 @@ import type { DriverLite, RaceDetail } from "./queries";
 import type { SimSettings } from "./sim-engine";
 import {
   simulationInputs,
-  type SimParams,
-  type SimResult,
+  type LabParams,
+  type LabResult,
   type SimulationInputs,
 } from "./simulate-core";
 
@@ -26,13 +26,10 @@ export function raceSimulationInputs(
 }
 
 /** One what-if in a Web Worker, in both builds: seconds of simulation stay off the page and off the server. */
-export function simulateInWorker(
-  inputs: SimulationInputs,
-  params: SimParams,
-): Promise<SimResult[]> {
+export function simulateInWorker(inputs: SimulationInputs, params: LabParams): Promise<LabResult> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./sim.worker.ts", import.meta.url), { type: "module" });
-    worker.onmessage = (e: MessageEvent<SimResult[]>) => {
+    worker.onmessage = (e: MessageEvent<LabResult>) => {
       worker.terminate();
       resolve(e.data);
     };
