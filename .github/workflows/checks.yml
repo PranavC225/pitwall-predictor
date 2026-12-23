@@ -66,5 +66,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # LightGBM (f1-model) loads OpenMP, which the Actors' Apify image has and the slim image lacks.
+      - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends libgomp1
       - run: pip install --quiet --root-user-action=ignore -r requirements-dev.txt
       - run: pytest -q -p no:cacheprovider
