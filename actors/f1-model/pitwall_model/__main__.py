@@ -228,7 +228,7 @@ def main() -> None:
         from . import results
         sys.exit(results.main(sys.argv[2:]))
     parser = argparse.ArgumentParser(prog='pitwall_model')
-    parser.add_argument('command', nargs='?', choices=['dev', 'test', 'tune', 'dryrun'], default='dev')
+    parser.add_argument('command', nargs='?', choices=['dev', 'test', 'tune', 'dryrun', 'circuits'], default='dev')
     parser.add_argument('--round', default=features.CURRENT_ROUND, choices=list(features.ROUNDS))
     parser.add_argument('--commit', help='git commit of the frozen features (test only)')
     parser.add_argument('--note', default='')
@@ -236,6 +236,7 @@ def main() -> None:
     parser.add_argument('--cache', type=Path, default=Path('data/features'))
     parser.add_argument('--reports', type=Path, default=Path(os.environ.get('PITWALL_REPORTS', 'reports')))
     parser.add_argument('--rebuild', action='store_true')
+    parser.add_argument('--tracks', type=Path, default=Path(os.environ.get('PITWALL_TRACKS', '../../data/tracks')))
     parser.add_argument('--lineup', type=Path, help='dryrun: line-up CSV; without it, a placeholder line-up')
     args = parser.parse_args()
 
@@ -249,6 +250,13 @@ def main() -> None:
               f"{features.CURRENT_ROUND}); line-up: {source}. Nothing is written.")
         print_dry_run(dry_run(args.data, tables, labels, OPENER_2027, entrants),
                       features.ROUNDS[features.CURRENT_ROUND]['pre_season'])
+        return
+    if args.command == 'circuits':
+        from . import circuit_experiment
+        result = circuit_experiment.run(args.data, args.tracks, tables, labels, DEV_SEASONS)
+        args.reports.mkdir(parents=True, exist_ok=True)
+        (args.reports / 'circuit-models.md').write_text(circuit_experiment.render(result, DEV_SEASONS))
+        print(f'wrote {args.reports / "circuit-models.md"}')
         return
     if args.command == 'tune':
         tune(tables, labels, args.reports / f'tuning_{features.CURRENT_ROUND}.json')

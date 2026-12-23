@@ -117,6 +117,14 @@ The model scores each driver in each race, then turns the scores into win and po
 
 **Experience.** Hamilton, Alonso, Verstappen and Hülkenberg bring long careers, but career length is tangled up with skill and car quality. The model keeps experience as its own feature so its effect can be measured, not assumed. The best test is the two returning tracks: only drivers who raced in 2020–2021 have F1 laps at Portimão and Istanbul, so a "has raced here" flag should matter most there. Pitwall's history starts in 2018, so career starts and starts at a track count only from 2018: veterans are undercounted, which biases the measured effect.
 
+**Circuit models (tested 23 December 2026, `reports/circuit-models.md`).** Before qualifying, r3 gives each driver nearly the same odds at every circuit: every track feature is the same for all drivers of a race, so it cannot reorder them. On the development set (2023–2025) these were compared with r3: r3 plus circuit-fit features (a circuit profile from the outline in `data/tracks/` and qualifying speeds, combined with each team's and driver's record at similar circuits), the same in LightGBM, one model per circuit cluster, partial pooling across clusters, and one model per circuit.
+
+- One model per circuit is clearly worse: Brier (win) +0.0076 against r3 before qualifying, 95% interval [+0.0036, +0.0116]. About 8 winners per circuit since 2018 are too few to fit a model on.
+- No arm beats r3. The circuit-fit features make the odds move between circuits (about 5× more at the season start), but accuracy does not improve, and shuffled circuit profiles score as well. With 2022–2025 data, how well a car suits a circuit is not detectable in win odds or in qualifying pace.
+- Predicted at the season start, as the 2027 odds are, r3 (Brier win 0.0377) does not beat last season's championship order (0.0371). The walk-forward `pre_season` score reads history up to each race's date, so it flatters the model.
+
+Decision: r3 stays, and nothing was scored on 2026. Not decided yet: circuit effects entering through a pace model and the race simulator, where each race gives every team's pace rather than one winner.
+
 **History gaps at 2027 tracks.** Checked against the collected sources on 17 December 2026; the circuit map is `actors/f1-collector/circuits_map.csv`.
 
 - **Portimão and Istanbul:** Jolpica results for 2020–2021 only. Both are before OpenF1, so there are no laps, stints or weather there. Pace and degradation features for these two tracks must come from similar tracks.
