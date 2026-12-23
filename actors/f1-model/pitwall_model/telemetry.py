@@ -400,7 +400,7 @@ def render(tables: dict[str, pd.DataFrame], dev_seasons: list[int]) -> str:
         **{c: (f'share_{c}', 'median') for c in CLASSES}).sort_values('full_throttle', ascending=False)
     for circuit, r in per.iterrows():
         shares = ' | '.join(f'{r[c]:.0%}' for c in CLASSES)
-        lines.append(f'| {circuit} | {r.sessions} | {shares} | {r.corners:.0f} | {r.slowest:.0f} |')
+        lines.append(f'| {circuit} | {r.sessions:.0f} | {shares} | {r.corners:.0f} | {r.slowest:.0f} |')
     profiles = team_profiles(laps[laps['season'].isin(dev_seasons)])
     lines += ['', '## Car profiles', '',
               ("Per team and season, its faster driver's gap to the session's fastest lap (%), comparable laps only; "
