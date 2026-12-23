@@ -13,10 +13,13 @@ services:
       - ../../reports:/reports
       # The ingest contract and its JSON Schema, read-only.
       - ../../docs:/docs:ro
+      # The circuit outlines (data/tracks/), read-only: circuit profiles (pitwall_model/circuit_fit.py).
+      - ../../data/tracks:/tracks:ro
     environment:
       PYTHONPATH: /collector
       PITWALL_DATA: /collector/data
       PITWALL_REPORTS: /reports
       PITWALL_DOCS: /docs
+      PITWALL_TRACKS: /tracks
       PYTHONDONTWRITEBYTECODE: "1"
     command: pytest
