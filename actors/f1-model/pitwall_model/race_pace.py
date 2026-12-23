@@ -347,7 +347,7 @@ def render(tables: dict[str, pd.DataFrame], out: Path, dev_seasons: list[int]) -
                                           fuel=('fuel_s_per_lap', 'median'), sd=('resid_sd', 'median'))
     for circuit, r in per.sort_values('medium', ascending=False).iterrows():
         cells = ' | '.join('' if pd.isna(r[c]) else f'{r[c]:+.3f}' for c in ('soft', 'medium', 'hard', 'fuel'))
-        lines.append(f'| {circuit} | {r.races} | {cells} | {r.sd:.2f} |')
+        lines.append(f'| {circuit} | {r.races:.0f} | {cells} | {r.sd:.2f} |')
     lines += ['', '## Against the uncorrected pace', '']
     crude = features.History(out, '9999-12-31').pace
     both = teams.merge(crude[['race_id', 'constructor_id', 'value']], on=['race_id', 'constructor_id'],
