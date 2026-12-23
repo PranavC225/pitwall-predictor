@@ -182,7 +182,7 @@ def render(result: dict[str, Any], runs: list[dict[str, Any]], seasons: list[int
     lines += ['', '## Realism', '', 'Mean per race after qualifying, simulated against actual.', '',
               '| check | simulated | actual | tolerance | passes |', '| --- | --- | --- | --- | --- |']
     names = {'stops': 'stops per classified finisher', 'neutral': 'safety-car and VSC periods',
-             'dnf': 'retirements', 'position_change': '|grid - finish|, classified'}
+             'dnf': 'retirements', 'position_change': 'grid-to-finish change, classified'}
     for name, r in result['realism'].items():
         lines.append(f"| {names[name]} | {r['sim']:.2f} | {r['actual']:.2f} | {TOLERANCES[name]} | "
                      f"{'yes' if passes[name] else 'no'} |")
