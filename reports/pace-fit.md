@@ -20,7 +20,7 @@ Correlation of predicted and actual change, its 95% interval over races, the 95t
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | qualifying gap, demeaned (decides) | 543 | 55 | +0.068 | [-0.011, +0.153] | +0.084 | +0.53 | 0.4048 | 0.4050 | [-0.0049, +0.0052] | no |
 | qualifying gap, not demeaned | 543 | 55 | +0.064 | [-0.013, +0.152] | +0.094 | +0.53 | 0.4776 | 0.4777 | [-0.0053, +0.0065] | no |
-| race pace, demeaned | 551 | 56 | -0.017 | [-0.093, +0.090] | +0.065 | -1.94 | 78.7092 | 78.5381 | [-0.1475, +0.6740] | no |
+| race pace, demeaned | 551 | 56 | +0.097 | [-0.016, +0.200] | +0.089 | +0.44 | 0.1276 | 0.1277 | [-0.0031, +0.0031] | no |
 
 Checks on the deciding target:
 
