@@ -52,6 +52,25 @@ def test_stops_follow_the_plan_and_safety_cars_follow_their_chance():
     assert 1.0 < busy.neutral.mean() < 3.0
 
 
+def test_rain_sends_every_car_to_intermediates_and_favours_the_better_wet_driver():
+    # Equal pace; the car from slot 10 is the best in the wet. No planned stops, so every stop is for rain.
+    wet_skill = np.full(20, 0.7)
+    wet_skill[9] = 0.97
+    race = dataclasses.replace(field(gap=0.0), plan=(((0, 'MEDIUM'),),) * 20, wet_skill=wet_skill,
+                               sc_hazard=0.0, dnf_hazard=0.0)
+    dry = simulator.simulate(race, 1000, 0)
+    wet = simulator.simulate(dataclasses.replace(race, rain_prob=1.0), 1000, 0)
+    assert (dry.stops == 0).all() and (wet.stops == 1).all()
+    assert wet.p_win()[9] > dry.p_win()[9] + 0.2
+
+
+def test_settings_share_their_random_draws():
+    # Wet skill only counts in the rain, so with no rain it changes nothing, draw for draw.
+    race = field(rain_prob=0.0)
+    better = dataclasses.replace(race, wet_skill=np.linspace(0.7, 0.97, 20))
+    assert np.array_equal(simulator.simulate(race, 300, 4).position, simulator.simulate(better, 300, 4).position)
+
+
 def test_a_safety_car_closes_the_field_up_in_running_order():
     before = np.array([[0.0, 5.0, 12.0, np.inf]])
     tentative = before + 130.0
