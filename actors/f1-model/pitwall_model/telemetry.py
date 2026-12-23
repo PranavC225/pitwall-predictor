@@ -358,7 +358,8 @@ def render(tables: dict[str, pd.DataFrame], dev_seasons: list[int]) -> str:
              '## Coverage', '',
              ('Complete: the samples span the lap with no gap over '
               f'{MAX_GAP_S:g} s and integrate to at least {MIN_LAP_M:g} m. Dry session: at least {DRY_SLICK_SHARE:.0%} of '
-              'its laps on slicks and no rain near the reference lap. Comparable: from a dry session, complete, not deleted, no rain within {RAIN_LOOKBACK.seconds // 60} '
+              'its laps on slicks and no rain near the reference lap. Comparable: from a dry session, complete, '
+              f'not deleted, no rain within {RAIN_LOOKBACK.seconds // 60} '
               "minutes, on a slick and on the session's reference compound, distance within "
               f'{DIST_TOLERANCE:.0%} of the circuit\'s.'), '',
              ('| season | weekends | sessions | dry sessions | laps | complete | deleted | rain near | comparable | '
