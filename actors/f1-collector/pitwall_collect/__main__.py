@@ -4,6 +4,7 @@
     python -m pitwall_collect collect --season 2027 --round 3 --before-race --out data   # after qualifying
     python -m pitwall_collect collect --season 2023 --to-season 2026 --out data
     python -m pitwall_collect rebuild --season 2026 --round 3 --out data
+    python -m pitwall_collect telemetry --season 2023 --to-season 2026 --out data [--dry-run]   # collected weekends
 """
 
 import argparse
@@ -11,7 +12,7 @@ import asyncio
 import sys
 from pathlib import Path
 
-from . import collect
+from . import collect, telemetry
 from .collect import WeekendReport
 from .main import main
 
@@ -33,6 +34,22 @@ async def _collect(args: argparse.Namespace) -> None:
                 _print(report)
 
 
+def _print_telemetry(report: telemetry.TelemetryReport) -> None:
+    rows = ', '.join(f'{name} {"?" if n is None else n}' for name, n in report.rows.items())
+    print(f'{report.race_id} {telemetry.SOURCE} {report.state:8} {report.laps} laps, {report.requests} requests'
+          + (f' | {rows}' if rows else ''), flush=True)
+
+
+async def _telemetry(args: argparse.Namespace) -> None:
+    seasons = range(args.season, (args.to_season or args.season) + 1)
+    reports = await telemetry.collect_telemetry(args.out, seasons, round=args.round, refresh=args.refresh,
+                                                dry_run=args.dry_run, on_weekend=_print_telemetry)
+    requests = sum(r.requests for r in reports)
+    verb = 'would send' if args.dry_run else 'sent'
+    print(f'{verb} {requests} requests, one every {telemetry.INTERVAL:g} s: about '
+          f'{requests * telemetry.INTERVAL / 3600:.1f} h', flush=True)
+
+
 def cli(argv: list[str]) -> None:
     parser = argparse.ArgumentParser(prog='python -m pitwall_collect')
     commands = parser.add_subparsers(dest='command', required=True)
@@ -46,7 +63,17 @@ def cli(argv: list[str]) -> None:
             command.add_argument('--refresh', action='store_true', help='fetch again even if a snapshot exists')
             command.add_argument('--before-race', action='store_true',
                                  help='the race has not been run yet: needs qualifying, not results (with --round)')
+    command = commands.add_parser('telemetry', help="each driver's fastest qualifying lap, collected weekends only")
+    command.add_argument('--season', type=int, required=True)
+    command.add_argument('--to-season', type=int, help='last season, for several seasons in one go')
+    command.add_argument('--round', type=int)
+    command.add_argument('--out', type=Path, default=Path('data'))
+    command.add_argument('--refresh', action='store_true', help='fetch again even if the weekend is done')
+    command.add_argument('--dry-run', action='store_true', help='count the requests, send none')
     args = parser.parse_args(argv)
+    if args.command == 'telemetry':
+        asyncio.run(_telemetry(args))
+        return
     if args.command == 'collect' and args.before_race and args.round is None:
         parser.error('--before-race needs --round')
     if args.command == 'collect':

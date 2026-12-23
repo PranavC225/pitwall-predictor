@@ -37,6 +37,14 @@ async def test_retries_rate_limit_honouring_retry_after():
     assert sleeps.calls == [3.0]
 
 
+async def test_rate_limit_without_retry_after_waits_the_cool_down():
+    f, sleeps = fetcher([Response(429), Response(429, headers={'Retry-After': '3'}), Response(200, json=[])],
+                        rate_limited_wait=65.0)
+    got = await f.get('/car_data', {})
+    assert got.status == 200
+    assert sleeps.calls == [65.0, 3.0]
+
+
 async def test_not_found_is_returned_not_raised():
     f, _ = fetcher([Response(404, json={'detail': 'No results found.'})])
     got = await f.get('/pit', {})

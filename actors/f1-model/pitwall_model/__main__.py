@@ -228,7 +228,7 @@ def main() -> None:
         from . import results
         sys.exit(results.main(sys.argv[2:]))
     parser = argparse.ArgumentParser(prog='pitwall_model')
-    parser.add_argument('command', nargs='?', choices=['dev', 'test', 'tune', 'dryrun', 'circuits'], default='dev')
+    parser.add_argument('command', nargs='?', choices=['dev', 'test', 'tune', 'dryrun', 'circuits', 'telemetry'], default='dev')
     parser.add_argument('--round', default=features.CURRENT_ROUND, choices=list(features.ROUNDS))
     parser.add_argument('--commit', help='git commit of the frozen features (test only)')
     parser.add_argument('--note', default='')
@@ -240,6 +240,14 @@ def main() -> None:
     parser.add_argument('--lineup', type=Path, help='dryrun: line-up CSV; without it, a placeholder line-up')
     args = parser.parse_args()
 
+    if args.command == 'telemetry':
+        from . import telemetry
+        built = telemetry.build(args.data, args.tracks)
+        telemetry.save(built, args.cache)
+        args.reports.mkdir(parents=True, exist_ok=True)
+        (args.reports / 'telemetry.md').write_text(telemetry.render(built, DEV_SEASONS))
+        print(f"telemetry: {len(built['mix'])} sessions, {len(built['laps'])} laps; wrote {args.reports / 'telemetry.md'}")
+        return
     log = args.reports / 'rounds.json'
     tables = load_features(args.data, args.cache, args.rebuild)
     labels = features.labels(args.data)

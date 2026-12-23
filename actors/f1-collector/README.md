@@ -16,6 +16,7 @@ Everything goes under one output folder (`data/` by default, git-ignored):
 | `parquet/openf1/{sessions,drivers,laps,stints,pit,weather,race_control,session_result,starting_grid}/{season}-{round}.parquet` | OpenF1 rows as served, plus `race_id`, `season`, `round` |
 | `parquet/input_snapshots/{source}/{season}-{round}.parquet` | One row in the spec's shape: `race_id`, `stage`, `source`, `retrieved_at`, `storage_path`, plus `n_files` |
 | `parquet/coverage/{source}/{season}-{round}.parquet` | One row per table: `status` is `present`, `missing` (unknown, never zero) or `not_applicable`, plus `rows` |
+| `parquet/openf1_telemetry/{car_data,location}/{season}-{round}.parquet` | Telemetry of each driver's fastest lap in Qualifying and Sprint Qualifying, plus `race_id`, `season`, `round`, `session_name`, `lap_number`, `lap_date_start`, `lap_duration` |
 
 Notes:
 
@@ -25,7 +26,7 @@ Notes:
 - Each table folder is meant to be read as one dataset, so column types do not depend on the weekend. Jolpica tables, manifests, `input_snapshots` and `coverage` have fixed schemas.
 - OpenF1 numbers are `float64`, except for keys and counts (`openf1.INT_COLUMNS`). An empty table writes no file and is recorded in `coverage`. Usually it is `missing`, which means unknown: 2023 Bahrain has no `pit` rows, which is not the same as zero stops. Sprint results on a non-sprint weekend are `not_applicable`. The CLI prints a missing count as `?`.
 - An OpenF1 field that changes type between rows is stored as JSON text. For example, `session_result.duration` is a list in qualifying and a number in the race.
-- Telemetry (`car_data`, `location`) is not collected.
+- Telemetry (`car_data`: speed, throttle, brake, gear, DRS, rpm; `location`: x, y, z; both about 3.7 Hz) is collected only for each driver's fastest lap in Qualifying and Sprint Qualifying, by the `telemetry` command, from the weekend's collected laps. Brake is only 0 or 100. Samples are sometimes about 1.2 s apart where OpenF1 dropped one.
 - Read a table folder with `history.read_folder(folder)`, not `pq.read_table(folder)`. A column that is empty for a whole weekend has no type in that file, for example 2023 pit `stop_duration`, and `read_folder` unifies the schemas across files.
 - Key and count columns (`openf1.INT_COLUMNS`) are always whole numbers. A value that is not a whole number becomes null; one example is OpenF1's `position` `"RT"` in 2026 round 17. The raw value stays in the snapshot.
 - `history.read_before(out, source, table, before)` is how features and the backtest read history. It returns only rows from races run before the date `before`, and `None` if the table was never collected.
@@ -38,11 +39,13 @@ A weekend that already has a finished snapshot is not fetched again unless `--re
 ```bash
 cd actors/f1-collector
 docker compose build dev
-docker compose run --rm dev pytest                                    # 59 tests, no network
+docker compose run --rm dev pytest                                    # 66 tests, no network
 docker compose run --rm dev python -m pitwall_collect collect --season 2026 --round 3
 docker compose run --rm dev python -m pitwall_collect collect --season 2018 --to-season 2026   # full history
 docker compose run --rm dev python -m pitwall_collect rebuild --season 2026 --round 3          # tables from snapshots, no network
 docker compose run --rm dev python -m pitwall_collect collect --season 2027 --round 3 --before-race --refresh  # after qualifying, before the race
+docker compose run --rm dev python -m pitwall_collect telemetry --season 2023 --to-season 2026 --dry-run   # count requests; send none
+docker compose run --rm dev python -m pitwall_collect telemetry --season 2023 --to-season 2026             # collected weekends only
 ```
 
 Requests are spaced to respect free-tier limits:
@@ -51,6 +54,8 @@ Requests are spaced to respect free-tier limits:
 - 2 s between OpenF1 calls, for its unofficial free limit of 30 a minute.
 
 HTTP 429 and server errors are retried up to 4 times, honouring `Retry-After`.
+
+Telemetry makes one request per lap and endpoint (4,728 for 2023–2026), so it is spaced more widely: 2.5 s apart, 24 a minute. A 429 without `Retry-After` waits 65 s, a whole minute window, rather than 1, 2 and 4 s. A weekend takes 2–4 minutes and the full backfill about 3.3 hours. A weekend that fails part-way leaves no files and is fetched again on the next run; finished weekends are skipped.
 
 One weekend takes about 45 s: 3–4 Jolpica calls and 10 OpenF1 calls. A full 2018–2026 backfill takes about 2 hours. A failed backfill can be re-run, because finished weekends are skipped.
 
@@ -70,5 +75,6 @@ Input: `{"season": 2026, "round": 3}`, or leave `round` out for every finished r
 - `pitwall_collect/jolpica.py`, `openf1.py`: what to fetch per weekend, and pure parsers from snapshot to rows
 - `pitwall_collect/tables.py`: rows to Parquet with stable column types
 - `pitwall_collect/collect.py`: weekend and season collection, rebuild
+- `pitwall_collect/telemetry.py`: fastest qualifying lap per driver, then its `car_data` and `location`
 - `pitwall_collect/main.py`: the Apify Actor; `__main__.py`: Actor with no arguments, command line with them
 - `tests/`: tests against fake Jolpica and OpenF1 servers
