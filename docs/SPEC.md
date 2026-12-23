@@ -125,6 +125,14 @@ The model scores each driver in each race, then turns the scores into win and po
 
 Decision: r3 stays, and nothing was scored on 2026. Not decided yet: circuit effects entering through a pace model and the race simulator, where each race gives every team's pace rather than one winner.
 
+**Car fit (tested 23 December 2026, `reports/pace-fit.md`).** Qualifying telemetry from 2023–2026 (`reports/telemetry.md`) gives each car's strength in five parts of a lap: full throttle, braking, and slow, medium and fast corners. The test asked whether a car's profile, set against a circuit's mix of those parts, predicts where its qualifying gap moves against its last five races. The rule was fixed and pushed before the first run (`pitwall_model/pace_fit.py`). A pass needed three things: the correlation's 95% interval above 0, a correlation above 95% of runs with the circuit mixes shuffled, and a walk-forward calibrated error below predicting no change.
+
+- Result: FAIL on 55 races (543 team rows). Correlation +0.068 [−0.011, +0.153], shuffled 95th percentile +0.084, error 0.4048 against 0.4050 for no change.
+- So there is no car-fit effect of correlation 0.4 or more, and the interval puts any effect below about 0.15.
+- Race pace corrected for tyres and fuel (`reports/race-pace.md`) shows none either: +0.097, interval [−0.016, +0.200].
+
+Decision: car fit stays out of the win model. Circuits enter through the race simulator instead: tyre wear, pit-lane loss and safety-car chance per circuit, which change strategy and race outcomes rather than raw pace.
+
 **History gaps at 2027 tracks.** Checked against the collected sources on 17 December 2026; the circuit map is `actors/f1-collector/circuits_map.csv`.
 
 - **Portimão and Istanbul:** Jolpica results for 2020–2021 only. Both are before OpenF1, so there are no laps, stints or weather there. Pace and degradation features for these two tracks must come from similar tracks.
