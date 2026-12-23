@@ -125,7 +125,8 @@ def test_team_profiles_are_against_the_field_and_the_whole_lap():
         for team, (scale, slow_extra) in teams.items():
             times = {c: 10.0 * scale for c in telemetry.CLASSES}
             times['slow'] += slow_extra
-            rows.append({'session_key': session, 'season': 2025, 'team_name': team, 'constructor_id': team,
+            rows.append({'session_key': session, 'race_id': f'2025-{session:02d}-x', 'session_name': 'Qualifying',
+                         'season': 2025, 'team_name': team, 'constructor_id': team,
                          'complete': True, 'deleted': False, 'rain_near': False, 'compound': 'SOFT',
                          'dist_ratio': 0.99, 'is_reference': team == 'ref', 'session_dry': True,
                          'lap_duration': sum(times.values()), **{f'time_{c}': v for c, v in times.items()},
