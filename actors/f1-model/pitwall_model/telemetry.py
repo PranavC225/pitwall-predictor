@@ -329,12 +329,12 @@ def comparable(laps: pd.DataFrame) -> pd.DataFrame:
     return x[ok].drop(columns='reference_compound')
 
 
-def team_profiles(laps: pd.DataFrame) -> pd.DataFrame:
-    """Per constructor and season, from its faster driver's comparable lap in each session: gap_pct, the gap to the
-    session's fastest comparable lap in percent; and per class, the team's time there against the field's median
-    time there, minus the same for the whole lap, in percentage points (negative: stronger in that class than
-    over a lap). Against the field, not the fastest lap, so the fastest car's own profile is not read into
-    everyone else's. Season means: a model must roll these over earlier sessions only."""
+def session_strengths(laps: pd.DataFrame) -> pd.DataFrame:
+    """Per session and constructor, from its faster driver's comparable lap: gap_pct, the gap to the session's
+    fastest comparable lap in percent; and per class, the team's time there against the field's median time there,
+    minus the same for the whole lap, in percentage points (negative: stronger in that class than over a lap).
+    Against the field, not the fastest lap, so the fastest car's own profile is not read into everyone else's.
+    A class the reference lap spends under half a second in is NaN."""
     ok = comparable(laps).sort_values('lap_duration').drop_duplicates(['session_key', 'constructor_id'])
     session = ok.groupby('session_key')
     ok['gap_pct'] = (ok['lap_duration'] / session['lap_duration'].transform('min') - 1) * 100
@@ -342,6 +342,14 @@ def team_profiles(laps: pd.DataFrame) -> pd.DataFrame:
     for c in CLASSES:
         median = session[f'time_{c}'].transform('median')
         ok[c] = np.where(ok[f'ref_time_{c}'] > 0.5, (ok[f'time_{c}'] / median - whole) * 100, np.nan)
+    return ok[['session_key', 'race_id', 'season', 'session_name', 'constructor_id', 'team_name', 'gap_pct',
+               *CLASSES]].reset_index(drop=True)
+
+
+def team_profiles(laps: pd.DataFrame) -> pd.DataFrame:
+    """session_strengths averaged per constructor and season. Season means: a model must roll the session rows over
+    earlier sessions only."""
+    ok = session_strengths(laps)
     means = ok.groupby(['season', 'constructor_id'])[['gap_pct', *CLASSES]].mean()
     names = ok.groupby(['season', 'constructor_id'])['team_name'].last()
     sessions = ok.groupby(['season', 'constructor_id']).size().rename('sessions')
