@@ -228,7 +228,7 @@ def main() -> None:
         from . import results
         sys.exit(results.main(sys.argv[2:]))
     parser = argparse.ArgumentParser(prog='pitwall_model')
-    parser.add_argument('command', nargs='?', choices=['dev', 'test', 'tune', 'dryrun', 'circuits', 'telemetry', 'race-pace'], default='dev')
+    parser.add_argument('command', nargs='?', choices=['dev', 'test', 'tune', 'dryrun', 'circuits', 'telemetry', 'race-pace', 'pace-fit'], default='dev')
     parser.add_argument('--round', default=features.CURRENT_ROUND, choices=list(features.ROUNDS))
     parser.add_argument('--commit', help='git commit of the frozen features (test only)')
     parser.add_argument('--note', default='')
@@ -255,6 +255,12 @@ def main() -> None:
         args.reports.mkdir(parents=True, exist_ok=True)
         (args.reports / 'race-pace.md').write_text(race_pace.render(built, args.data, DEV_SEASONS))
         print(f"race-pace: {len(built['races'])} races fitted; wrote {args.reports / 'race-pace.md'}")
+        return
+    if args.command == 'pace-fit':
+        from . import pace_fit
+        args.reports.mkdir(parents=True, exist_ok=True)
+        (args.reports / 'pace-fit.md').write_text(pace_fit.run(args.data, args.cache, DEV_SEASONS))
+        print(f"pace-fit: wrote {args.reports / 'pace-fit.md'}")
         return
     log = args.reports / 'rounds.json'
     tables = load_features(args.data, args.cache, args.rebuild)

@@ -30,6 +30,8 @@ docker compose run --rm dev python -m pitwall_model --rebuild   # features (abou
 docker compose run --rm dev python -m pitwall_model       # reuses data/features
 docker compose run --rm dev python -m pitwall_model circuits  # circuit models experiment on dev only (about 7 min); writes reports/circuit-models.md
 docker compose run --rm dev python -m pitwall_model telemetry  # qualifying-lap telemetry: data/features/telemetry_*.parquet and reports/telemetry.md
+docker compose run --rm dev python -m pitwall_model race-pace  # race pace, tyre wear and fuel per race: data/features/race_pace_*.parquet and reports/race-pace.md
+docker compose run --rm dev python -m pitwall_model pace-fit   # does car fit predict the gap (run telemetry first): reports/pace-fit.md
 docker compose run --rm dev python -m pitwall_model tune  # choose the current round's settings on dev only; writes reports/tuning_<round>.json
 docker compose run --rm dev python -m pitwall_model dryrun  # 2027 opener sanity check: top 5 with a placeholder line-up; writes nothing
 docker compose run --rm dev python -m pitwall_model dryrun --lineup lineup_2027.csv  # the same with the 2027 line-up
