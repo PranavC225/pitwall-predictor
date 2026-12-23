@@ -29,8 +29,14 @@ Decision rule, fixed before the first run on real data:
     3. a walk-forward calibrated prediction (slope through 0 fitted on earlier races only, from
        MIN_CALIBRATION_ROWS rows on) has a lower mean squared error than predicting no change, with the 95%
        bootstrap interval of the difference below 0.
-    Otherwise FAIL: car fit does not move the favourite, and the circuit enters the model only through the race
-    simulator (overtaking, tyre wear, safety cars, strategy).
+    Otherwise FAIL, or INCONCLUSIVE when fewer than MIN_RACES races survive the filters. FAIL means no car-fit
+    effect of correlation DETECTABLE_CORR or more; smaller effects are not ruled out. Either way car fit does not
+    enter the win model, and the circuit enters only through the race simulator (overtaking, tyre wear, safety
+    cars, strategy).
+
+Power, from the synthetic world in tests/test_pace_fit.py (10 teams, profile noise half the true spread), 20 seeds
+each: a true correlation near 0.4 passes in 80% of runs with 39 races and 90% with 57, but in 50% with 21; near
+0.3, 75% with 57 races; near 0.2, 40%. The calibration check is the one that fails first.
 Reported, not deciding: the same test without demeaning, and with race pace (race_pace.py) as the target.
 """
 
@@ -56,6 +62,8 @@ MIN_TEAMS = 5
 N_SHUFFLES = 1000
 BOOTSTRAP = 2000
 MIN_CALIBRATION_ROWS = 30
+MIN_RACES = 40  # fewer, and a correlation of DETECTABLE_CORR passes in under 80% of synthetic runs
+DETECTABLE_CORR = 0.4
 MIN_COVERAGE = 0.9  # share of each season's races with telemetry before the test will run
 SEED = 0
 SHARES = [f'share_{c}' for c in CLASSES]
@@ -213,7 +221,7 @@ def evaluate(target: pd.DataFrame, strengths: pd.DataFrame, mixes: pd.DataFrame,
     result: dict[str, Any] = {'rows': len(frame), 'races': frame['race_id'].nunique(),
                               'teams': frame['constructor_id'].nunique(), 'corr': corr(frame)}
     if np.isnan(result['corr']):
-        return result | {'checks': {}, 'passed': False}
+        return result | {'checks': {}, 'passed': False, 'verdict': 'INCONCLUSIVE'}
     result['corr_ci'] = race_bootstrap(frame, corr, rng, draws)
     circuits = sorted(mixes['circuit_id'].unique())
     null = [corr(scored(predict(rows, _remapped(lookup, derangement(circuits, rng))), demean))
@@ -232,6 +240,8 @@ def evaluate(target: pd.DataFrame, strengths: pd.DataFrame, mixes: pd.DataFrame,
                         'beats shuffled circuits': bool(result['corr'] > result['shuffled_p95']),
                         'calibrated beats no change': bool(result['mse_diff_ci'][1] < 0)}
     result['passed'] = all(result['checks'].values())
+    result['verdict'] = ('PASS' if result['passed'] else 'FAIL' if result['races'] >= MIN_RACES
+                         else 'INCONCLUSIVE')
     return result
 
 
@@ -279,15 +289,18 @@ def _interval(ci: tuple[float, float], fmt: str) -> str:
 
 def render(results: dict[str, dict[str, Any]], cov: pd.DataFrame, seasons: list[int]) -> str:
     primary = next(iter(results.values()))
-    verdict = 'PASS' if primary['passed'] else 'FAIL'
+    verdict = primary['verdict']
+    meaning = {
+        'PASS': 'Car fit moves the gap, so a later arm adds it to the model and checks the win Brier score.',
+        'FAIL': (f'No car-fit effect of correlation {DETECTABLE_CORR:g} or more; smaller ones are not ruled out. Car '
+                 'fit stays out of the win model, and the circuit enters through the race simulator instead.'),
+        'INCONCLUSIVE': (f"Only {primary['races']} races survived the filters, under the {MIN_RACES} the test needs "
+                         'to find an effect of its size reliably. Car fit stays out of the win model.')}
     lines = ['# Car fit', '',
              ('Does a car\'s qualifying-telemetry profile predict where it gains or loses against its recent form? '
               'Method and the decision rule, fixed before the first run, in `pitwall_model/pace_fit.py`; built by '
               f"`python -m pitwall_model pace-fit`. Development seasons only ({', '.join(map(str, seasons))})."), '',
-             f'**Verdict: {verdict}.** '
-             + ('Car fit moves the gap, so a later arm adds it to the model and checks the win Brier score.'
-                if primary['passed'] else
-                'Car fit does not move the favourite; the circuit enters through the race simulator instead.'), '',
+             f'**Verdict: {verdict}.** {meaning[verdict]}', '',
              '## Coverage', '', '| season | races | with telemetry | dry qualifying |', '| --- | --- | --- | --- |']
     lines += [f'| {r.season} | {r.races} | {r.telemetry} | {r.dry_qualifying} |' for r in cov.itertuples()]
     lines += ['', '## Results', '',

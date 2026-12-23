@@ -10,17 +10,17 @@ CIRCUITS = [f'c{i:02d}' for i in range(12)]
 TEAMS = [f't{i}' for i in range(10)]
 
 
-def world(effect: bool, seed: int = 0):
-    """Three seasons of 20 races over 12 circuits with distinct mixes. Each team has a true class profile; every
-    qualifying session measures it with noise. The team's gap is a constant, plus profile . mix when effect is on,
+def world(effect: float, seed: int = 0, per_season: int = 20):
+    """Three seasons of per_season races over 12 circuits with distinct mixes. Each team has a true class profile;
+    every qualifying session measures it with noise. The team's gap is a constant, plus effect x profile . mix,
     plus noise."""
     rng = np.random.default_rng(seed)
     shares = rng.dirichlet([4, 2, 2, 2, 4], size=len(CIRCUITS))
     truth = rng.normal(0, 2.0, size=(len(TEAMS), len(CLASSES)))
     base = rng.normal(1.0, 0.5, size=len(TEAMS))
     races, mix, strengths, target = [], [], [], []
-    for n in range(60):
-        season, k = SEASONS[n // 20], n % 20
+    for n in range(3 * per_season):
+        season, k = SEASONS[n // per_season], n % per_season
         c = (7 * n) % len(CIRCUITS)
         race_id, date = f'{season}-{k + 1:02d}-{CIRCUITS[c]}', pd.Timestamp('2023-03-01') + pd.Timedelta(days=18 * n)
         races.append({'race_id': race_id, 'circuit_id': CIRCUITS[c], 'date': date, 'season': season})
@@ -30,13 +30,13 @@ def world(effect: bool, seed: int = 0):
         for t, team in enumerate(TEAMS):
             strengths.append({'race_id': race_id, 'season': season, 'constructor_id': team, 'date': date,
                               **dict(zip(CLASSES, truth[t] + rng.normal(0, 1.0, 5), strict=True))})
-            fit = float(truth[t] @ shares[c]) if effect else 0.0
+            fit = effect * float(truth[t] @ shares[c])
             target.append({'race_id': race_id, 'constructor_id': team, 'value': base[t] + fit + rng.normal(0, 0.1)})
     return pd.DataFrame(target), pd.DataFrame(strengths), pd.DataFrame(mix), pd.DataFrame(races)
 
 
-def run(effect: bool) -> dict:
-    target, strengths, mix, races = world(effect)
+def run(effect: float, seed: int = 0, per_season: int = 20) -> dict:
+    target, strengths, mix, races = world(effect, seed, per_season)
     return pace_fit.evaluate(target, strengths, pace_fit.circuit_mixes(mix, SEASONS), races, SEASONS,
                              shuffles=100, draws=300)
 
@@ -66,7 +66,7 @@ def test_a_circuit_mix_never_includes_the_predicted_weekend():
 
 
 def test_a_strength_dated_on_the_target_weekend_is_not_used():
-    target, strengths, mix, races = world(effect=True)
+    target, strengths, mix, races = world(effect=1.0)
     lookup = pace_fit.mix_lookup(pace_fit.circuit_mixes(mix, SEASONS))
     rows = pace_fit.prepare(target, strengths, lookup, races, SEASONS)
     last = rows[-1]
@@ -98,12 +98,22 @@ def test_derangement_moves_every_circuit():
 
 
 def test_a_planted_car_fit_passes():
-    result = run(effect=True)
+    result = run(effect=1.0)
     assert result['passed'], result
     assert result['corr'] > 0.5 and abs(result['shuffled_median']) < 0.2
 
 
 def test_a_target_unrelated_to_car_fit_fails():
-    result = run(effect=False)
+    result = run(effect=0.0)
     assert not result['passed'], result
     assert abs(result['shuffled_median']) < 0.1
+
+
+def test_a_car_fit_of_the_detectable_size_passes():
+    result = run(effect=0.12)  # true correlation near 0.45: passed in 20 of 20 seeds with 57 races
+    assert result['verdict'] == 'PASS', result
+
+
+def test_too_few_races_is_inconclusive_not_fail():
+    result = run(effect=0.0, per_season=8)
+    assert result['races'] < pace_fit.MIN_RACES and result['verdict'] == 'INCONCLUSIVE', result

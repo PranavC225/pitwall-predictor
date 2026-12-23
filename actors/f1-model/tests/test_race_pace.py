@@ -88,6 +88,9 @@ def test_one_stint_each_holds_fuel_at_the_prior():
     assert got is not None
     summary, drivers = got
     assert summary['fuel_fixed'] and summary['fuel_s_per_lap'] == race_pace.FUEL_PRIOR
+    assert summary['fuel_from'] == 'prior'
+    held, _ = race_pace._race(laps, stints, pits, control, NO_RAIN, fuel=-0.07)
+    assert held['fuel_from'] == 'circuit' and held['fuel_s_per_lap'] == -0.07
     assert summary['wear_MEDIUM'] == pytest.approx(0.08, abs=0.01)  # the prior equals the true fuel slope here
     assert len(drivers) == 10 and min(d['pace_pct'] for d in drivers) == 0.0
 
@@ -103,3 +106,12 @@ def test_stops_on_the_same_laps_hold_fuel_and_keep_wear_close():
     assert params['fuel_fixed'] and params['fuel'] == race_pace.FUEL_PRIOR
     assert params['wear']['MEDIUM'] == pytest.approx(0.08, abs=0.01)
     assert params['wear']['HARD'] == pytest.approx(0.04, abs=0.01)
+
+
+def test_circuit_fuel_takes_the_circuits_other_fitted_races_of_the_era():
+    fitted = pd.DataFrame({'race_id': ['2023-01-x', '2024-01-x', '2025-01-x', '2026-01-x', '2024-02-y'],
+                           'circuit_id': ['x', 'x', 'x', 'x', 'y'], 'season': [2023, 2024, 2025, 2026, 2024],
+                           'fuel_s_per_lap': [-0.08, -0.09, -0.06, -0.01, -0.03],
+                           'fuel_fitted': [True, True, False, True, True]})
+    assert race_pace.circuit_fuel('2025-01-x', fitted) == pytest.approx(-0.085)  # not itself, not 2026's era
+    assert race_pace.circuit_fuel('2024-02-y', fitted) is None

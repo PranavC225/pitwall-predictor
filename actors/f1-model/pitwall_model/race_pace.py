@@ -13,8 +13,9 @@ evolution together. Tyre age counts every lap on the set, including those before
 
 Wear and fuel can only be told apart where tyre age and lap number do not rise together: stops on different laps,
 compounds in different orders. When lap number is close to a combination of the other terms (variance inflation
-over MAX_LAP_VIF; the median race is about 2), fuel is held at FUEL_PRIOR and only wear is fitted. Spa 2025, where
-everyone ran one set of slicks after the rain, and Mexico 2023, restarted on fresh sets after a red flag, are two.
+over MAX_LAP_VIF; the median race is about 2), fuel is held and only wear is fitted: at the median fitted slope of the
+circuit's other races in the same regulation era, or FUEL_PRIOR when it has none. Spa 2025, where everyone ran one
+set of slicks after the rain, and Mexico 2023, restarted on fresh sets after a red flag, are two.
 A race with over MIXED_WET_SHARE of its laps wet or on a damp track is marked mixed: its lap-number slope is the
 track drying, so its parameters are left out of the summaries, though its team pace is kept.
 
@@ -171,18 +172,32 @@ def fit_race(clean: pd.DataFrame, fuel: float | None = None) -> tuple[dict[str, 
     return params, keep
 
 
+def circuit_fuel(race_id: str, fitted: pd.DataFrame) -> float | None:
+    """The median fuel slope of the other races at race_id's circuit in its regulation era. fitted: race_id,
+    circuit_id, season and fuel_s_per_lap of races whose slope was fitted, including race_id's own row for its place."""
+    me = fitted[fitted['race_id'] == race_id]
+    if me.empty:
+        return None
+    circuit, season = me['circuit_id'].iloc[0], int(me['season'].iloc[0])
+    others = fitted[(fitted['circuit_id'] == circuit) & (fitted['race_id'] != race_id) & fitted['fuel_fitted']
+                    & (fitted['season'].map(features.era) == features.era(season))]
+    return float(others['fuel_s_per_lap'].median()) if len(others) else None
+
+
 def _race(laps: pd.DataFrame, stints: pd.DataFrame, pits: pd.DataFrame, race_control: pd.DataFrame,
-          rain_at: pd.Series) -> tuple[dict[str, Any], list[dict[str, Any]]] | None:
+          rain_at: pd.Series, fuel: float | None = None) -> tuple[dict[str, Any], list[dict[str, Any]]] | None:
+    """One race's summary and driver paces; fuel, when given, is the slope to hold (from circuit_fuel)."""
     labelled = label_laps(laps, stints, pits, race_control, rain_at)
     clean = labelled[labelled['reason'].isna()]
     if len(clean) < MIN_RACE_LAPS:
         return None
-    params, keep = fit_race(clean)
+    params, keep = fit_race(clean, fuel)
     labelled.loc[clean.index[~keep], 'reason'] = 'residual'
     used = labelled['reason'].isna()
     wet_share = float((labelled['reason'] == 'wet').mean())
     race = {'ref_compound': params['ref_compound'], 'fuel_s_per_lap': params['fuel'],
-            'fuel_fixed': params['fuel_fixed'], 'lap_vif': params['lap_vif'], 'resid_sd': params['resid_sd'],
+            'fuel_fixed': params['fuel_fixed'], 'fuel_from': 'circuit' if fuel is not None else
+            'prior' if params['fuel_fixed'] else 'fit', 'lap_vif': params['lap_vif'], 'resid_sd': params['resid_sd'],
             'r2': params['r2'], 'laps_total': len(labelled), 'laps_used': int(used.sum()),
             **{f'out_{r}': int((labelled['reason'] == r).sum()) for r in REASONS},
             **{f'offset_{c}': params['offset'].get(c, np.nan) for c in SLICKS},
@@ -218,19 +233,28 @@ def build(out: Path) -> dict[str, pd.DataFrame]:
     empty_pit = pd.DataFrame(columns=['driver_number', 'lap_number'])
     no_rain = pd.Series([], dtype='datetime64[ns, UTC]')
 
-    races, drivers = [], []
+    meta = features.list_races(out)[['race_id', 'season', 'circuit_id', 'date']]
+    inputs, fits = {}, {}
     for key, race_laps in laps.items():
         if key not in stints:
             continue
-        got = _race(race_laps, stints[key], pits.get(key, empty_pit), control.get(key, empty_rc),
-                    _ts(rain[key]['date']) if key in rain else no_rain)
-        if got is None:
-            continue
-        race_id = race_laps['race_id'].iloc[0]
+        inputs[key] = (race_laps, stints[key], pits.get(key, empty_pit), control.get(key, empty_rc),
+                       _ts(rain[key]['date']) if key in rain else no_rain)
+        got = _race(*inputs[key])
+        if got is not None:
+            fits[key] = (race_laps['race_id'].iloc[0], got)
+    # A held slope comes from the circuit's own races where it has any.
+    fitted = pd.DataFrame([{'race_id': race_id, 'fuel_s_per_lap': got[0]['fuel_s_per_lap'],
+                            'fuel_fitted': not got[0]['fuel_fixed']} for race_id, got in fits.values()],
+                          columns=['race_id', 'fuel_s_per_lap', 'fuel_fitted']).merge(meta, on='race_id')
+    races, drivers = [], []
+    for key, (race_id, got) in fits.items():
+        held = circuit_fuel(race_id, fitted) if got[0]['fuel_fixed'] else None
+        if held is not None:
+            got = _race(*inputs[key], fuel=held) or got
         races.append({'race_id': race_id, 'session_key': key, **got[0]})
         drivers += [{'race_id': race_id, **row} for row in got[1]]
 
-    meta = features.list_races(out)[['race_id', 'season', 'circuit_id', 'date']]
     entrants = features._pandas(read_folder(out / 'parquet' / 'jolpica' / 'results'),
                                 ['race_id', 'driver_number', 'driver_id', 'constructor_id'])
     entrants = entrants.dropna(subset=['driver_number']).astype({'driver_number': float}).drop_duplicates(
@@ -281,7 +305,9 @@ def render(tables: dict[str, pd.DataFrame], out: Path, dev_seasons: list[int]) -
                f"{MIXED_WET_SHARE:.0%} of laps wet): {', '.join(mixed['race_id']) or 'none'}. Wear is seconds lost "
                'per lap of tyre age; fuel is seconds per lap of race distance (fuel burn and track evolution '
                f"together, negative when laps get faster), over races where it was fitted ({int((~dry['fuel_fixed']).sum())}; "
-               f"held at {FUEL_PRIOR:+.2f} in {', '.join(dry.loc[dry['fuel_fixed'], 'race_id']) or 'none'}); offsets "
+               'held at the circuit\'s median in '
+               f"{', '.join(dry.loc[dry['fuel_from'] == 'circuit', 'race_id']) or 'none'}, at {FUEL_PRIOR:+.2f} in "
+               f"{', '.join(dry.loc[dry['fuel_from'] == 'prior', 'race_id']) or 'none'}); offsets "
                'are against the medium in races where both compounds were fitted.'), '',
               '| parameter | value |', '| --- | --- |',
               f"| fuel and track (s per lap) | {_iqr(dry.loc[~dry['fuel_fixed'], 'fuel_s_per_lap'], '+.3f')} |"]
