@@ -383,6 +383,47 @@ for (const [route, group, shown, other] of [
     if (added !== 1)
       throw new Error(`${added} steps in the history for one choice under "${group}"`);
   });
+// The lab's setup is in the address: it opens as given, follows the controls, and Back returns to it.
+await check(
+  "/lab?round=14&stage=pre_season&cars=NOR_0S-20H.VER_undercut&rain=80&rainlap=12",
+  async (page) => {
+    const strategy = (driver) => page.getByRole("combobox", { name: `Strategy for ${driver}` });
+    const rainFrom = page.locator("#rain-from");
+    const expectSetup = async (lap) => {
+      await strategy("Lando Norris").getByText("Custom plan").waitFor();
+      await strategy("Max Verstappen").getByText("Undercut").waitFor();
+      if ((await rainFrom.inputValue()) !== lap)
+        throw new Error(`the rain does not start on ${lap}`);
+    };
+    const inAddress = (wanted) =>
+      page
+        .waitForURL((url) => url.search === wanted, { timeout: 5_000 })
+        .catch(() => {
+          throw new Error(`the address has ${new URL(page.url()).search}, not ${wanted}`);
+        });
+    const changed = "?round=14&stage=pre_season&cars=NOR_0S-20H.VER_undercut&rain=80&rainlap=15";
+    await expectSetup("12");
+    const steps = await page.evaluate(() => history.length);
+    await rainFrom.fill("15");
+    await inAddress(changed);
+    await expectSetup("15");
+    if ((await page.evaluate(() => history.length)) !== steps)
+      throw new Error("a change of the setup added a step to the history");
+    await page.getByRole("combobox", { name: "Race", exact: true }).click();
+    await page.getByRole("option", { name: /^R15 / }).click();
+    await inAddress("?stage=pre_season&round=15");
+    await strategy("Max Verstappen").getByText("Standard").waitFor();
+    await page.goBack();
+    await inAddress(changed);
+    await expectSetup("15");
+    await page.getByRole("button", { name: "Reset" }).click();
+    await inAddress("?round=14&stage=pre_season");
+  },
+);
+await check("/lab", async (page) => {
+  await page.locator("#rain-from").fill("9");
+  await page.waitForURL(/\/lab\?round=\d+&stage=\w+&rainlap=9$/, { timeout: 5_000 });
+});
 
 await browser.close();
 server.close();

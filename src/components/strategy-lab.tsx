@@ -1,7 +1,7 @@
 import { DriverLink, TeamLink } from "@/components/entity-links";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Play, RotateCcw } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/page-bits";
 import { LapChart, type ChartDriver } from "@/components/lap-chart";
 import { OddsRow } from "@/components/odds-row";
@@ -18,6 +18,14 @@ import {
 } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { STAGE_LABEL } from "@/lib/format";
+import {
+  DEFAULT_SETUP,
+  N_SIMS,
+  setupText,
+  writeSetup,
+  type LabSetup,
+  type LabSetupSearch,
+} from "@/lib/lab-setup";
 import type { Stage } from "@/lib/model";
 import { raceSimulationInputs, simulateInWorker } from "@/lib/use-simulate";
 import type { DriverLite, RaceDetail } from "@/lib/queries";
@@ -28,7 +36,6 @@ import {
   compoundLabel,
   isBaseline,
   lapProblem,
-  MAX_SIMS,
   planProblem,
   RAIN_INTENSITIES,
   startingPlan,
@@ -84,7 +91,8 @@ function LapInput({
   );
 }
 
-const N_SIMS = [1000, 2000, MAX_SIMS];
+/** How long the controls must rest before the setup is reported: a slider changes many times a second. */
+const REPORT_AFTER_MS = 300;
 
 const count = (n: number) => n.toLocaleString("en-GB");
 
@@ -102,10 +110,16 @@ export function StrategyLab({
   detail,
   drivers,
   stage,
+  setup = DEFAULT_SETUP,
+  onSetupChange,
 }: {
   detail: RaceDetail;
   drivers: DriverLite[];
   stage: Stage;
+  /** What the controls start at. */
+  setup?: LabSetup | undefined;
+  /** Called with the setup, as an address holds it, once the controls rest after a change. */
+  onSetupChange?: ((setup: LabSetupSearch) => void) | undefined;
 }) {
   const settings = useQuery({
     queryKey: ["sim-settings", detail.race.round, stage],
@@ -121,23 +135,46 @@ export function StrategyLab({
     baselineRain(detail.weather, detail.race.circuit.rain_prob_base) * 100,
   );
   const defaultSc = inputs ? Math.round(inputs.baseline.sc_prob * 100) : null;
-  const [strategies, setStrategies] = useState<Record<string, string>>({});
-  const [rainSet, setRain] = useState<number | null>(null);
-  const [scSet, setSc] = useState<number | null>(null);
-  const [rainFrom, setRainFrom] = useState<number | null>(null);
+  const [strategies, setStrategies] = useState(setup.strategies);
+  const [rainSet, setRain] = useState(setup.rain);
+  const [scSet, setSc] = useState(setup.sc);
+  const [rainFrom, setRainFrom] = useState(setup.rainFrom);
   // Choosing when it rains means it rains, unless the user has set the chance.
-  const rain = rainSet ?? (rainFrom === null ? defaultRain : 100);
+  const untouchedRain = rainFrom === null ? defaultRain : 100;
+  const rain = rainSet ?? untouchedRain;
   const sc = scSet ?? defaultSc ?? 0;
-  const [nSims, setNSims] = useState(2000);
-  const [plans, setPlans] = useState<Record<string, Stint[]>>({});
-  const [intensity, setIntensity] = useState(1);
-  const [scLap, setScLap] = useState<number | null>(null);
+  const [nSims, setNSims] = useState(setup.nSims);
+  const [plans, setPlans] = useState(setup.plans);
+  const [intensity, setIntensity] = useState(setup.intensity);
+  const [scLap, setScLap] = useState(setup.scLap);
   const simSettings = settings.data ?? null;
   const laps = simSettings?.laps ?? null;
   const invalid =
     laps !== null &&
     (Object.values(plans).some((p) => planProblem(p, laps)) ||
       [rainFrom, scLap].some((lap) => lap !== null && lapProblem(lap, laps)));
+
+  const current = setupText(
+    writeSetup({
+      strategies,
+      plans,
+      rain: rainSet === untouchedRain ? null : rainSet,
+      rainFrom,
+      intensity,
+      sc: scSet === defaultSc ? null : scSet,
+      scLap,
+      nSims,
+    }),
+  );
+  const reported = useRef(setupText(writeSetup(setup)));
+  useEffect(() => {
+    if (current === reported.current) return;
+    const timer = setTimeout(() => {
+      reported.current = current;
+      onSetupChange?.(JSON.parse(current) as LabSetupSearch);
+    }, REPORT_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [current, onSetupChange]);
 
   const sim = useMutation({
     mutationFn: async (params: LabParams) => {
@@ -249,13 +286,14 @@ export function StrategyLab({
   }
 
   const reset = () => {
-    setStrategies({});
-    setRain(null);
-    setSc(null);
-    setPlans({});
-    setRainFrom(null);
-    setIntensity(1);
-    setScLap(null);
+    setStrategies(DEFAULT_SETUP.strategies);
+    setRain(DEFAULT_SETUP.rain);
+    setSc(DEFAULT_SETUP.sc);
+    setPlans(DEFAULT_SETUP.plans);
+    setRainFrom(DEFAULT_SETUP.rainFrom);
+    setIntensity(DEFAULT_SETUP.intensity);
+    setScLap(DEFAULT_SETUP.scLap);
+    setNSims(DEFAULT_SETUP.nSims);
     sim.reset();
     setRun(null);
   };
@@ -511,7 +549,9 @@ export function StrategyLab({
                         {s.label}
                       </SelectItem>
                     ))}
-                    {laps !== null && <SelectItem value="custom">Custom plan</SelectItem>}
+                    {(laps !== null || plans[d.code]) && (
+                      <SelectItem value="custom">Custom plan</SelectItem>
+                    )}
                   </SelectContent>
                 </Select>
                 {plans[d.code] && laps !== null && (
