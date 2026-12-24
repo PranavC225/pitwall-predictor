@@ -1,6 +1,7 @@
 // Writes data/tracks/<slug>.json for every circuit in data/tracks/sources.json from bacinger/f1-circuits (MIT) at
 // the pinned commit, with its licence notice (docs/MIGRATION.md, step 5). Circuits under `past` were raced in
-// 2023-2025 but are not on the 2027 calendar; only the race replay reads them. Runs in the dev container:
+// 2023-2026 but are not on the 2027 calendar; the race replay and the qualifying comparison read them. Runs in the
+// dev container:
 //   docker compose run --rm dev bun scripts/tracks/build-tracks.ts
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";

@@ -19,6 +19,8 @@ services:
       - ../../data/sim:/sim
       # Past races for the app's race replay (pitwall_model/replay_export.py).
       - ../../data/replay:/replay
+      # Qualifying laps for the app's comparison page (pitwall_model/quali_export.py).
+      - ../../public/data/quali:/quali
     environment:
       PYTHONPATH: /collector
       PITWALL_DATA: /collector/data
@@ -27,5 +29,6 @@ services:
       PITWALL_TRACKS: /tracks
       PITWALL_SIM: /sim
       PITWALL_REPLAY: /replay
+      PITWALL_QUALI: /quali
       PYTHONDONTWRITEBYTECODE: "1"
     command: pytest

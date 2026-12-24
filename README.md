@@ -58,12 +58,12 @@ The two actors' READMEs list their other commands.
 
 ## Data and credits
 
-- [OpenF1](https://openf1.org): laps, tyres, pit stops, race control messages, qualifying telemetry and session weather from 2023. The race replay files in `data/replay/` are derived from it and are under its licence, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) (non-commercial, share alike).
+- [OpenF1](https://openf1.org): laps, tyres, pit stops, race control messages, qualifying telemetry and session weather from 2023. The race replay files in `data/replay/` and the qualifying laps in `public/data/quali/` are derived from it and are under its licence, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) (non-commercial, share alike).
 - [Jolpica F1 API](https://github.com/jolpica/jolpica-f1) (the Ergast successor): schedules, results, qualifying and standings.
 - [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits) (MIT): circuit outlines. The licence is in `data/tracks/LICENSE-f1-circuits.md`.
 - Fonts are self-hosted under the SIL Open Font License (`public/fonts/`).
 
-This project is not affiliated with Formula 1 or the FIA. Raw API responses are not republished here; the repository holds only derived features, odds and the app's own data.
+This project is not affiliated with Formula 1 or the FIA. Raw API responses are not republished here; the repository holds only derived features, odds, the app's own data and the processed race and qualifying files named above.
 
 ## How it was built
 
@@ -75,4 +75,4 @@ This project is not affiliated with Formula 1 or the FIA. Raw API responses are 
 
 ## Licence
 
-MIT, see `LICENSE`. The files in `data/replay/` are not covered by it: they are under CC BY-NC-SA 4.0 (see Data and credits).
+MIT, see `LICENSE`. The files in `data/replay/` and `public/data/quali/` are not covered by it: they are under CC BY-NC-SA 4.0 (see Data and credits).

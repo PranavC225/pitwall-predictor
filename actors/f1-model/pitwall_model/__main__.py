@@ -233,6 +233,9 @@ def main() -> None:
     if sys.argv[1:2] == ['replay-export']:
         from . import replay_export
         sys.exit(replay_export.main(sys.argv[2:]))
+    if sys.argv[1:2] == ['quali-export']:
+        from . import quali_export
+        sys.exit(quali_export.main(sys.argv[2:]))
     parser = argparse.ArgumentParser(prog='pitwall_model')
     parser.add_argument('command', nargs='?', choices=['dev', 'test', 'tune', 'dryrun', 'circuits', 'telemetry', 'race-pace', 'pace-fit', 'simulate'], default='dev')
     parser.add_argument('--round', default=features.CURRENT_ROUND, choices=list(features.ROUNDS))

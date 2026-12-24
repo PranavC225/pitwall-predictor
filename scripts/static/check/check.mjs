@@ -136,6 +136,7 @@ const NAV_FOR = {
   race: "Race",
   lab: "Strategy lab",
   replay: "Replay",
+  qualifying: "Qualifying",
   scoreboard: "Scoreboard",
   news: "News",
 };
@@ -279,6 +280,63 @@ await check("/replay?race=2025-06", async (page) => {
   await page.getByText("The lap data of the 2025 Miami Grand Prix is incomplete.").waitFor();
   await page.getByRole("combobox", { name: "Race" }).getByText("Choose a race").waitFor();
 });
+// Two named laps: their official times, both cars moving, and the values where the pointer is.
+await check("/qualifying?race=2024-08&a=LEC&b=PIA", async (page) => {
+  await page.getByRole("heading", { name: "Monaco Grand Prix 2024" }).waitFor();
+  const times = page.getByTestId("quali-times").getByRole("row", { name: /^Lap / });
+  const text = (await times.locator("td").allTextContents()).join(" ");
+  if (text !== "1:10.270 1:10.424 +0.154") throw new Error(`the lap times read "${text}"`);
+  const traces = page.getByTestId("quali-traces");
+  const moving = ["LEC", "PIA"].flatMap((code) => [
+    page.locator(`[data-car="${code}"]`),
+    traces.locator(`[data-cursor="${code}"]`),
+  ]);
+  const places = () => Promise.all(moving.map((g) => g.getAttribute("transform")));
+  const before = await places();
+  await page.getByRole("button", { name: "Play" }).click();
+  await page.waitForTimeout(500);
+  await page.getByRole("button", { name: "Pause" }).click();
+  if ((await places()).some((place, i) => place === before[i]))
+    throw new Error("the cars or their marks in the charts do not move");
+  await traces.getByRole("img").hover();
+  await traces.getByText(/^1,5\d\d m from the line, sector 2$/).waitFor();
+  if ((await traces.getByText(/^\d+ km\/h, throttle \d+ %, brake (on|off)$/).count()) !== 2)
+    throw new Error("the charts do not read out both drivers' values");
+  await page.getByTestId("pointed-place").waitFor();
+  await page.getByText("The same values as a table, every 100 m").click();
+  const row = page.getByRole("row", { name: /^1,500 m / });
+  const cells = (await row.locator("td").allTextContents()).join(" ");
+  if (!/^\d+ \d+ % (on|off) \d+ \d+ % (on|off)$/.test(cells))
+    throw new Error(`the table's row at 1,500 m reads "${cells}"`);
+});
+// A lap time that was deleted is marked in the table, with the official best beside it.
+await check("/qualifying?race=2023-01&a=GAS&b=VER", async (page) => {
+  const times = page.getByTestId("quali-times");
+  const cells = times.getByRole("row", { name: /^Lap / }).locator("td");
+  const text = (await cells.allTextContents()).join(" ");
+  if (text !== "1:31.818* 1:29.708 −2.110*") throw new Error(`the lap times read "${text}"`);
+  await times.getByText("* Not matched to an official qualifying time.").waitFor();
+  await times.getByText(/This lap time was deleted\. Official best: 1:32\.181\./).waitFor();
+});
+// A session or a driver that is not there is named, not replaced by another one.
+await check("/qualifying?race=2025-17", async (page) => {
+  await page
+    .getByText(/^The 2025 Azerbaijan Grand Prix is left out: .* Pick another race from the list\.$/)
+    .waitFor();
+  await page.getByRole("combobox", { name: "Race" }).getByText("Choose a race").waitFor();
+});
+await check("/qualifying?race=2024-08&a=XXX", async (page) => {
+  await page.getByText(/^XXX has no lap in this session\./).waitFor();
+  await page.getByRole("combobox", { name: "First driver" }).getByText("Choose a driver").waitFor();
+});
+// The router reads a value that looks like a number as one.
+await check("/qualifying?race=2024-08&a=44", async (page) => {
+  await page.getByText(/^44 has no lap in this session\./).waitFor();
+});
+for (const route of ["/qualifying?race=2024", "/replay?race=2024"])
+  await check(route, async (page) => {
+    await page.getByRole("combobox", { name: "Race" }).getByText("Choose a race").waitFor();
+  });
 
 await browser.close();
 server.close();
@@ -289,7 +347,7 @@ for (const r of routes) {
 }
 const kinds = [...counts].map(([k, n]) => (n > 1 ? `${k} (${n})` : k));
 console.log(
-  `checked ${checked.length} page loads under ${BASE}: ${kinds.join(", ")}, ${extra.join(", ")}, lab simulation, race replay`,
+  `checked ${checked.length} page loads under ${BASE}: ${kinds.join(", ")}, ${extra.join(", ")}, lab simulation, race replay, qualifying comparison`,
 );
 for (const f of failures) console.log(`FAIL ${f.route}\n  ${f.problems.join("\n  ")}`);
 if (failures.length) {

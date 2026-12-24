@@ -12,3 +12,16 @@ export const TRACKS = new Map(
     { points },
   ]),
 );
+
+// Circuits no longer on the calendar: loaded when a past race is opened.
+const PAST_TRACKS = import.meta.glob<Track["points"]>("/data/tracks/past/*.json", {
+  import: "points",
+});
+
+/** The outline of a past race's circuit, on the calendar or not. */
+export async function loadOutline(circuit: string): Promise<Track["points"]> {
+  const points =
+    TRACKS.get(circuit)?.points ?? (await PAST_TRACKS[`/data/tracks/past/${circuit}.json`]?.());
+  if (!points) throw new Error(`No outline of ${circuit}`);
+  return points;
+}

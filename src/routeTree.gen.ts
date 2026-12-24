@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as LabRouteImport } from './routes/lab'
 import { Route as NewsRouteImport } from './routes/news'
+import { Route as QualifyingRouteImport } from './routes/qualifying'
 import { Route as ReplayRouteImport } from './routes/replay'
 import { Route as ScoreboardRouteImport } from './routes/scoreboard'
 import { Route as DriverCodeRouteImport } from './routes/driver.$code'
@@ -35,6 +36,11 @@ const LabRoute = LabRouteImport.update({
 const NewsRoute = NewsRouteImport.update({
   id: '/news',
   path: '/news',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const QualifyingRoute = QualifyingRouteImport.update({
+  id: '/qualifying',
+  path: '/qualifying',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ReplayRoute = ReplayRouteImport.update({
@@ -87,6 +93,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/lab': typeof LabRoute
   '/news': typeof NewsRoute
+  '/qualifying': typeof QualifyingRoute
   '/replay': typeof ReplayRoute
   '/scoreboard': typeof ScoreboardRoute
   '/driver/$code': typeof DriverCodeRoute
@@ -101,6 +108,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/lab': typeof LabRoute
   '/news': typeof NewsRoute
+  '/qualifying': typeof QualifyingRoute
   '/replay': typeof ReplayRoute
   '/scoreboard': typeof ScoreboardRoute
   '/driver/$code': typeof DriverCodeRoute
@@ -116,6 +124,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/lab': typeof LabRoute
   '/news': typeof NewsRoute
+  '/qualifying': typeof QualifyingRoute
   '/replay': typeof ReplayRoute
   '/scoreboard': typeof ScoreboardRoute
   '/driver/$code': typeof DriverCodeRoute
@@ -132,6 +141,7 @@ export interface FileRouteTypes {
     | '/'
     | '/lab'
     | '/news'
+    | '/qualifying'
     | '/replay'
     | '/scoreboard'
     | '/driver/$code'
@@ -146,6 +156,7 @@ export interface FileRouteTypes {
     | '/'
     | '/lab'
     | '/news'
+    | '/qualifying'
     | '/replay'
     | '/scoreboard'
     | '/driver/$code'
@@ -160,6 +171,7 @@ export interface FileRouteTypes {
     | '/'
     | '/lab'
     | '/news'
+    | '/qualifying'
     | '/replay'
     | '/scoreboard'
     | '/driver/$code'
@@ -175,6 +187,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   LabRoute: typeof LabRoute
   NewsRoute: typeof NewsRoute
+  QualifyingRoute: typeof QualifyingRoute
   ReplayRoute: typeof ReplayRoute
   ScoreboardRoute: typeof ScoreboardRoute
   DriverCodeRoute: typeof DriverCodeRoute
@@ -207,6 +220,13 @@ declare module '@tanstack/react-router' {
       path: '/news'
       fullPath: '/news'
       preLoaderRoute: typeof NewsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/qualifying': {
+      id: '/qualifying'
+      path: '/qualifying'
+      fullPath: '/qualifying'
+      preLoaderRoute: typeof QualifyingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/replay': {
@@ -279,6 +299,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   LabRoute: LabRoute,
   NewsRoute: NewsRoute,
+  QualifyingRoute: QualifyingRoute,
   ReplayRoute: ReplayRoute,
   ScoreboardRoute: ScoreboardRoute,
   DriverCodeRoute: DriverCodeRoute,
