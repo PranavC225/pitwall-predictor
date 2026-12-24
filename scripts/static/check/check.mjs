@@ -316,14 +316,14 @@ await check("/qualifying?race=2024-08&a=LEC&b=PIA", async (page) => {
   if ((await places()).some((place, i) => place === before[i]))
     throw new Error("the cars or their marks in the charts do not move");
   await traces.getByRole("img").hover();
-  await traces.getByText(/^1,5\d\d m from the line, sector 2$/).waitFor();
+  await traces.getByText(/^1,5\d\d m from the line, sector 2, time gap [+−]?\d\.\d\d s$/).waitFor();
   if ((await traces.getByText(/^\d+ km\/h, throttle \d+ %, brake (on|off)$/).count()) !== 2)
     throw new Error("the charts do not read out both drivers' values");
   await page.getByTestId("pointed-place").waitFor();
   await page.getByText("The same values as a table, every 100 m").click();
   const row = page.getByRole("row", { name: /^1,500 m / });
   const cells = (await row.locator("td").allTextContents()).join(" ");
-  if (!/^\d+ \d+ % (on|off) \d+ \d+ % (on|off)$/.test(cells))
+  if (!/^\d+ \d+ % (on|off) \d+ \d+ % (on|off) [+−]?\d\.\d\d$/.test(cells))
     throw new Error(`the table's row at 1,500 m reads "${cells}"`);
 });
 // A lap time that was deleted is marked in the table, with the official best beside it.
@@ -383,6 +383,76 @@ for (const [route, group, shown, other] of [
     if (added !== 1)
       throw new Error(`${added} steps in the history for one choice under "${group}"`);
   });
+// The lab's setup is in the address: it opens as given, follows the controls, and Back returns to it.
+await check(
+  "/lab?round=14&stage=pre_season&cars=NOR_0S-20H.VER_undercut&rain=80&rainlap=12",
+  async (page) => {
+    const strategy = (driver) => page.getByRole("combobox", { name: `Strategy for ${driver}` });
+    const rainFrom = page.locator("#rain-from");
+    const expectSetup = async (lap) => {
+      await strategy("Lando Norris").getByText("Custom plan").waitFor();
+      await strategy("Max Verstappen").getByText("Undercut").waitFor();
+      if ((await rainFrom.inputValue()) !== lap)
+        throw new Error(`the rain does not start on ${lap}`);
+    };
+    const inAddress = (wanted) =>
+      page
+        .waitForURL((url) => url.search === wanted, { timeout: 5_000 })
+        .catch(() => {
+          throw new Error(`the address has ${new URL(page.url()).search}, not ${wanted}`);
+        });
+    const changed = "?round=14&stage=pre_season&cars=NOR_0S-20H.VER_undercut&rain=80&rainlap=15";
+    await expectSetup("12");
+    const steps = await page.evaluate(() => history.length);
+    await rainFrom.fill("15");
+    await inAddress(changed);
+    await expectSetup("15");
+    if ((await page.evaluate(() => history.length)) !== steps)
+      throw new Error("a change of the setup added a step to the history");
+    await page.getByRole("combobox", { name: "Race", exact: true }).click();
+    await page.getByRole("option", { name: /^R15 / }).click();
+    await inAddress("?stage=pre_season&round=15");
+    await strategy("Max Verstappen").getByText("Standard").waitFor();
+    await page.goBack();
+    await inAddress(changed);
+    await expectSetup("15");
+    await page.getByRole("button", { name: "Reset" }).click();
+    await inAddress("?round=14&stage=pre_season");
+  },
+);
+await check("/lab", async (page) => {
+  await page.locator("#rain-from").fill("9");
+  await page.waitForURL(/\/lab\?round=\d+&stage=\w+&rainlap=9$/, { timeout: 5_000 });
+});
+// The news filter is in the address: it opens as given, and Back undoes one choice at a time.
+await check("/news?team=ferrari&type=upgrade", async (page) => {
+  const inAddress = (wanted) =>
+    page
+      .waitForURL((url) => url.search === wanted, { timeout: 5_000 })
+      .catch(() => {
+        throw new Error(`the address has ${new URL(page.url()).search}, not ${wanted}`);
+      });
+  const teams = async () =>
+    (await page.locator("section h2").allTextContents()).map((t) => t.trim());
+  if ((await teams()).join() !== "Ferrari") throw new Error(`it shows ${await teams()}`);
+  await page.getByRole("combobox", { name: "Type" }).click();
+  await page.getByRole("option", { name: "All types" }).click();
+  await inAddress("?team=ferrari");
+  await page.getByRole("combobox", { name: "Team" }).click();
+  await page.getByRole("option", { name: "All teams" }).click();
+  await inAddress("");
+  if ((await teams()).length < 10) throw new Error(`without a filter it shows ${await teams()}`);
+  await page.goBack();
+  await inAddress("?team=ferrari");
+  await page.goBack();
+  await inAddress("?team=ferrari&type=upgrade");
+  if ((await teams()).join() !== "Ferrari") throw new Error(`Back shows ${await teams()}`);
+});
+await check("/news?team=brawn", async (page) => {
+  await page.getByText("No news matches this filter").waitFor();
+  await page.getByRole("link", { name: "Clear filter" }).click();
+  await page.locator("section h2").first().waitFor();
+});
 
 await browser.close();
 server.close();

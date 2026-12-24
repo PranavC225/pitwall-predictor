@@ -137,6 +137,114 @@ export interface Pair {
   a: QualiLap;
   b: QualiLap;
 }
+
+/** The time of B minus the time of A at the same places: above zero, B is behind. */
+export interface GapLine {
+  at: (metres: number) => number | null; // null in a sector without a line
+  parts: [metres: number, seconds: number][][]; // one line for each sector that has one
+  notes: string[]; // why a sector has none
+}
+const GAP_STEP = 10; // m between two points of the line
+// Seconds by which the speeds of a lap can run late (or early) against its timing, nearest zero first.
+const DELAYS = [0, 1, 2, 3, 4, 5, 6, 7, 8].flatMap((i) => (i ? [i / 20, -i / 20] : [0]));
+
+/** When a lap was where, by its speeds: the distance they add up to, fitted to the official times at the sector ends. */
+function lapClock(lap: QualiLap, ends: number[]) {
+  const { t, d, speed, measured, sectors, time } = lap;
+  const passed = [0, sectors[0], sectors[0] + sectors[1], time];
+  const hasHole = [0, 1, 2].map((sector) =>
+    t.some(
+      (now, i) =>
+        i > 0 &&
+        !(measured[i] && measured[i - 1]) &&
+        now > passed[sector]! &&
+        t[i - 1]! < passed[sector + 1]!,
+    ),
+  );
+  const withDelay = (delay: number) => {
+    const speeds = t.map((now) => interpolate(t, speed, now + delay));
+    let sum = 0;
+    const travelled = t.map((now, i) =>
+      i === 0 ? 0 : (sum += ((speeds[i]! + speeds[i - 1]!) / 7.2) * (now - t[i - 1]!)),
+    );
+    const fitted = passed.map((end) => interpolate(t, travelled, end));
+    let off = 0;
+    t.forEach((read, i) => {
+      const now = Math.max(read - delay, 0);
+      const sector = now <= passed[1]! ? 0 : now <= passed[2]! ? 1 : 2;
+      if (hasHole[sector]) return;
+      const [from, to] = [fitted[sector]!, fitted[sector + 1]!];
+      const share = to > from ? (interpolate(t, travelled, now) - from) / (to - from) : 0;
+      const place = ends[sector]! + share * (ends[sector + 1]! - ends[sector]!);
+      off += (place - d[i]!) ** 2;
+    });
+    return { travelled, fitted, off };
+  };
+  const { travelled, fitted } = DELAYS.map(withDelay).reduce((best, next) =>
+    next.off < best.off ? next : best,
+  );
+  return {
+    hasHole,
+    timeAt: (sector: number, metres: number) => {
+      const share = (metres - ends[sector]!) / (ends[sector + 1]! - ends[sector]!);
+      if (share <= 0) return passed[sector]!;
+      if (share >= 1) return passed[sector + 1]!;
+      const [from, to] = [fitted[sector]!, fitted[sector + 1]!];
+      return interpolate(travelled, t, from + share * (to - from));
+    },
+  };
+}
+
+/**
+ * The gap comes from the cars' speeds, not their positions: that is about twice as exact at the
+ * sector ends. One missing sample spoils it, so a sector with a hole in either lap has no line
+ * (measured in docs/work/PRA-55-replays-gap-lab-news.md).
+ */
+export function gapLine(
+  { a, b }: Pair,
+  { length, sectors }: Pick<QualiSession, "length" | "sectors">,
+): GapLine {
+  const ends = [0, ...sectors, length];
+  const clocks = [lapClock(a, ends), lapClock(b, ends)];
+  const gap = (sector: number, metres: number) =>
+    clocks[1]!.timeAt(sector, metres) - clocks[0]!.timeAt(sector, metres);
+  const missing = [0, 1, 2].map((sector) => [a, b].filter((_, i) => clocks[i]!.hasHole[sector]));
+  const known = [0, 1, 2].filter((sector) => missing[sector]!.length === 0);
+  return {
+    at: (metres) => {
+      const sector = known.find((k) => ends[k]! <= metres && metres <= ends[k + 1]!);
+      return sector === undefined ? null : gap(sector, metres);
+    },
+    parts: known.map((sector) => {
+      const [from, to] = [ends[sector]!, ends[sector + 1]!];
+      const places = Array.from(
+        { length: Math.ceil((to - from) / GAP_STEP) },
+        (_, i) => from + i * GAP_STEP,
+      );
+      return [...places, to].map((metres) => [metres, gap(sector, metres)]);
+    }),
+    notes: missing.flatMap((laps, sector) =>
+      laps.length
+        ? [
+            `No time gap in sector ${sector + 1}: some car data of ${laps.map((l) => l.name).join(" and ")} is missing.`,
+          ]
+        : [],
+    ),
+  };
+}
+
+/** The axis of the gap: zero and at most five steps, none below 0.1 s, which is how exact the gap is. */
+export function gapTicks(gaps: number[]): number[] {
+  const [low, high] = [Math.min(0, ...gaps), Math.max(0, ...gaps)];
+  for (const step of [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50]) {
+    const first = Math.floor(low / step);
+    const last = Math.max(Math.ceil(high / step), first + 1);
+    if (last - first <= 5)
+      return Array.from({ length: last - first + 1 }, (_, i) => (first + i) * step);
+  }
+  return [low, 0, high];
+}
+
 const LAP_REASON = {
   samples: "too many telemetry samples are missing",
   position: "the position data stands still or jumps",
@@ -196,9 +304,9 @@ export function lapTime(seconds: number): string {
   return ms < 60_000 ? rest : `${Math.floor(ms / 60_000)}:${rest.padStart(6, "0")}`;
 }
 /** A time difference with its sign: "+0.154", "−0.020", "0.000". */
-export function timeGap(seconds: number): string {
-  const ms = Math.round(seconds * 1000);
-  return `${ms > 0 ? "+" : ms < 0 ? "−" : ""}${(Math.abs(ms) / 1000).toFixed(3)}`;
+export function timeGap(seconds: number, digits = 3): string {
+  const rounded = +seconds.toFixed(digits);
+  return `${rounded > 0 ? "+" : rounded < 0 ? "−" : ""}${Math.abs(rounded).toFixed(digits)}`;
 }
 
 /** What to say about a lap that is not the driver's official time, or null where it is. */
@@ -211,13 +319,13 @@ export function lapNote({ part, official, deleted }: QualiLap): string | null {
     : "No official time in the data to check it against.";
 }
 
-// Lines on the dark card. B gives up its team colour when A's is too close to it.
 /** Why the faster of two laps can belong to the lower place, or null where the laps are from the same part. */
 export function partsNote({ a, b }: Pair): string | null {
   if (!a.part || !b.part || a.part === b.part) return null;
   return `These laps are from different parts of qualifying: ${a.code} in ${a.part}, ${b.code} in ${b.part}. The last part a driver reached sets the grid, so the faster lap here can belong to the lower place.`;
 }
 
+// Lines on the dark card. B gives up its team colour when A's is too close to it.
 const NEUTRAL = ["#e6e8eb", "#7f858d"];
 
 // How linear RGB is seen in full colour, without red cones and without green cones (Machado and

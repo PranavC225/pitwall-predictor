@@ -337,23 +337,36 @@ describe("a past race simulated", () => {
 
 // Metres in one second. The fastest cars reach about 103 m/s (370 km/h); the profile's noise adds up to 12 for a second.
 const TOP_SPEED = 120;
-// The stopped time is cut from the clock at a line crossing, which makes a few laps beside a cut too short.
+// The stopped time is cut from the clock at one moment for all cars, which makes a few laps beside a cut too short.
+// In 2026-06 lapped cars drove a lap of their own while the race stood still. In 2026-12 it is the source instead: its
+// start times of Lindblad's laps 4 and 5 do not fit its lap times.
 const SHORT_LAPS: Record<string, string[]> = {
   "2023-03": ["BOT lap 55", "DEV lap 55", "SAR lap 55"],
   "2024-21": ["ZHO lap 32"],
+  "2026-06": ["ALB lap 68", "HUL lap 68", "LIN lap 68", "OCO lap 68", "SAI lap 68"],
+  "2026-12": ["LIN lap 4", "LIN lap 5"],
+  "2026-19": ["HIR lap 45", "PER lap 45"],
 };
 
 describe("the races in data/replay", () => {
-  it("are the ones in the index, 2023 to 2025 only, with the source and its licence", () => {
+  it("are the ones in the index, 2023 to 2026, with the source and its licence", () => {
     const files = readdirSync(dir).filter((f) => f !== "index.json");
     expect(files.sort()).toEqual(index.races.map((r) => `${raceKey(r)}.json`).sort());
-    expect(new Set(index.races.map((r) => r.season))).toEqual(new Set([2023, 2024, 2025]));
+    expect(new Set(index.races.map((r) => r.season))).toEqual(new Set([2023, 2024, 2025, 2026]));
     expect(index.licence).toBe("CC BY-NC-SA 4.0");
     for (const f of files) {
       const race = read<ReplayRace>(`data/replay/${f}`);
       expect(race.source).toContain("OpenF1");
       expect(race.licence).toBe("CC BY-NC-SA 4.0");
     }
+  });
+
+  it("are in the order they were driven, so the page opens with the latest, and all of 2026", () => {
+    const keys = index.races.map(raceKey);
+    expect(keys).toEqual([...keys].sort());
+    expect(index.races.filter((r) => r.season === 2026).map((r) => r.round)).toEqual(
+      Array.from({ length: 23 }, (_, i) => i + 1),
+    );
   });
 
   it.each(index.races.map((r) => [raceKey(r), r] as const))("%s plays", (key, entry) => {

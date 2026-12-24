@@ -4,14 +4,24 @@ import { TeamLink } from "@/components/entity-links";
 import { EmptyState } from "@/components/page-bits";
 import { NewsSource } from "@/components/news-source";
 import { RouteNotFound } from "@/components/route-states";
+import { buttonVariants } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { pad2, utcDateTime } from "@/lib/format";
-import { newsQuery, type NewsFeedRow } from "@/lib/queries";
+import { filterNews, groupNews, newsFilterSearch, type NewsFilter } from "@/lib/news-filter";
+import { newsQuery } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
 const description =
   "Team-by-team Formula 1 news, upgrades and reliability updates, with sources and clearly labelled sample items.";
 
 export const Route = createFileRoute("/news")({
+  validateSearch: newsFilterSearch,
   loader: ({ context }) => context.queryClient.ensureQueryData(newsQuery),
   head: () => ({
     meta: [
@@ -27,17 +37,79 @@ export const Route = createFileRoute("/news")({
   notFoundComponent: RouteNotFound,
 });
 
+const ALL = "all";
+const typeLabel = (type: string) =>
+  `${type.charAt(0).toUpperCase()}${type.slice(1).replaceAll("_", " ")}`;
+const count = (n: number, noun: string) => (
+  <>
+    <span className="num text-foreground">{n}</span> {n === 1 ? noun : `${noun}s`}
+  </>
+);
+
+function FilterSelect({
+  field,
+  label,
+  all,
+  options,
+}: {
+  field: keyof NewsFilter;
+  label: string;
+  /** The choice that filters nothing. */
+  all: string;
+  options: { value: string; label: string }[];
+}) {
+  const filter = Route.useSearch();
+  const navigate = Route.useNavigate();
+  return (
+    <div className="max-sm:w-full">
+      <label htmlFor={`news-${field}`} className="label-caps">
+        {label}
+      </label>
+      <Select
+        value={filter[field] ?? ALL}
+        onValueChange={(value) =>
+          void navigate({
+            to: ".",
+            search: (prev) => ({ ...prev, [field]: value === ALL ? undefined : value }),
+            resetScroll: false,
+          })
+        }
+      >
+        <SelectTrigger id={`news-${field}`} className="mt-1 w-full sm:w-48">
+          {/* A choice from the address that the list does not have. */}
+          <SelectValue>
+            {filter[field] !== undefined && !options.some((o) => o.value === filter[field])
+              ? `Unknown: ${filter[field]}`
+              : undefined}
+          </SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={ALL}>{all}</SelectItem>
+          {options.map((o) => (
+            <SelectItem key={o.value} value={o.value}>
+              {o.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
 function NewsPage() {
   const { data: items } = useSuspenseQuery(newsQuery);
-  const groups = new Map<string, { team: NewsFeedRow["team"]; items: NewsFeedRow[] }>();
-  for (const item of items) {
-    const key = item.team_id ?? "general";
-    const group = groups.get(key);
-    if (group) group.items.push(item);
-    else groups.set(key, { team: item.team, items: [item] });
-  }
-  const ordered = [...groups.values()].sort(
-    (a, b) => (a.team?.sort_order ?? Infinity) - (b.team?.sort_order ?? Infinity),
+  const filter = Route.useSearch();
+  const shown = filterNews(items, filter);
+  const filtered = Object.values(filter).some((choice) => choice !== undefined);
+  const clear = (
+    <Link
+      to="/news"
+      search={{}}
+      resetScroll={false}
+      className={buttonVariants({ variant: "outline" })}
+    >
+      Clear filter
+    </Link>
   );
 
   return (
@@ -50,10 +122,13 @@ function NewsPage() {
             Every stored item, grouped by team. Newest first within each team.
           </p>
         </div>
-        <p className="label-caps text-muted-foreground">
-          <span className="num text-foreground">{items.length}</span> items ·{" "}
-          <span className="num text-foreground">{items.filter((n) => n.is_sample).length}</span>{" "}
-          samples
+        <p className="label-caps text-muted-foreground" role="status">
+          {filtered && items.length > 0 && (
+            <>
+              <span className="num text-foreground">{shown.length}</span> of{" "}
+            </>
+          )}
+          {count(items.length, "item")} · {count(shown.filter((n) => n.is_sample).length, "sample")}
         </p>
       </div>
       <p className="mb-4 mt-6 text-xs text-muted-foreground">
@@ -62,15 +137,50 @@ function NewsPage() {
         count once. Greyed-out items labelled “Sample” are made-up placeholders, not reporting; they
         never count.
       </p>
+      {items.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-end gap-3">
+          <FilterSelect
+            field="team"
+            label="Team"
+            all="All teams"
+            options={groupNews(items).map(({ id, team }) => ({
+              value: id,
+              label: team?.name ?? "General news",
+            }))}
+          />
+          <FilterSelect
+            field="type"
+            label="Type"
+            all="All types"
+            options={[...new Set(items.map((n) => n.type))]
+              .sort()
+              .map((type) => ({ value: type, label: typeLabel(type) }))}
+          />
+          <FilterSelect
+            field="kind"
+            label="Real or sample"
+            all="Both"
+            options={[
+              { value: "real", label: "Real news" },
+              { value: "sample", label: "Samples" },
+            ]}
+          />
+          {filtered && shown.length > 0 && clear}
+        </div>
+      )}
       {items.length === 0 ? (
         <EmptyState title="No news stored yet">
           News will appear here once it has been saved for a race.
         </EmptyState>
+      ) : shown.length === 0 ? (
+        <EmptyState title="No news matches this filter" action={clear}>
+          Choose another team or type, or show all of it again.
+        </EmptyState>
       ) : (
         <div className="grid items-start gap-4 lg:grid-cols-2">
-          {ordered.map(({ team, items: news }) => (
+          {groupNews(shown).map(({ id, team, items: news }) => (
             <section
-              key={news[0]?.team_id ?? "general"}
+              key={id}
               className="panel overflow-hidden"
               aria-label={team?.name ?? "General news"}
             >
@@ -86,7 +196,7 @@ function NewsPage() {
                   {team ? <TeamLink name={team.name}>{team.name}</TeamLink> : "General news"}
                 </h2>
                 <span className="num shrink-0 text-xs text-muted-foreground">
-                  {news.length} items
+                  {news.length} {news.length === 1 ? "item" : "items"}
                 </span>
               </div>
               <div className="divide-y divide-border">

@@ -622,6 +622,213 @@
    "date": "2025-12-07",
    "laps": 58,
    "sim": true
+  },
+  {
+   "season": 2026,
+   "round": 1,
+   "name": "Australian Grand Prix",
+   "circuit": "albert-park",
+   "date": "2026-03-08",
+   "laps": 58,
+   "sim": true
+  },
+  {
+   "season": 2026,
+   "round": 2,
+   "name": "Chinese Grand Prix",
+   "circuit": "shanghai",
+   "date": "2026-03-15",
+   "laps": 56,
+   "sim": true
+  },
+  {
+   "season": 2026,
+   "round": 3,
+   "name": "Japanese Grand Prix",
+   "circuit": "suzuka",
+   "date": "2026-03-29",
+   "laps": 53,
+   "sim": true
+  },
+  {
+   "season": 2026,
+   "round": 4,
+   "name": "Miami Grand Prix",
+   "circuit": "miami",
+   "date": "2026-05-03",
+   "laps": 57,
+   "sim": true
+  },
+  {
+   "season": 2026,
+   "round": 5,
+   "name": "Canadian Grand Prix",
+   "circuit": "montreal",
+   "date": "2026-05-24",
+   "laps": 68,
+   "sim": true
+  },
+  {
+   "season": 2026,
+   "round": 6,
+   "name": "Monaco Grand Prix",
+   "circuit": "monaco",
+   "date": "2026-06-07",
+   "laps": 78,
+   "sim": true
+  },
+  {
+   "season": 2026,
+   "round": 7,
+   "name": "Barcelona Grand Prix",
+   "circuit": "barcelona",
+   "date": "2026-06-14",
+   "laps": 66,
+   "sim": true
+  },
+  {
+   "season": 2026,
+   "round": 8,
+   "name": "Austrian Grand Prix",
+   "circuit": "red-bull-ring",
+   "date": "2026-06-28",
+   "laps": 71,
+   "sim": true
+  },
+  {
+   "season": 2026,
+   "round": 9,
+   "name": "British Grand Prix",
+   "circuit": "silverstone",
+   "date": "2026-07-05",
+   "laps": 52,
+   "sim": true
+  },
+  {
+   "season": 2026,
+   "round": 10,
+   "name": "Belgian Grand Prix",
+   "circuit": "spa",
+   "date": "2026-07-19",
+   "laps": 44,
+   "sim": true
+  },
+  {
+   "season": 2026,
+   "round": 11,
+   "name": "Hungarian Grand Prix",
+   "circuit": "hungaroring",
+   "date": "2026-07-26",
+   "laps": 70,
+   "sim": true
+  },
+  {
+   "season": 2026,
+   "round": 12,
+   "name": "Dutch Grand Prix",
+   "circuit": "zandvoort",
+   "date": "2026-08-23",
+   "laps": 72,
+   "sim": true
+  },
+  {
+   "season": 2026,
+   "round": 13,
+   "name": "Italian Grand Prix",
+   "circuit": "monza",
+   "date": "2026-09-06",
+   "laps": 53,
+   "sim": true
+  },
+  {
+   "season": 2026,
+   "round": 14,
+   "name": "Spanish Grand Prix",
+   "circuit": "madring",
+   "date": "2026-09-13",
+   "laps": 57,
+   "sim": true
+  },
+  {
+   "season": 2026,
+   "round": 15,
+   "name": "Azerbaijan Grand Prix",
+   "circuit": "baku",
+   "date": "2026-09-26",
+   "laps": 51,
+   "sim": true
+  },
+  {
+   "season": 2026,
+   "round": 16,
+   "name": "Bahrain Grand Prix in Malaysia",
+   "circuit": "sepang",
+   "date": "2026-10-04",
+   "laps": 55,
+   "sim": true
+  },
+  {
+   "season": 2026,
+   "round": 17,
+   "name": "Singapore Grand Prix",
+   "circuit": "marina-bay",
+   "date": "2026-10-11",
+   "laps": 62,
+   "sim": true
+  },
+  {
+   "season": 2026,
+   "round": 18,
+   "name": "United States Grand Prix",
+   "circuit": "cota",
+   "date": "2026-10-25",
+   "laps": 56,
+   "sim": true
+  },
+  {
+   "season": 2026,
+   "round": 19,
+   "name": "Mexico City Grand Prix",
+   "circuit": "mexico-city",
+   "date": "2026-11-01",
+   "laps": 71,
+   "sim": true
+  },
+  {
+   "season": 2026,
+   "round": 20,
+   "name": "Brazilian Grand Prix",
+   "circuit": "interlagos",
+   "date": "2026-11-08",
+   "laps": 71,
+   "sim": true
+  },
+  {
+   "season": 2026,
+   "round": 21,
+   "name": "Las Vegas Grand Prix",
+   "circuit": "las-vegas",
+   "date": "2026-11-22",
+   "laps": 50,
+   "sim": true
+  },
+  {
+   "season": 2026,
+   "round": 22,
+   "name": "Qatar Grand Prix",
+   "circuit": "lusail",
+   "date": "2026-11-29",
+   "laps": 57,
+   "sim": true
+  },
+  {
+   "season": 2026,
+   "round": 23,
+   "name": "Abu Dhabi Grand Prix",
+   "circuit": "yas-marina",
+   "date": "2026-12-06",
+   "laps": 58,
+   "sim": true
   }
  ],
  "left_out": [
