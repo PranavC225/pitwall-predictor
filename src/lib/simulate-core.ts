@@ -2,7 +2,17 @@
 // the same random draws, once at the baseline and once with the user's changes, and the published odds moved by the
 // ratio of the two (docs/SPEC.md, race simulator: the simulator does not replace the model's odds). With every
 // control at its baseline the result is the published odds themselves.
-import { runRaces, WET_SKILL_REF, type SimSettings } from "./sim-engine";
+import {
+  MAX_STOPS,
+  runRaces,
+  traceRace,
+  WET_SKILL_REF,
+  type RaceTrace,
+  type RunSettings,
+  type RunStats,
+  type SimSettings,
+  type Stint,
+} from "./sim-engine";
 
 export const STRATEGIES = [
   { id: "standard", label: "Standard" },
@@ -33,10 +43,43 @@ export interface SimParams {
   sc_prob: number;
   n_sims: number;
 }
+/** The strategy lab's controls: the public contract's, plus the ones only the lab offers. */
+export interface LabParams extends SimParams {
+  stints?: Record<string, Stint[]>; // exact plans by driver code, in place of their strategies
+  rain_from?: number | undefined; // first wet lap; drawn per race when unset
+  rain_intensity?: number | undefined; // RAIN_INTENSITIES; 1 when unset
+  sc_lap?: number | undefined; // a safety car on this lap, on top of the drawn ones
+}
+/** Assumed, not fitted: how far each kind of rain scales the simulator's wet effects. */
+export const RAIN_INTENSITIES = [
+  { value: 0.5, label: "Light" },
+  { value: 1, label: "Steady" },
+  { value: 1.5, label: "Heavy" },
+] as const;
+
 export interface SimResult {
   driver_id: string;
   p_win: number;
   p_podium: number;
+}
+/** The simulated race the lab draws, its drivers in finishing order. */
+export interface LabRace {
+  laps: number;
+  safetyCar: number[];
+  rainFrom: number | null;
+  drivers: {
+    code: string;
+    positions: number[]; // grid slot, then the place after each completed lap
+    start: string;
+    stops: { lap: number; compound: string }[];
+    finish: number;
+    meanFinish: number; // over every simulated race
+    change: number; // meanFinish less the baseline's: negative is further up
+  }[];
+}
+export interface LabResult {
+  odds: SimResult[];
+  race: LabRace | null; // null where no settings were exported
 }
 /** The controls' starting values: the weekend's rain forecast and the circuit's safety-car chance. */
 export interface Baseline {
@@ -135,12 +178,47 @@ export function simulationInputs(args: {
 
 const same = (a: number, b: number) => Math.abs(a - b) < 0.005;
 
-export function isBaseline(params: SimParams, baseline: Baseline): boolean {
+export function isBaseline(params: LabParams, baseline: Baseline): boolean {
   return (
     Object.values(params.strategies).every((s) => !s || s === "standard") &&
+    Object.keys(params.stints ?? {}).length === 0 &&
     same(params.rain_prob, baseline.rain_prob) &&
-    same(params.sc_prob, baseline.sc_prob)
+    same(params.sc_prob, baseline.sc_prob) &&
+    params.rain_from === undefined &&
+    (params.rain_intensity ?? 1) === 1 &&
+    params.sc_lap === undefined
   );
+}
+
+/** "MEDIUM" as "Medium". */
+export function compoundLabel(compound: string): string {
+  return compound.charAt(0) + compound.slice(1).toLowerCase();
+}
+
+/** Where a custom plan starts from: the plan past finishers used most. */
+export function startingPlan(settings: SimSettings): Stint[] {
+  const common = [...settings.plans].sort((a, b) => b.count - a.count)[0];
+  return common?.stints ?? [[0, "MEDIUM"]];
+}
+
+/** Why a chosen lap cannot be used in a race of this many laps, or null if it can. */
+export function lapProblem(lap: number, laps: number): string | null {
+  return Number.isInteger(lap) && lap >= 2 && lap <= laps - 1
+    ? null
+    : `Choose a lap from 2 to ${laps - 1}.`;
+}
+
+/** Why a plan cannot be run in a race of this many laps, or null if it can. */
+export function planProblem(plan: Stint[], laps: number): string | null {
+  const stops = plan.slice(1).map(([lap]) => lap);
+  if (stops.length > MAX_STOPS) return `At most ${MAX_STOPS} stops.`;
+  if (stops.some((lap) => lapProblem(lap, laps))) {
+    return `Stops must be on laps 2 to ${laps - 1}.`;
+  }
+  if (stops.some((lap, k) => k > 0 && lap <= stops[k - 1]!)) {
+    return "Each stop must come after the one before it.";
+  }
+  return null;
 }
 
 /** Podium odds summing to total (3, or the field size), each between the driver's win odds and 1, in proportion
@@ -161,16 +239,25 @@ export function fitPodium(target: number[], floor: number[], total: number): num
   return out;
 }
 
-/** A what-if's odds for every driver of the field (simulate's result). */
-export function whatIf(inputs: SimulationInputs, params: SimParams): SimResult[] {
-  const { field, settings, baseline } = inputs;
-  if (!settings || isBaseline(params, baseline)) {
-    return field.map((f) => ({
-      driver_id: f.driver_id,
-      p_win: round(f.p_win),
-      p_podium: round(f.p_podium),
-    }));
-  }
+interface Runs {
+  n: number;
+  seed: number;
+  run: RunSettings; // the user's side
+  base: RunStats;
+  changed: RunStats;
+}
+
+function storedOdds(field: StoredOdds[]): SimResult[] {
+  return field.map((f) => ({
+    driver_id: f.driver_id,
+    p_win: round(f.p_win),
+    p_podium: round(f.p_podium),
+  }));
+}
+
+/** Both sides of a what-if, on the same random draws; at the baseline they are one run. */
+function runBoth(inputs: SimulationInputs, settings: SimSettings, params: LabParams): Runs {
+  const { field, baseline } = inputs;
   const n = Math.min(Math.max(1, params.n_sims), MAX_SIMS);
   const byCode = new Map(field.map((f) => [f.code, f]));
   const wetSkill = settings.drivers.map(
@@ -178,25 +265,32 @@ export function whatIf(inputs: SimulationInputs, params: SimParams): SimResult[]
   );
   const seed = hashString(`${inputs.seedKey}|${n}`);
   const hazard = settings.params.sc_hazard;
-  const base = runRaces(
-    settings,
-    { rainProb: baseline.rain_prob, wetSkill, scHazard: hazard, strategies: [] },
-    n,
-    seed,
-  );
-  const changed = runRaces(
-    settings,
-    {
-      rainProb: params.rain_prob,
-      wetSkill,
-      scHazard: same(params.sc_prob, baseline.sc_prob)
-        ? hazard
-        : scHazard(params.sc_prob, settings.laps),
-      strategies: settings.drivers.map((d) => params.strategies[d.driver_code]),
-    },
-    n,
-    seed,
-  );
+  const baseRun: RunSettings = {
+    rainProb: baseline.rain_prob,
+    wetSkill,
+    scHazard: hazard,
+    strategies: [],
+  };
+  const base = runRaces(settings, baseRun, n, seed);
+  if (isBaseline(params, baseline)) return { n, seed, run: baseRun, base, changed: base };
+  const run: RunSettings = {
+    rainProb: params.rain_prob,
+    wetSkill,
+    scHazard: same(params.sc_prob, baseline.sc_prob)
+      ? hazard
+      : scHazard(params.sc_prob, settings.laps),
+    strategies: settings.drivers.map((d) => params.strategies[d.driver_code]),
+    stints: settings.drivers.map((d) => params.stints?.[d.driver_code]),
+    rainFrom: params.rain_from,
+    rainIntensity: params.rain_intensity,
+    scLap: params.sc_lap,
+  };
+  return { n, seed, run, base, changed: runRaces(settings, run, n, seed) };
+}
+
+/** The published odds moved by the ratio of the two sides' simulated chances. */
+function movedOdds(field: StoredOdds[], settings: SimSettings, runs: Runs): SimResult[] {
+  const { n, base, changed } = runs;
   // One simulated race's worth of each outcome on both sides, so a driver the simulator never puts first keeps odds.
   const a = 1 / n;
   const index = new Map(settings.drivers.map((d, i) => [d.driver_code, i]));
@@ -217,4 +311,55 @@ export function whatIf(inputs: SimulationInputs, params: SimParams): SimResult[]
     p_win: round(pWin[i]!),
     p_podium: round(podium[i]!),
   }));
+}
+
+/** A what-if's odds for every driver of the field (simulate's result). */
+export function whatIf(inputs: SimulationInputs, params: LabParams): SimResult[] {
+  const { field, settings, baseline } = inputs;
+  if (!settings || isBaseline(params, baseline)) return storedOdds(field);
+  return movedOdds(field, settings, runBoth(inputs, settings, params));
+}
+
+/** The race whose finishing order is closest to every car's average finish. */
+function typicalRace(stats: RunStats, n: number): number {
+  const d = stats.meanFinish.length;
+  let best = 0;
+  let least = Infinity;
+  for (let s = 0; s < n; s++) {
+    let sum = 0;
+    for (let i = 0; i < d; i++) sum += (stats.finishes[s * d + i]! - stats.meanFinish[i]!) ** 2;
+    if (sum < least) {
+      least = sum;
+      best = s;
+    }
+  }
+  return best;
+}
+
+/** The lab's run: whatIf's odds, a typical race of the user's side and each driver's change in average finish. */
+export function labRun(inputs: SimulationInputs, params: LabParams): LabResult {
+  const { field, settings, baseline } = inputs;
+  if (!settings) return { odds: storedOdds(field), race: null };
+  const runs = runBoth(inputs, settings, params);
+  const { n, seed, run, base, changed } = runs;
+  const trace: RaceTrace = traceRace(settings, run, typicalRace(changed, n), seed);
+  return {
+    odds: isBaseline(params, baseline) ? storedOdds(field) : movedOdds(field, settings, runs),
+    race: {
+      laps: settings.laps,
+      safetyCar: trace.safetyCar,
+      rainFrom: trace.rainFrom,
+      drivers: settings.drivers
+        .map((d, i) => ({
+          code: d.driver_code,
+          positions: trace.positions[i]!,
+          start: trace.start[i]!,
+          stops: trace.stops[i]!,
+          finish: trace.finish[i]!,
+          meanFinish: changed.meanFinish[i]!,
+          change: changed.meanFinish[i]! - base.meanFinish[i]!,
+        }))
+        .sort((a, b) => a.finish - b.finish),
+    },
+  };
 }

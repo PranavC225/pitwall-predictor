@@ -219,6 +219,26 @@ for (const route of extra) await check(route);
 await check("/lab#simulate", async (page) => {
   await page.getByRole("button", { name: "Run simulation" }).click();
   await page.getByText("Simulated odds").first().waitFor({ timeout: 15_000 });
+  // The lab's own controls: a custom plan, rain and a safety car on chosen laps, then the lap chart.
+  const run = page.getByRole("button", { name: "Run simulation" });
+  await page.getByLabel("Rain starts on lap").fill("20");
+  await page.getByLabel("Safety car on lap", { exact: true }).fill("999");
+  if (!(await run.isDisabled())) throw new Error("the lab runs with a safety car after the race");
+  await page.getByLabel("Safety car on lap", { exact: true }).fill("12");
+  await page
+    .getByLabel(/^Strategy for /)
+    .first()
+    .click();
+  await page.getByRole("option", { name: "Custom plan" }).click();
+  await page.getByLabel(/^Lap of stop 1 for /).fill("999");
+  await page
+    .getByRole("group", { name: /^Custom plan for / })
+    .getByRole("alert")
+    .waitFor();
+  if (!(await run.isDisabled())) throw new Error("the lab runs with a stop after the race");
+  await page.getByLabel(/^Lap of stop 1 for /).fill("8");
+  await run.click();
+  await page.getByTestId("lap-chart").getByText("rain from lap 20").waitFor({ timeout: 15_000 });
 });
 
 await browser.close();

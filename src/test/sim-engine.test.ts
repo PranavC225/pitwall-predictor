@@ -1,7 +1,15 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { identity, resolve, runRaces, type RunSettings, type SimSettings } from "@/lib/sim-engine";
+import {
+  identity,
+  resolve,
+  runRaces,
+  traceRace,
+  type RunSettings,
+  type SimSettings,
+  type Stint,
+} from "@/lib/sim-engine";
 
 // Written by `python -m pitwall_model sim-export --parity` from the Python engine (actors/f1-model).
 interface ParityCase {
@@ -112,5 +120,99 @@ describe("settings share their random draws", () => {
     );
     expect(skilled).toEqual(base);
     expect(runRaces(c.setup, settingsOf(c), 500, 4)).not.toEqual(base);
+  });
+});
+
+describe("the lab's own settings", () => {
+  const c = fixture.cases[0]!; // a dry race on a known grid
+  const base = settingsOf(c);
+  const d = c.setup.drivers.length;
+  const noDnf: SimSettings = {
+    ...c.setup,
+    drivers: c.setup.drivers.map((x) => ({ ...x, dnf_hazard: 0 })),
+  };
+  const traces = (settings: SimSettings, run: RunSettings, races = 40) =>
+    Array.from({ length: races }, (_, race) => traceRace(settings, run, race, 5));
+
+  it("an intensity of 1 and the race's own draws change nothing", () => {
+    const wet = { ...base, rainProb: 0.6 };
+    const explicit = {
+      ...wet,
+      rainIntensity: 1,
+      stints: [],
+      rainFrom: undefined,
+      scLap: undefined,
+    };
+    expect(runRaces(c.setup, explicit, 500, 3)).toEqual(runRaces(c.setup, wet, 500, 3));
+  });
+
+  it("a set plan stops on its exact laps for its exact compounds, safety car or not", () => {
+    const stints: (Stint[] | undefined)[] = [];
+    stints[4] = [
+      [0, "HARD"],
+      [11, "SOFT"],
+      [12, "MEDIUM"],
+      [40, "SOFT"],
+    ];
+    for (const t of traces(noDnf, { ...base, rainProb: 0, scHazard: 0.05, stints })) {
+      expect(t.start[4]).toBe("HARD");
+      expect(t.stops[4]).toEqual([
+        { lap: 11, compound: "SOFT" },
+        { lap: 12, compound: "MEDIUM" },
+        { lap: 40, compound: "SOFT" },
+      ]);
+    }
+  });
+
+  it("rain starts on the lap chosen, and heavier rain slows the race more", () => {
+    for (const t of traces(noDnf, { ...base, rainProb: 1, rainFrom: 23 })) {
+      expect(t.rainFrom).toBe(23);
+      for (const stops of t.stops) {
+        const inters = stops.filter((x) => x.compound === "INTERMEDIATE");
+        expect(inters).toHaveLength(1);
+        expect(inters[0]!.lap).toBeGreaterThanOrEqual(23);
+        expect(inters[0]!.lap).toBeLessThanOrEqual(25);
+      }
+    }
+    const neutral = (rainIntensity: number) =>
+      runRaces(c.setup, { ...base, rainProb: 1, rainFrom: 5, rainIntensity }, 3000, 3).neutral;
+    expect(neutral(0.5)).toBeLessThan(neutral(1));
+    expect(neutral(1)).toBeLessThan(neutral(1.5));
+  });
+
+  it("no rain start applies in a race that stays dry", () => {
+    const dry = { ...base, rainProb: 0 };
+    expect(runRaces(c.setup, { ...dry, rainFrom: 10 }, 300, 3)).toEqual(
+      runRaces(c.setup, dry, 300, 3),
+    );
+  });
+
+  it("a safety car on the chosen lap comes out in every race, for its usual length", () => {
+    const length = c.setup.params.sc_laps;
+    for (const t of traces(c.setup, { ...base, scHazard: 0, scLap: 30 })) {
+      expect(t.safetyCar).toEqual(Array.from({ length }, (_, k) => 30 + k));
+    }
+    for (const t of traces(c.setup, { ...base, scHazard: 0.1, scLap: 30 })) {
+      expect(t.safetyCar).toContain(30);
+    }
+  });
+
+  it("a traced race runs from the grid to the finishing order of the same race in a run", () => {
+    const n = 25;
+    const stats = runRaces(c.setup, base, n, 5);
+    traces(c.setup, base, n).forEach((t, race) => {
+      const finish = Array.from(stats.finishes.slice(race * d, (race + 1) * d));
+      expect(t.finish).toEqual(finish);
+      t.positions.forEach((laps, i) => {
+        expect(laps[0]).toBe(c.setup.drivers[i]!.grid);
+        if (laps.length === c.setup.laps + 1) expect(laps.at(-1)).toBe(finish[i]);
+      });
+      for (let lap = 0; lap <= c.setup.laps; lap++) {
+        const running = t.positions.flatMap((laps) => laps[lap] ?? []).sort((a, b) => a - b);
+        expect(running).toEqual(running.map((_, r) => r + 1));
+      }
+    });
+    const mean = stats.meanFinish.reduce((a, b) => a + b, 0) / d;
+    expect(mean).toBeCloseTo((d + 1) / 2, 10);
   });
 });
