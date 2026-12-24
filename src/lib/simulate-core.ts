@@ -80,6 +80,7 @@ export interface LabRace {
 }
 export interface LabResult {
   odds: SimResult[];
+  margin: number; // the change in win odds that chance alone can make, the largest of all drivers'
   race: LabRace | null; // null where no settings were exported
 }
 /** The controls' starting values: the weekend's rain forecast and the circuit's safety-car chance. */
@@ -222,22 +223,21 @@ export function planProblem(plan: Stint[], laps: number): string | null {
   return null;
 }
 
-/** Podium odds summing to total (3, or the field size), each between the driver's win odds and 1, in proportion
- * to target elsewhere. */
-export function fitPodium(target: number[], floor: number[], total: number): number[] {
-  let out = target.map((t, i) => Math.min(Math.max(t, floor[i]!), 1));
-  for (let iter = 0; iter < 100; iter++) {
-    const pinned = out.map((v, i) => v >= 1 || v <= floor[i]!);
-    const fixed = out.reduce((s, v, i) => s + (pinned[i] ? v : 0), 0);
-    const free = out.reduce((s, v, i) => s + (pinned[i] ? 0 : v), 0);
-    if (free <= 0) break;
-    const scale = (total - fixed) / free;
-    const next = out.map((v, i) => (pinned[i] ? v : Math.min(Math.max(v * scale, floor[i]!), 1)));
-    const done = next.every((v, i) => Math.abs(v - out[i]!) < 1e-12);
-    out = next;
-    if (done) break;
+/** Chances summing to total (3, or the field size): each driver's odds (p / (1 - p)) times one shared factor, and
+ * never below the driver's win chance. Scaling odds rather than chances keeps every chance under 1. */
+export function fitPodium(odds: number[], floor: number[], total: number): number[] {
+  if (total >= odds.length) return odds.map(() => 1);
+  const at = (logFactor: number) => {
+    const factor = Math.exp(logFactor);
+    return odds.map((o, i) => Math.max(1 - 1 / (1 + factor * o), floor[i]!));
+  };
+  let [low, high] = [-30, 30];
+  for (let iter = 0; iter < 60; iter++) {
+    const middle = (low + high) / 2;
+    if (at(middle).reduce((s, v) => s + v, 0) < total) low = middle;
+    else high = middle;
   }
-  return out;
+  return at((low + high) / 2);
 }
 
 interface Runs {
@@ -289,21 +289,24 @@ function runBoth(inputs: SimulationInputs, settings: SimSettings, params: LabPar
   return { n, seed, run, base, changed: runRaces(settings, run, n, seed) };
 }
 
-/** The published odds moved by the ratio of the two sides' simulated chances. */
+/** The published odds moved by what the settings change in the simulator: win chances by the ratio of the two
+ * sides' chances, podium odds by the ratio of their odds, since a ratio of chances can push a chance past 1. */
 function movedOdds(field: StoredOdds[], settings: SimSettings, runs: Runs): SimResult[] {
   const { n, base, changed } = runs;
   // One simulated race's worth of each outcome on both sides, so a driver the simulator never puts first keeps odds.
   const a = 1 / n;
   const index = new Map(settings.drivers.map((d, i) => [d.driver_code, i]));
-  const ratio = (code: string, ours: number[], theirs: number[]) => {
+  const ratio = (code: string, value: (stats: RunStats, i: number) => number) => {
     const i = index.get(code);
-    return i === undefined ? 1 : (ours[i]! + a) / (theirs[i]! + a);
+    return i === undefined ? 1 : value(changed, i) / value(base, i);
   };
-  const win = field.map((f) => f.p_win * ratio(f.code, changed.pWin, base.pWin));
+  const win = field.map((f) => f.p_win * ratio(f.code, (stats, i) => stats.pWin[i]! + a));
   const winTotal = win.reduce((s, v) => s + v, 0);
   const pWin = win.map((v) => v / winTotal);
+  const podiumOdds = (stats: RunStats, i: number) =>
+    (stats.pPodium[i]! + a) / (1 - stats.pPodium[i]! + a);
   const podium = fitPodium(
-    field.map((f) => f.p_podium * ratio(f.code, changed.pPodium, base.pPodium)),
+    field.map((f) => (f.p_podium / (1 - f.p_podium)) * ratio(f.code, podiumOdds)),
     pWin,
     Math.min(3, field.length),
   );
@@ -319,6 +322,28 @@ export function whatIf(inputs: SimulationInputs, params: LabParams): SimResult[]
   const { field, settings, baseline } = inputs;
   if (!settings || isBaseline(params, baseline)) return storedOdds(field);
   return movedOdds(field, settings, runBoth(inputs, settings, params));
+}
+
+/** The change in win odds that the draws alone can make at n races: 1.96 standard errors, the largest over the field.
+ * Both sides share their draws, so only races won on one side and not on the other add to the error. */
+function winMargin(field: StoredOdds[], settings: SimSettings, runs: Runs, odds: SimResult[]) {
+  const { n, base, changed } = runs;
+  const d = settings.drivers.length;
+  const index = new Map(settings.drivers.map((x, i) => [x.driver_code, i]));
+  const errors = field.map((f, k) => {
+    const i = index.get(f.code);
+    if (i === undefined) return 0;
+    let [before, after, differ] = [1, 1, 0]; // movedOdds adds one race to each side
+    for (let s = 0; s < n; s++) {
+      const wonBefore = base.finishes[s * d + i] === 1;
+      const wonAfter = changed.finishes[s * d + i] === 1;
+      if (wonBefore) before++;
+      if (wonAfter) after++;
+      if (wonBefore !== wonAfter) differ++;
+    }
+    return odds[k]!.p_win * Math.sqrt(differ / (before * after));
+  });
+  return 1.96 * Math.max(...errors);
 }
 
 /** The race whose finishing order is closest to every car's average finish. */
@@ -340,12 +365,14 @@ function typicalRace(stats: RunStats, n: number): number {
 /** The lab's run: whatIf's odds, a typical race of the user's side and each driver's change in average finish. */
 export function labRun(inputs: SimulationInputs, params: LabParams): LabResult {
   const { field, settings, baseline } = inputs;
-  if (!settings) return { odds: storedOdds(field), race: null };
+  if (!settings) return { odds: storedOdds(field), margin: 0, race: null };
   const runs = runBoth(inputs, settings, params);
   const { n, seed, run, base, changed } = runs;
   const trace: RaceTrace = traceRace(settings, run, typicalRace(changed, n), seed);
+  const odds = isBaseline(params, baseline) ? storedOdds(field) : movedOdds(field, settings, runs);
   return {
-    odds: isBaseline(params, baseline) ? storedOdds(field) : movedOdds(field, settings, runs),
+    odds,
+    margin: winMargin(field, settings, runs, odds),
     race: {
       laps: settings.laps,
       safetyCar: trace.safetyCar,

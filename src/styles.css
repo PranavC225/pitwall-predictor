@@ -211,6 +211,17 @@
   color: var(--muted-foreground);
 }
 
+/* Text that shows up only when the wait gets long; without script, so it works while the script loads. */
+@utility appear-late {
+  animation: appear-late 1ms 8s both;
+}
+
+@keyframes appear-late {
+  from {
+    visibility: hidden;
+  }
+}
+
 @layer base {
   * {
     border-color: var(--color-border);
@@ -219,6 +230,15 @@
   :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
+  }
+
+  /* High-contrast mode drops the fill that marks the chosen tab, speed or driver. */
+  @media (forced-colors: active) {
+    [aria-current="page"],
+    [aria-pressed="true"] {
+      text-decoration: underline 2px;
+      text-underline-offset: 4px;
+    }
   }
 
   body {

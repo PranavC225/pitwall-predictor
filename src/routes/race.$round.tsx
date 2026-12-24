@@ -10,7 +10,7 @@ import { PythonCheck } from "@/components/python-check";
 import { ResultEntry } from "@/components/result-entry";
 import { NewsSource } from "@/components/news-source";
 import { OddsRow, type FactorChip, type NewsNote } from "@/components/odds-row";
-import { RouteError, RouteNotFound } from "@/components/route-states";
+import { MissingData, RouteNotFound } from "@/components/route-states";
 import { Button } from "@/components/ui/button";
 import { WeatherCard } from "@/components/weather-card";
 import {
@@ -42,8 +42,8 @@ import { calendarQuery, driversQuery, raceQuery } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
 const searchSchema = z.object({
-  stage: z.string().optional(),
-  variant: z.string().optional(),
+  stage: z.string().optional().catch(undefined),
+  variant: z.string().optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/race/$round")({
@@ -75,7 +75,6 @@ export const Route = createFileRoute("/race/$round")({
     };
   },
   component: RacePage,
-  errorComponent: RouteError,
   notFoundComponent: RouteNotFound,
 });
 
@@ -156,17 +155,20 @@ function RacePage() {
 
   const rows = [...current].sort((a, b) => b.p_win - a.p_win);
   const maxWin = Math.max(0.01, ...rows.map((r) => r.p_win));
+  /** The other stages the model has not sent odds for. */
+  const pendingStages = STAGES.filter((s) => s !== stage && !stagesWithOdds.has(s));
   const favourite = rows[0] ? driverById.get(rows[0].driver_id) : undefined;
   const producedBy = rows[0]
     ? { version: rows[0].model_version, at: rows[0].generated_at ?? rows[0].created_at }
     : null;
-  const hasPrev = cal.races.some((r) => r.round === round - 1);
-  const hasNext = cal.races.some((r) => r.round === round + 1);
+  const prevRace = cal.races.find((r) => r.round === round - 1);
+  const nextRace = cal.races.find((r) => r.round === round + 1);
   const stageNews = news.filter(
     (n) => (isStage(n.stage) ? STAGES.indexOf(n.stage) : 1) <= stageIdx,
   );
   // Samples only step aside at a stage where a real item is listed.
   const countedIds = new Set(newsForRace(news, race.id, stage).map((n) => n.id));
+  const samplesCount = stageNews.some((n) => n.is_sample && countedIds.has(n.id));
   const samplesRetired = stageNews.some((n) => !countedIds.has(n.id));
   const newsFor = (driverId: string, teamId: string): { notes: NewsNote[]; capped: boolean } => {
     const totals = new Map<string, number>();
@@ -225,20 +227,24 @@ function RacePage() {
               <FlaskConical className="size-3.5" aria-hidden /> Strategy lab
             </Link>
           </Button>
-          {hasPrev ? (
+          {prevRace ? (
             <Button asChild variant="outline" size="icon" className="size-9">
               <Link
                 to="/race/$round"
                 params={{ round: String(round - 1) }}
-                aria-label="Previous round"
+                aria-label={`Previous round: ${prevRace.name}`}
               >
                 <ChevronLeft className="size-4" />
               </Link>
             </Button>
           ) : null}
-          {hasNext ? (
+          {nextRace ? (
             <Button asChild variant="outline" size="icon" className="size-9">
-              <Link to="/race/$round" params={{ round: String(round + 1) }} aria-label="Next round">
+              <Link
+                to="/race/$round"
+                params={{ round: String(round + 1) }}
+                aria-label={`Next round: ${nextRace.name}`}
+              >
                 <ChevronRight className="size-4" />
               </Link>
             </Button>
@@ -248,6 +254,8 @@ function RacePage() {
 
       <PythonCheck />
       <ResultEntry race={race} drivers={drivers} />
+
+      <MissingData missing={data.missing} queryKey={raceQuery(round).queryKey} />
 
       <div className="mt-6 grid gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
         <aside className="grid content-start gap-4 sm:grid-cols-2 lg:grid-cols-1">
@@ -337,9 +345,16 @@ function RacePage() {
               </ul>
             )}
             <p className="mt-3 text-xs text-muted-foreground">
-              Switch to “With news” to apply these to the odds. Each item moves a rating by its size
-              × confidence; together they can move one factor by at most{" "}
-              <span className="num">±{NEWS_CAP.toFixed(2)}</span> per driver.
+              {stageNews.length === 0 || rows.length === 0
+                ? ""
+                : variant === "news"
+                  ? "These are applied to the odds shown. "
+                  : "Switch to “With news” to apply these to the odds. "}
+              Each item moves a rating by its size × confidence; together they can move one factor
+              by at most <span className="num">±{NEWS_CAP.toFixed(2)}</span> per driver.
+              {samplesCount
+                ? " Until real news arrives, the “With news” odds include the made-up sample items."
+                : ""}
               {samplesRetired
                 ? " This race has real news, so the greyed-out sample items no longer count."
                 : ""}
@@ -393,19 +408,39 @@ function RacePage() {
               </Link>
             </nav>
           </div>
+          <p className="mt-2 px-1 text-xs text-muted-foreground">
+            Base: the model's odds. With news: the same odds, moved by the news items on this page.
+            {pendingStages.map((s) => ` ${stageArrival(s, race)}.`)}
+          </p>
+          <p className="sr-only" role="status">
+            {STAGE_LABEL[stage]}, {variant === "news" ? "with news" : "base"}:{" "}
+            {rows[0] && favourite
+              ? `${favourite.name} is the favourite at ${pct(rows[0].p_win)} to win.`
+              : `${stageArrival(stage, race)}.`}
+          </p>
 
-          <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2 px-1">
+          <div className="mt-4 px-1">
             <h2 id="odds-heading" className="section-title">
               Win &amp; podium odds
             </h2>
-            <p className="text-xs text-muted-foreground">
-              {prevStage
-                ? `Arrows: change in points since ${STAGE_LABEL[prevStage]}.`
-                : "No earlier model odds to compare."}{" "}
-              Chips: top 3 factors vs the field average
-              {fromModel ? ", in log-odds of winning." : "."}
-              {variant === "news" ? " News that moved a driver is listed under their row." : ""}
-            </p>
+            {rows[0] && favourite && (
+              <p className="mt-1 text-sm">
+                Favourite: {favourite.name}, with a{" "}
+                <span className="num">{pct(rows[0].p_win)}</span> chance to win.
+              </p>
+            )}
+            {rows.length > 0 && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                The numbers are chances in percent. Win bars are scaled to the favourite; podium
+                bars run from 0 to 100%.{" "}
+                {prevStage
+                  ? `Arrows: change in percentage points since ${STAGE_LABEL[prevStage]}.`
+                  : "No earlier model odds to compare."}{" "}
+                Chips: the three factors that set a driver most apart from the average driver; plus
+                helps, minus hurts{fromModel ? " (in log-odds of winning)." : "."}
+                {variant === "news" ? " News that moved a driver is listed under their row." : ""}
+              </p>
+            )}
           </div>
           {producedBy && (
             <p className="mt-1 px-1 text-xs text-muted-foreground" data-testid="model-version">
@@ -451,13 +486,6 @@ function RacePage() {
                 );
               })}
             </ol>
-          )}
-          {rows[0] && favourite && (
-            <p className="mt-3 px-1 text-xs text-muted-foreground">
-              Favourite: <span className="text-foreground">{favourite.name}</span> at{" "}
-              <span className="num text-foreground">{pct(rows[0].p_win)}</span> to win. Win bars are
-              scaled to the favourite; podium bars run 0–100%.
-            </p>
           )}
         </section>
       </div>

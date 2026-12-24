@@ -289,7 +289,7 @@ export function DriverProfile({
                 className="grid grid-cols-[minmax(0,1fr)_auto_3.5rem] items-baseline gap-3 py-1.5 text-sm"
                 title={FACTOR_UNIT[f.factor]}
               >
-                <span className="truncate">{factorLabel(f.factor)}</span>
+                <span>{factorLabel(f.factor)}</span>
                 <span className="num text-xs text-muted-foreground">
                   {f.count} of {odds.length} races
                 </span>

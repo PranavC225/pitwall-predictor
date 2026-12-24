@@ -1,29 +1,38 @@
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { format, parseISO } from "date-fns";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { z } from "zod";
 import { EmptyState } from "@/components/page-bits";
 import { RacePlayer } from "@/components/race-replay";
 import { RaceSelect } from "@/components/race-select";
-import { RouteError, RouteNotFound } from "@/components/route-states";
+import { RouteNotFound } from "@/components/route-states";
 import { CornerNote } from "@/components/track-drawing";
 import { Button } from "@/components/ui/button";
 import type { PlacedCorner } from "@/lib/corners";
 import { REPLAYS, replayQuery } from "@/lib/data/replay";
-import { raceKey, simulatedCars, type ReplayRace, type SimulatedRace } from "@/lib/replay";
+import {
+  cleanRaceKey,
+  raceKey,
+  simulatedCars,
+  type ReplayRace,
+  type SimulatedRace,
+} from "@/lib/replay";
 import { compoundLabel } from "@/lib/simulate-core";
+import { usePageTitle } from "@/lib/use-page-title";
+import type { SpeedState } from "@/lib/use-playback";
 import { simulatePastInWorker } from "@/lib/use-simulate";
 
 const searchSchema = z.object({
   // Coerced, because the router reads a value like 2024 or 44 as a number.
-  race: z.coerce.string().optional(),
+  race: z.coerce.string().transform(cleanRaceKey).optional(),
   view: z.coerce.string().optional(),
 });
 const VIEWS = [
   { view: undefined, label: "Actual race" },
   { view: "simulated", label: "Simulated race" },
 ];
+const COVERED = `Replays cover ${REPLAYS.races[0]?.season} to ${REPLAYS.races.at(-1)?.season}. Later races are not in the app yet.`;
 const DESCRIPTION =
   "Watch any 2023–2025 race again on its circuit outline, with safety cars, red flags and pit stops, and compare it with the simulator's version.";
 
@@ -49,7 +58,6 @@ export const Route = createFileRoute("/replay")({
     ],
   }),
   component: ReplayPage,
-  errorComponent: RouteError,
   notFoundComponent: RouteNotFound,
 });
 
@@ -59,6 +67,21 @@ function ReplayPage() {
   const navigate = Route.useNavigate();
   const { data } = useSuspenseQuery(replayQuery(key));
   const leftOut = REPLAYS.left_out.find((r) => raceKey(r) === key);
+  const simulated = search.view === "simulated" && !!data?.race.sim;
+  usePageTitle(
+    data
+      ? `${data.race.name} ${data.race.season} ${simulated ? "simulated race" : "replay"}`
+      : "Race replay",
+  );
+  // Held here, so that they stay when another race is chosen.
+  const speed = useState(30);
+  const [followed, setFollowed] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (code: string) =>
+    setFollowed((now) => {
+      const next = new Set(now);
+      if (!next.delete(code)) next.add(code);
+      return next;
+    });
 
   return (
     <div className="page">
@@ -70,9 +93,12 @@ function ReplayPage() {
           </h1>
           {data && (
             <p className="num mt-1.5 text-sm text-muted-foreground">
-              {format(parseISO(data.race.date), "d MMM yyyy")} · {data.race.laps} laps
+              {simulated
+                ? `Simulated · ${data.race.sim!.laps} laps · one typical race of 2,000, not what happened`
+                : `${format(parseISO(data.race.date), "d MMM yyyy")} · ${data.race.laps} laps`}
             </p>
           )}
+          {data && <p className="mt-1 text-xs text-muted-foreground">{COVERED}</p>}
         </div>
         <RaceSelect
           id="replay-race"
@@ -87,12 +113,15 @@ function ReplayPage() {
           race={data.race}
           points={data.points}
           corners={data.corners}
-          simulated={search.view === "simulated" && !!data.race.sim}
+          simulated={simulated}
+          speed={speed}
+          followed={followed}
+          onToggle={toggle}
         />
       ) : (
         <EmptyState className="mt-4" title="No replay of this race">
           {leftOut && `The lap data of the ${leftOut.season} ${leftOut.name} is incomplete. `}
-          Pick another race from the list.
+          {COVERED} Pick another race from the list.
         </EmptyState>
       )}
     </div>
@@ -104,11 +133,15 @@ function RaceView({
   points,
   corners,
   simulated,
+  ...choices
 }: {
   race: ReplayRace;
   points: [number, number][];
   corners: PlacedCorner[];
   simulated: boolean;
+  speed: SpeedState;
+  followed: ReadonlySet<string>;
+  onToggle: (code: string) => void;
 }) {
   const simulation = useQuery({
     queryKey: ["replay-sim", raceKey(race)],
@@ -158,6 +191,7 @@ function RaceView({
           points={points}
           corners={corners}
           waiting="Simulating 2,000 races…"
+          {...choices}
         />
       )}
       <Results race={race} simulated={result ?? null} />

@@ -12,6 +12,7 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { AppHeader } from "@/components/app-header";
+import { RouteAnnouncer } from "@/components/route-announcer";
 import { NotFoundPanel } from "@/components/route-states";
 import { BASE, FONT_LINKS } from "@/lib/site";
 import { SiteFooter } from "@/components/site-footer";
@@ -128,6 +129,7 @@ function RootComponent() {
           <Outlet />
         </main>
         <SiteFooter />
+        <RouteAnnouncer />
       </div>
       <Toaster theme="dark" />
     </QueryClientProvider>

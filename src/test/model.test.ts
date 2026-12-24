@@ -210,6 +210,21 @@ describe("what-ifs on the race simulator", () => {
     }
   });
 
+  it("a driver the simulator now puts on the podium more often is not certain of one", () => {
+    // The stored odds rate this driver well above the simulator, which gives them few podiums in the dry.
+    const code = field[6]!.code;
+    const spread = (3 - 0.6) / field.reduce((s, f) => s + (f.code === code ? 0 : f.p_podium), 0);
+    const rated = field.map((f) =>
+      f.code === code
+        ? { ...f, p_podium: 0.6, wet_skill: 1 }
+        : { ...f, p_podium: f.p_podium * spread, wet_skill: 0.6 },
+    );
+    const wet = { ...params, rain_prob: 1, rain_from: 2, rain_intensity: 1.5 };
+    const odds = whatIf({ ...inputs, field: rated }, wet).find((o) => o.driver_id === code)!;
+    expect(odds.p_podium).toBeGreaterThan(0.6);
+    expect(odds.p_podium).toBeLessThan(0.99);
+  });
+
   it("a safety car on most laps shrinks the favourite's win odds", () => {
     const chaos = whatIf(inputs, { ...params, sc_prob: 1 });
     expect(chaos[0]!.p_win).toBeLessThan(field[0]!.p_win);
@@ -254,6 +269,25 @@ describe("what-ifs on the race simulator", () => {
     expect(run.race!.drivers.reduce((a, x) => a + x.change, 0)).toBeCloseTo(0, 6);
 
     expect(labRun({ ...inputs, settings: null }, params).race).toBeNull();
+  });
+
+  it("a lab run says how much of a change in win odds is chance", () => {
+    expect(labRun(inputs, params).margin).toBe(0);
+    expect(labRun({ ...inputs, settings: null }, params).margin).toBe(0);
+
+    const code = field[0]!.code;
+    const change = { ...params, strategies: { [code]: "two_stop" as const } };
+    const win = (run: ReturnType<typeof labRun>) => run.odds.map((o) => o.p_win);
+    const few = labRun(inputs, { ...change, n_sims: 500 });
+    const many = labRun(inputs, { ...change, n_sims: 5000 });
+    expect(many.margin).toBeGreaterThan(0);
+    expect(many.margin).toBeLessThan(few.margin / 2);
+
+    // Other draws of the same races land within the margins.
+    const other = labRun({ ...inputs, seedKey: "other draws" }, { ...change, n_sims: 500 });
+    win(other).forEach((p, i) => {
+      expect(Math.abs(p - win(many)[i]!)).toBeLessThan(1.5 * (other.margin + many.margin));
+    });
   });
 
   it("explains a plan that cannot be run", () => {

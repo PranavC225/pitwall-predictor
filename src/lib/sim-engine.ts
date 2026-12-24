@@ -162,34 +162,53 @@ function shifted(stints: Stint[], by: number): Stint[] {
   return stints.map(([lap, c], k) => (k === 0 ? [0, c] : [lap + by, c]));
 }
 
-/** The pool's most common plan with this many stops, if any. */
-export function commonPlan(settings: SimSettings, stops: number): Stint[] | undefined {
-  let best: { count: number; stints: Stint[] } | undefined;
-  for (const p of settings.plans) {
-    if (p.stints.length === stops + 1 && (!best || p.count > best.count)) best = p;
+/** The stop laps in the middle of these plans, which share a tyre order, weighted by how often each was used. */
+function middleStops(plans: SimSettings["plans"]): Stint[] {
+  const half = plans.reduce((s, p) => s + p.count, 0) / 2;
+  return plans[0]!.stints.map(([, compound], k) => {
+    const byLap = plans
+      .map((p) => ({ lap: p.stints[k]![0], count: p.count }))
+      .sort((x, y) => x.lap - y.lap);
+    let seen = 0;
+    const middle = byLap.find((p) => (seen += p.count) >= half)!;
+    return [middle.lap, compound];
+  });
+}
+
+/** The one-stop or two-stop preset: the pool's most common tyre order with this many stops and at least two
+ * compounds, stopping on its middle laps. A pool without one gets medium and then hard tyres in even stints. */
+export function presetPlan(settings: SimSettings, stops: number): Stint[] {
+  const orders = new Map<string, SimSettings["plans"]>();
+  for (const plan of settings.plans) {
+    const compounds = plan.stints.map(([, compound]) => compound);
+    if (compounds.length !== stops + 1 || new Set(compounds).size < 2) continue;
+    const key = compounds.join();
+    orders.set(key, [...(orders.get(key) ?? []), plan]);
   }
-  return best?.stints;
+  const uses = (plans: SimSettings["plans"]) => plans.reduce((s, p) => s + p.count, 0);
+  const [common] = [...orders.values()].sort((x, y) => uses(y) - uses(x));
+  if (common) return middleStops(common);
+  return Array.from({ length: stops + 1 }, (_, k) => [
+    Math.round((k * settings.laps) / (stops + 1)),
+    k === 0 ? "MEDIUM" : "HARD",
+  ]);
+}
+
+/** Presets that run the same plan in every race. */
+function presetPlans(settings: SimSettings): Record<string, Stint[]> {
+  return { one_stop: presetPlan(settings, 1), two_stop: presetPlan(settings, 2) };
 }
 
 /** A car's plan under a strategy id, given the plan drawn for it from the pool. */
-export function planFor(
+function planFor(
   strategy: string | undefined,
   drawn: Stint[],
-  settings: SimSettings,
+  presets: Record<string, Stint[]>,
 ): Stint[] {
   switch (strategy) {
     case "one_stop":
-      return commonPlan(settings, 1) ?? drawn;
-    case "two_stop": {
-      const two = commonPlan(settings, 2);
-      if (two) return two;
-      const third = Math.round(settings.laps / 3);
-      return [
-        [0, "MEDIUM"],
-        [third, "HARD"],
-        [2 * third, "HARD"],
-      ];
-    }
+    case "two_stop":
+      return presets[strategy]!;
     case "undercut":
       return shifted(drawn, -UNDERCUT_LAPS);
     case "long_first":
@@ -321,6 +340,7 @@ function simulate(
   let dnfSum = 0;
   let moveSum = 0;
 
+  const presets = presetPlans(settings);
   for (let s = 0; s < n; s++) {
     // Per-race draws, in a fixed order.
     const rng = stream(seed, first + s);
@@ -354,7 +374,7 @@ function simulate(
         u -= plan.count;
       }
       const exact = run.stints?.[i];
-      const plan = exact ?? planFor(run.strategies[i], drawn, settings);
+      const plan = exact ?? planFor(run.strategies[i], drawn, presets);
       compound[i] = compoundIndex(plan[0]![1]);
       nStops[i] = Math.min(plan.length - 1, MAX_STOPS);
       for (let k = 0; k < nStops[i]!; k++) {

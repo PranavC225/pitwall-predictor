@@ -59,7 +59,7 @@ export function Delta({ value, label }: { value: number | null; label: string })
         "num inline-flex w-14 items-center justify-end gap-0.5 text-xs",
         flat ? "text-muted-foreground" : pp > 0 ? "text-foreground" : "text-muted-foreground",
       )}
-      aria-label={`${label}: ${flat ? "no change" : `${pp > 0 ? "up" : "down"} ${Math.abs(pp).toFixed(1)} points`}`}
+      aria-label={`${label}: ${flat ? "no change" : `${pp > 0 ? "up" : "down"} ${Math.abs(pp).toFixed(1)} percentage points`}`}
     >
       <Icon className="size-3" aria-hidden />
       {Math.abs(pp).toFixed(1)}
@@ -84,7 +84,7 @@ function Bar({
   return (
     <div
       className={cn(
-        "relative w-full overflow-hidden rounded-[2px] bg-track",
+        "relative w-full overflow-hidden rounded-[2px] bg-track forced-color-adjust-none",
         thin ? "h-1.5" : "h-3",
       )}
     >
@@ -173,12 +173,11 @@ export function OddsRow({
           aria-hidden
         />
         <div className="min-w-0">
-          <div className="num text-sm font-semibold leading-tight">
-            <DriverLink code={code}>{code}</DriverLink>
+          <div className="truncate text-sm font-semibold leading-tight">
+            <DriverLink code={code}>{name}</DriverLink>
           </div>
           <div className="truncate text-xs text-muted-foreground">
-            <DriverLink code={code}>{name}</DriverLink> ·{" "}
-            <TeamLink name={teamName}>{team}</TeamLink>
+            <span className="num">{code}</span> · <TeamLink name={teamName}>{team}</TeamLink>
           </div>
         </div>
       </div>
@@ -209,6 +208,7 @@ export function OddsRow({
               >
                 {c.text ?? `${c.delta >= 0 ? "+" : "−"}${Math.abs(c.delta * 100).toFixed(1)}`}
               </span>
+              <span className="sr-only">. {c.title}</span>
             </li>
           ))}
         </ul>

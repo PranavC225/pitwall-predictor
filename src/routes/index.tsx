@@ -4,7 +4,7 @@ import { formatDistanceToNow, parseISO } from "date-fns";
 import { Fragment } from "react";
 import { EmptyState } from "@/components/page-bits";
 import { CircuitOutline } from "@/components/circuit-outline";
-import { RouteError, RouteNotFound } from "@/components/route-states";
+import { RouteNotFound } from "@/components/route-states";
 import { RunModelButton } from "@/components/run-model-button";
 import { SeasonOutlook } from "@/components/season-outlook";
 import { dateRange, nextRound, pad2, pct, STAGE_LABEL, todayISO } from "@/lib/format";
@@ -33,7 +33,6 @@ export const Route = createFileRoute("/")({
     ],
   }),
   component: SeasonPage,
-  errorComponent: RouteError,
   notFoundComponent: RouteNotFound,
 });
 
@@ -111,6 +110,16 @@ function SeasonPage() {
               <Link
                 to="/race/$round"
                 params={{ round: String(race.round) }}
+                aria-label={[
+                  race.name,
+                  `round ${race.round}`,
+                  dateRange(race.start_date, race.race_date),
+                  race.is_sprint && "sprint weekend",
+                  isNext && "next race",
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
+                aria-describedby={`card-odds-${race.round}`}
                 className="panel group flex h-full flex-col p-4 transition-colors hover:border-foreground/30 hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-ring"
               >
                 <div className="flex items-start justify-between gap-2">
@@ -158,7 +167,10 @@ function SeasonPage() {
                   </div>
                   {odds && fav ? (
                     <>
-                      <p className="num mt-1.5 flex flex-wrap gap-x-1.5 text-sm">
+                      <p
+                        id={`card-odds-${race.round}`}
+                        className="num mt-1.5 flex flex-wrap gap-x-1.5 text-sm"
+                      >
                         {odds.top.map((d, i) => (
                           <Fragment key={d.driver.id}>
                             {i > 0 && (
@@ -172,11 +184,7 @@ function SeasonPage() {
                           </Fragment>
                         ))}
                       </p>
-                      <div
-                        className="mt-2 flex h-1.5 gap-[2px]"
-                        role="img"
-                        aria-label={`${fav.driver.code} ${pct(fav.p_win, 0)} of the win chance, the rest of the field ${pct(1 - fav.p_win, 0)}`}
-                      >
+                      <div className="mt-2 flex h-1.5 gap-[2px]" aria-hidden>
                         <span
                           className="rounded-l-[2px]"
                           style={{
@@ -188,7 +196,12 @@ function SeasonPage() {
                       </div>
                     </>
                   ) : (
-                    <p className="mt-1.5 text-xs text-muted-foreground">No model odds yet</p>
+                    <p
+                      id={`card-odds-${race.round}`}
+                      className="mt-1.5 text-xs text-muted-foreground"
+                    >
+                      No model odds yet
+                    </p>
                   )}
                 </div>
               </Link>

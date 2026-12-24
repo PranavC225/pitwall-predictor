@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import { backend } from "./data";
+import { PAGE_LIMIT_MS, within, type SideData } from "./loading";
 
 // Every data read in the app goes through these queries. The backend is fixed at build time by
 // VITE_DATA_SOURCE (src/lib/data): the app's database (default, the Lovable build) or public/data/*.json.
@@ -27,7 +28,7 @@ export interface DriverLite {
 export const driversQuery = queryOptions({
   queryKey: ["drivers"],
   staleTime: 5 * 60_000,
-  queryFn: (): Promise<DriverLite[]> => backend.drivers(),
+  queryFn: (): Promise<DriverLite[]> => within(PAGE_LIMIT_MS, () => backend.drivers()),
 });
 
 export interface CircuitLite {
@@ -69,7 +70,7 @@ export interface Calendar {
 
 export const calendarQuery = queryOptions({
   queryKey: ["calendar"],
-  queryFn: (): Promise<Calendar> => backend.calendar(),
+  queryFn: (): Promise<Calendar> => within(PAGE_LIMIT_MS, () => backend.calendar()),
 });
 
 export interface PredictionRow {
@@ -127,7 +128,7 @@ export interface NewsFeedRow extends NewsRow {
 /** All stored news, including samples and season-wide items, newest first. */
 export const newsQuery = queryOptions({
   queryKey: ["news"],
-  queryFn: (): Promise<NewsFeedRow[]> => backend.news(),
+  queryFn: (): Promise<NewsFeedRow[]> => within(PAGE_LIMIT_MS, () => backend.news()),
 });
 
 export interface RaceDetail {
@@ -142,12 +143,14 @@ export interface RaceDetail {
     finish_position: number | null;
     is_sample: boolean;
   }[];
+  /** What did not load: these parts are empty although there may be data. */
+  missing: SideData[];
 }
 
 export const raceQuery = (round: number) =>
   queryOptions({
     queryKey: ["race", round],
-    queryFn: (): Promise<RaceDetail> => backend.race(round),
+    queryFn: (): Promise<RaceDetail> => within(PAGE_LIMIT_MS, () => backend.race(round)),
   });
 
 export interface SeasonOddsRow {
@@ -172,7 +175,7 @@ export const preSeasonOddsQuery = (driverIds: string[]) => {
   const ids = [...driverIds].sort();
   return queryOptions({
     queryKey: ["pre-season-odds", ids],
-    queryFn: (): Promise<SeasonOdds> => backend.preSeasonOdds(ids),
+    queryFn: (): Promise<SeasonOdds> => within(PAGE_LIMIT_MS, () => backend.preSeasonOdds(ids)),
   });
 };
 
@@ -186,7 +189,7 @@ export interface StageOddsRow {
 /** The Python model's base odds for every 2027 race at every stage it has sent; the Season page's top 3 and outlook. */
 export const seasonOddsQuery = queryOptions({
   queryKey: ["season-odds"],
-  queryFn: (): Promise<StageOddsRow[]> => backend.seasonOdds(),
+  queryFn: (): Promise<StageOddsRow[]> => within(PAGE_LIMIT_MS, () => backend.seasonOdds()),
 });
 
 export interface ScoreRow {
@@ -198,7 +201,8 @@ export interface ScoreRow {
 }
 export const scoresQuery = queryOptions({
   queryKey: ["scores"],
-  queryFn: (): Promise<{ scores: ScoreRow[]; hasResults: boolean }> => backend.scores(),
+  queryFn: (): Promise<{ scores: ScoreRow[]; hasResults: boolean }> =>
+    within(PAGE_LIMIT_MS, () => backend.scores()),
 });
 
 export interface StoredResult {
@@ -213,5 +217,5 @@ export const resultsQuery = (raceId: string) =>
   queryOptions({
     queryKey: ["results", raceId],
     queryFn: (): Promise<{ race: StoredResult[]; sprint: StoredResult[] }> =>
-      backend.results(raceId),
+      within(PAGE_LIMIT_MS, () => backend.results(raceId)),
   });

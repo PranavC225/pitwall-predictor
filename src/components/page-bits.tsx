@@ -26,11 +26,24 @@ export function EmptyState({
   );
 }
 
-/** Shown while a page's data loads: the same outline on every page. */
+/**
+ * Shown while a page's data loads: the same outline on every page, at least one screen high so that nothing
+ * jumps when the page arrives. The late line needs no script, as the script may be what does not arrive.
+ */
 export function PageSkeleton() {
   return (
-    <div className="page" role="status" aria-busy="true" data-testid="page-skeleton">
-      <span className="sr-only">Loading…</span>
+    <div className="page min-h-screen" role="status" aria-busy="true" data-testid="page-skeleton">
+      <p className="mb-4 text-sm text-muted-foreground">
+        Loading…{" "}
+        <span className="appear-late">
+          This is taking longer than usual. Check your connection, then reload the page.
+        </span>
+      </p>
+      <noscript>
+        <p className="mb-4 text-sm">
+          This page needs JavaScript. Turn it on, then reload the page.
+        </p>
+      </noscript>
       <Skeleton className="h-3 w-28" />
       <Skeleton className="mt-2 h-10 w-64 max-w-full sm:h-12" />
       <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-hidden>

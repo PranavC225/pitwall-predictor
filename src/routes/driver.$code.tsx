@@ -2,7 +2,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { DriverProfile, oddsCeiling } from "@/components/driver-profile";
 import { DriverLink, TeamLink } from "@/components/entity-links";
-import { NotFoundPanel, RouteError } from "@/components/route-states";
+import { NotFoundPanel } from "@/components/route-states";
 import { calendarQuery, driversQuery, preSeasonOddsQuery, type DriverLite } from "@/lib/queries";
 
 const findDriver = (drivers: DriverLite[], code: string) =>
@@ -36,7 +36,6 @@ export const Route = createFileRoute("/driver/$code")({
     };
   },
   component: DriverPage,
-  errorComponent: RouteError,
   notFoundComponent: DriverNotFound,
 });
 

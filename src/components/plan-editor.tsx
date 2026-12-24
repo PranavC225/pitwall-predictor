@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,7 +10,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { COMPOUNDS, MAX_STOPS, type Stint } from "@/lib/sim-engine";
-import { compoundLabel } from "@/lib/simulate-core";
+import { compoundLabel, lapProblem } from "@/lib/simulate-core";
 
 function CompoundSelect({
   value,
@@ -58,6 +59,10 @@ export function PlanEditor({
     onChange([...plan, [Math.max(2, Math.round((last + laps) / 2)), "HARD"]]);
   };
   const oneCompound = new Set(plan.map(([, c]) => c)).size === 1;
+  const full = plan.length > MAX_STOPS;
+  const problemId = useId();
+  const wrong = (k: number) =>
+    lapProblem(plan[k]![0], laps) !== null || (k > 1 && plan[k]![0] <= plan[k - 1]![0]);
 
   return (
     <fieldset className="mb-2 mt-1.5 grid gap-1.5 border-l border-border pl-3 text-xs">
@@ -71,8 +76,10 @@ export function PlanEditor({
             <Input
               type="number"
               inputMode="numeric"
-              className="num h-8 px-2 md:text-xs"
+              className="num h-8 px-2 aria-invalid:border-foreground md:text-xs"
               aria-label={`Lap of stop ${k} for ${name}`}
+              aria-invalid={wrong(k) || undefined}
+              aria-describedby={wrong(k) ? problemId : undefined}
               min={2}
               max={laps - 1}
               value={Number.isNaN(lap) ? "" : lap}
@@ -102,13 +109,20 @@ export function PlanEditor({
         type="button"
         variant="outline"
         size="sm"
-        className="h-7 justify-self-start text-xs"
-        disabled={plan.length > MAX_STOPS}
-        onClick={add}
+        className="h-7 justify-self-start text-xs aria-disabled:opacity-60"
+        aria-disabled={full || undefined}
+        onClick={() => {
+          if (!full) add();
+        }}
       >
         <Plus className="size-3" aria-hidden /> Add stop
       </Button>
-      {problem && <p role="alert">{problem}</p>}
+      {full && <p className="text-muted-foreground">Six stops is the most a plan can have.</p>}
+      {problem && (
+        <p role="alert" id={problemId}>
+          {problem}
+        </p>
+      )}
       {!problem && oneCompound && (
         <p className="text-muted-foreground">
           The rules require two different compounds in a dry race. The simulator does not enforce

@@ -118,6 +118,9 @@ const FASTEST = 75;
 export const raceKey = (r: { season: number; round: number }) =>
   `${r.season}-${String(r.round).padStart(2, "0")}`;
 
+/** The key of a race as an address may write it: "2025-8" is "2025-08". */
+export const cleanRaceKey = (key: string) => key.replace(/^(\d{4})-(\d)$/, "$1-0$2");
+
 /** When a period stops being shown. */
 export const shownTo = (e: ReplayEvent) =>
   e.type === "red" ? Math.max(e.to, e.from + RED_SECONDS) : e.to;

@@ -1,5 +1,6 @@
 import { notFound } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
+import { sideLoader } from "@/lib/loading";
 import { MODEL_VERSION_PREFIX } from "@/lib/model";
 import { circuitOutline } from "@/lib/tracks";
 import type {
@@ -120,40 +121,43 @@ export const supabaseBackend: Backend = {
     const circuit = raceRes.data ? one(raceRes.data.circuit) : null;
     if (!raceRes.data || !circuit) throw notFound();
     const race: RaceLite = { ...raceRes.data, circuit: circuitLite(circuit) };
+    const { missing, side } = sideLoader();
     const [preds, factors, weather, news, grid] = await Promise.all([
       supabase
         .from("predictions")
         .select("id,stage,variant,driver_id,p_win,p_podium,model_version,generated_at,created_at")
         .eq("race_id", race.id),
-      fetchFactors(race.id),
-      supabase
-        .from("weather")
-        .select("session,rain_prob,air_temp_c,track_temp_c,wind_kph,humidity,is_sample")
-        .eq("race_id", race.id),
-      supabase
-        .from("news_events")
-        .select(
-          "id,race_id,team_id,driver_id,headline,summary,factor,stage,is_sample,type,direction,size,confidence,source_name,source_url",
-        )
-        .or(`race_id.eq.${race.id},race_id.is.null`)
-        .order("published_at", { ascending: false }),
-      supabase
-        .from("results")
-        .select("driver_id,grid_position,finish_position,is_sample")
-        .eq("race_id", race.id),
+      side("factors", () => fetchFactors(race.id)),
+      side("weather", async () => {
+        const { data, error } = await supabase
+          .from("weather")
+          .select("session,rain_prob,air_temp_c,track_temp_c,wind_kph,humidity,is_sample")
+          .eq("race_id", race.id);
+        if (error) fail("weather", error.message);
+        return data;
+      }),
+      side("news", async () => {
+        const { data, error } = await supabase
+          .from("news_events")
+          .select(
+            "id,race_id,team_id,driver_id,headline,summary,factor,stage,is_sample,type,direction,size,confidence,source_name,source_url",
+          )
+          .or(`race_id.eq.${race.id},race_id.is.null`)
+          .order("published_at", { ascending: false });
+        if (error) fail("news", error.message);
+        return data;
+      }),
+      side("results", async () => {
+        const { data, error } = await supabase
+          .from("results")
+          .select("driver_id,grid_position,finish_position,is_sample")
+          .eq("race_id", race.id);
+        if (error) fail("results", error.message);
+        return data;
+      }),
     ]);
     if (preds.error) fail("predictions", preds.error.message);
-    if (weather.error) fail("weather", weather.error.message);
-    if (news.error) fail("news", news.error.message);
-    if (grid.error) fail("results", grid.error.message);
-    return {
-      race,
-      predictions: preds.data,
-      factors,
-      weather: weather.data,
-      news: news.data,
-      grid: grid.data,
-    };
+    return { race, predictions: preds.data, factors, weather, news, grid, missing };
   },
 
   seasonOdds: async (): Promise<StageOddsRow[]> => {

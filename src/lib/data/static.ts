@@ -1,5 +1,6 @@
 import { notFound } from "@tanstack/react-router";
 import type { Tables } from "@/integrations/supabase/types";
+import { sideLoader } from "@/lib/loading";
 import { MODEL_VERSION_PREFIX } from "@/lib/model";
 import type {
   Calendar,
@@ -213,14 +214,14 @@ export function createStaticBackend(load: LoadTable): Backend {
       const row = races.find((r) => r.season === SEASON && r.round === round);
       const race = row ? raceLite(row, new Map(circuits.map((c) => [c.id, c]))) : null;
       if (!race) throw notFound();
-      const [predictions, factors, weather, news, results] = await tables(
-        "race details",
-        "predictions",
-        "prediction_factors",
-        "weather",
-        "news_events",
-        "results",
-      );
+      const { missing, side } = sideLoader();
+      const [[predictions], factors, weather, news, results] = await Promise.all([
+        tables("predictions", "predictions"),
+        side("factors", () => load("prediction_factors")),
+        side("weather", () => load("weather")),
+        side("news", () => load("news_events")),
+        side("results", () => load("results")),
+      ]);
       const mine = predictions.filter((p) => p.race_id === race.id);
       const ids = new Set(mine.map((p) => p.id));
       const published = (n: Tables<"news_events">) =>
@@ -293,6 +294,7 @@ export function createStaticBackend(load: LoadTable): Backend {
         grid: results
           .filter((r) => r.race_id === race.id)
           .map((r) => pick(r, ["driver_id", "grid_position", "finish_position", "is_sample"])),
+        missing,
       };
     },
 

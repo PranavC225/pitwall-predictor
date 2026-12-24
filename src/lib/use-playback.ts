@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 const REFRESH_MS = 250; // how often the text follows the cars while playing
 
@@ -11,7 +11,12 @@ export interface Playback {
   seek: (time: number) => void;
   toggle: () => void; // from the start again once it has ended
   pause: () => void;
+  /** For the slider that calls `seek`: the clock stands still while its thumb is held. */
+  scrub: { onPointerDown: () => void; onLostPointerCapture: () => void };
 }
+
+/** How fast the clock runs, with its setter: held by the page, so that it stays when another race is chosen. */
+export type SpeedState = [speed: number, setSpeed: (speed: number) => void];
 
 /**
  * A clock for cars on a map. `draw` moves them every animation frame, past React; `time` follows a few times a second
@@ -20,12 +25,12 @@ export interface Playback {
 export function usePlayback(
   duration: number | undefined,
   draw: (time: number) => void,
-  initialSpeed: number,
+  [speed, setSpeed]: SpeedState,
 ): Playback {
   const clock = useRef(0);
+  const held = useRef(false);
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState(initialSpeed);
   const ended = duration !== undefined && time >= duration;
 
   const seek = (t: number) => {
@@ -52,6 +57,10 @@ export function usePlayback(
       // A tab in the background gets no frames: carry on from where it stopped, without a jump.
       const passed = Math.min(Math.max(now - last, 0), 100) / 1000;
       last = now;
+      if (held.current) {
+        request = requestAnimationFrame(tick);
+        return;
+      }
       clock.current = Math.min(clock.current + passed * speed, duration);
       draw(clock.current);
       const over = clock.current === duration;
@@ -62,8 +71,19 @@ export function usePlayback(
       if (over) setPlaying(false);
       else request = requestAnimationFrame(tick);
     });
-    return () => cancelAnimationFrame(request);
+    return () => {
+      cancelAnimationFrame(request);
+      setTime(clock.current); // the cars are ahead of the text
+    };
   }, [playing, duration, speed, draw]);
 
-  return { time, playing, ended, speed, setSpeed, seek, toggle, pause };
+  const scrub = useMemo(
+    () => ({
+      onPointerDown: () => void (held.current = true),
+      onLostPointerCapture: () => void (held.current = false),
+    }),
+    [],
+  );
+
+  return { time, playing, ended, speed, setSpeed, seek, toggle, pause, scrub };
 }
