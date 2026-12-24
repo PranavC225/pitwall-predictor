@@ -52,7 +52,7 @@ export function TrackDrawing({
   return (
     <svg
       viewBox={`${-PAD} ${-PAD} ${map.width + 2 * PAD} ${map.height + 2 * PAD}`}
-      className="mt-2 max-h-[65vh] w-full"
+      className="mt-2 max-h-[52vh] w-full"
       role="img"
       aria-label={label}
     >

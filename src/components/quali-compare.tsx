@@ -9,6 +9,8 @@ import {
   lapNote,
   lapTime,
   lineColors,
+  missingStretches,
+  partsNote,
   stretches,
   timeGap,
   valuesAt,
@@ -20,7 +22,7 @@ import {
 import { trackMap } from "@/lib/replay";
 import { compoundLabel } from "@/lib/simulate-core";
 import type { Track } from "@/lib/tracks";
-import { usePlayback } from "@/lib/use-playback";
+import { usePlayback, type SpeedState } from "@/lib/use-playback";
 
 const SPEEDS = [1, 2, 5, 10];
 const DASH = "6 3"; // the second driver's lines, whatever their colour
@@ -33,11 +35,13 @@ export function QualiCompare({
   points,
   corners: placed,
   pair,
+  speed,
 }: {
   session: QualiSession;
   points: Track["points"];
   corners: PlacedCorner[];
   pair: Pair;
+  speed: SpeedState;
 }) {
   const { length, track } = session;
   const map = useMemo(() => trackMap(points, track), [points, track]);
@@ -65,7 +69,7 @@ export function QualiCompare({
     [laps, length, translate],
   );
   const duration = Math.max(pair.a.time, pair.b.time);
-  const playback = usePlayback(duration, placeCars, 2);
+  const playback = usePlayback(duration, placeCars, speed);
   const { time, seek, scrub } = playback;
 
   return (
@@ -119,7 +123,7 @@ export function QualiCompare({
             <p className="num ml-auto text-xs text-muted-foreground">{time.toFixed(1)} s</p>
           </PlaybackControls>
         </section>
-        <Times laps={laps} colors={colors} />
+        <Times laps={laps} colors={colors} note={partsNote(pair)} />
       </div>
       <Traces
         session={session}
@@ -149,7 +153,15 @@ function LineKey({ color, dashed }: { color: string; dashed: boolean }) {
 }
 
 /** Lap and sector times from the timing data, and what kind of lap each one is. */
-function Times({ laps, colors }: { laps: QualiLap[]; colors: [string, string] }) {
+function Times({
+  laps,
+  colors,
+  note: parts,
+}: {
+  laps: QualiLap[];
+  colors: [string, string];
+  note: string | null;
+}) {
   const [a, b] = laps as [QualiLap, QualiLap];
   const rows = [
     ...a.sectors.map((time, i) => ({ label: `Sector ${i + 1}`, a: time, b: b.sectors[i]! })),
@@ -206,6 +218,7 @@ function Times({ laps, colors }: { laps: QualiLap[]; colors: [string, string] })
       <p className="mt-2 text-xs text-muted-foreground">
         From the timing data. A plus sign means {b.code} was slower.
       </p>
+      {parts && <p className="mt-2 text-xs">{parts}</p>}
       {star("Lap", a, b) && (
         <p className="mt-1 text-xs text-muted-foreground">
           * Not matched to an official qualifying time.
@@ -272,6 +285,12 @@ const Traces = memo(function Traces({
 }) {
   const { length, sectors } = session;
   const names = laps.map((lap) => lap.name).join(" and ");
+  const holes = laps.flatMap((lap) => {
+    const parts = missingStretches(lap).map(
+      ([from, to]) => `${metresText(from)} to ${metresText(to)}`,
+    );
+    return parts.length ? `No car data for ${lap.name} from ${parts.join(" and from ")}.` : [];
+  });
   const point = (e: PointerEvent<SVGSVGElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
     const x = ((e.clientX - box.left) / box.width) * WIDTH;
@@ -303,6 +322,13 @@ const Traces = memo(function Traces({
           </li>
         ))}
       </ul>
+      {holes.length > 0 && (
+        <p className="mt-2 text-xs">{holes.join(" ")} The lines have a gap there.</p>
+      )}
+      <p className="mt-2 text-xs text-muted-foreground">
+        About four samples a second: too few to compare exact braking points.
+        <span className="sm:hidden"> Swipe the charts sideways to see the whole lap.</span>
+      </p>
       <div className="mt-2 overflow-x-auto">
         <svg
           viewBox={`0 0 ${WIDTH} ${HEIGHT}`}

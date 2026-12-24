@@ -15,6 +15,9 @@ export interface Playback {
   scrub: { onPointerDown: () => void; onLostPointerCapture: () => void };
 }
 
+/** How fast the clock runs, with its setter: held by the page, so that it stays when another race is chosen. */
+export type SpeedState = [speed: number, setSpeed: (speed: number) => void];
+
 /**
  * A clock for cars on a map. `draw` moves them every animation frame, past React; `time` follows a few times a second
  * for everything in text. `duration` is undefined while there is nothing to play.
@@ -22,13 +25,12 @@ export interface Playback {
 export function usePlayback(
   duration: number | undefined,
   draw: (time: number) => void,
-  initialSpeed: number,
+  [speed, setSpeed]: SpeedState,
 ): Playback {
   const clock = useRef(0);
   const held = useRef(false);
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState(initialSpeed);
   const ended = duration !== undefined && time >= duration;
 
   const seek = (t: number) => {

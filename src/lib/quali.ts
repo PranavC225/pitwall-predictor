@@ -104,6 +104,19 @@ export function stretches({ measured }: QualiLap): [number, number][] {
   return out;
 }
 
+const NAMED_HOLE = 200; // m; a shorter one is easy to see in the chart
+
+/** Where the lap has no car data for a long way, as [from, to] in metres. */
+export function missingStretches(lap: QualiLap): [number, number][] {
+  const end = lap.d.at(-1)!;
+  const known = stretches(lap).map(([first, last]) => [lap.d[first]!, lap.d[last]!] as const);
+  const starts = [0, ...known.map(([, to]) => to)];
+  const ends = [...known.map(([from]) => from), end];
+  return starts
+    .map((from, i): [number, number] => [from, ends[i]!])
+    .filter(([from, to]) => to - from >= NAMED_HOLE);
+}
+
 /** Where the driver brakes, as [from, to] in metres, with the same nearest-sample rule as valuesAt. */
 export function brakingZones(lap: QualiLap): [number, number][] {
   const { d, brake } = lap;
@@ -199,6 +212,12 @@ export function lapNote({ part, official, deleted }: QualiLap): string | null {
 }
 
 // Lines on the dark card. B gives up its team colour when A's is too close to it.
+/** Why the faster of two laps can belong to the lower place, or null where the laps are from the same part. */
+export function partsNote({ a, b }: Pair): string | null {
+  if (!a.part || !b.part || a.part === b.part) return null;
+  return `These laps are from different parts of qualifying: ${a.code} in ${a.part}, ${b.code} in ${b.part}. The last part a driver reached sets the grid, so the faster lap here can belong to the lower place.`;
+}
+
 const NEUTRAL = ["#e6e8eb", "#7f858d"];
 
 // How linear RGB is seen in full colour, without red cones and without green cones (Machado and

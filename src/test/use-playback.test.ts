@@ -35,7 +35,7 @@ const pass = (ms: number) =>
 function start(duration = 100) {
   const drawn: number[] = [];
   const draw = (time: number) => void drawn.push(time);
-  const { result } = renderHook(() => usePlayback(duration, draw, 10));
+  const { result } = renderHook(() => usePlayback(duration, draw, [10, () => {}]));
   act(() => result.current.toggle());
   return { result, cars: () => drawn.at(-1)! };
 }

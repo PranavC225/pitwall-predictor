@@ -1,7 +1,7 @@
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { format, parseISO } from "date-fns";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { z } from "zod";
 import { EmptyState } from "@/components/page-bits";
 import { RacePlayer } from "@/components/race-replay";
@@ -11,13 +11,20 @@ import { CornerNote } from "@/components/track-drawing";
 import { Button } from "@/components/ui/button";
 import type { PlacedCorner } from "@/lib/corners";
 import { REPLAYS, replayQuery } from "@/lib/data/replay";
-import { raceKey, simulatedCars, type ReplayRace, type SimulatedRace } from "@/lib/replay";
+import {
+  cleanRaceKey,
+  raceKey,
+  simulatedCars,
+  type ReplayRace,
+  type SimulatedRace,
+} from "@/lib/replay";
 import { compoundLabel } from "@/lib/simulate-core";
+import type { SpeedState } from "@/lib/use-playback";
 import { simulatePastInWorker } from "@/lib/use-simulate";
 
 const searchSchema = z.object({
   // Coerced, because the router reads a value like 2024 or 44 as a number.
-  race: z.coerce.string().optional(),
+  race: z.coerce.string().transform(cleanRaceKey).optional(),
   view: z.coerce.string().optional(),
 });
 const VIEWS = [
@@ -58,6 +65,15 @@ function ReplayPage() {
   const navigate = Route.useNavigate();
   const { data } = useSuspenseQuery(replayQuery(key));
   const leftOut = REPLAYS.left_out.find((r) => raceKey(r) === key);
+  // Held here, so that they stay when another race is chosen.
+  const speed = useState(30);
+  const [followed, setFollowed] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (code: string) =>
+    setFollowed((now) => {
+      const next = new Set(now);
+      if (!next.delete(code)) next.add(code);
+      return next;
+    });
 
   return (
     <div className="page">
@@ -87,6 +103,9 @@ function ReplayPage() {
           points={data.points}
           corners={data.corners}
           simulated={search.view === "simulated" && !!data.race.sim}
+          speed={speed}
+          followed={followed}
+          onToggle={toggle}
         />
       ) : (
         <EmptyState className="mt-4" title="No replay of this race">
@@ -103,11 +122,15 @@ function RaceView({
   points,
   corners,
   simulated,
+  ...choices
 }: {
   race: ReplayRace;
   points: [number, number][];
   corners: PlacedCorner[];
   simulated: boolean;
+  speed: SpeedState;
+  followed: ReadonlySet<string>;
+  onToggle: (code: string) => void;
 }) {
   const simulation = useQuery({
     queryKey: ["replay-sim", raceKey(race)],
@@ -157,6 +180,7 @@ function RaceView({
           points={points}
           corners={corners}
           waiting="Simulating 2,000 races…"
+          {...choices}
         />
       )}
       <Results race={race} simulated={result ?? null} />

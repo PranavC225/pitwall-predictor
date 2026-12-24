@@ -18,7 +18,7 @@ import {
 } from "@/lib/replay";
 import { compoundLabel } from "@/lib/simulate-core";
 import { pathLength, type Track } from "@/lib/tracks";
-import { usePlayback } from "@/lib/use-playback";
+import { usePlayback, type SpeedState } from "@/lib/use-playback";
 
 const SPEEDS = [1, 10, 30, 60];
 const STEP = 5; // seconds a key press moves the slider
@@ -51,17 +51,22 @@ export function RacePlayer({
   points,
   corners: placed,
   waiting,
+  speed,
+  followed,
+  onToggle,
 }: {
   run: ReplayRun | null;
   track: ReplayTrack;
   points: Track["points"];
   corners: PlacedCorner[];
   waiting: string; // shown while there is no run yet
+  speed: SpeedState;
+  followed: ReadonlySet<string>; // the codes of the drivers marked on the map
+  onToggle: (code: string) => void;
 }) {
   const map = useMemo(() => trackMap(points, track), [points, track]);
   const corners = useMemo(() => lapCorners(placed, points, track), [placed, points, track]);
   const replay = useMemo(() => run && prepareReplay(run, pathLength(points)), [run, points]);
-  const [followed, setFollowed] = useState<ReadonlySet<string>>(new Set());
   const dots = useRef(new Map<string, SVGGElement>());
 
   const translate = useCallback(
@@ -78,7 +83,7 @@ export function RacePlayer({
     },
     [replay, translate],
   );
-  const playback = usePlayback(replay?.duration, placeCars, 30);
+  const playback = usePlayback(replay?.duration, placeCars, speed);
   const { time, seek, pause, scrub } = playback;
   // Another race, or its simulated version, waits for Play at the time that was shown.
   const [shown, setShown] = useState(run);
@@ -100,12 +105,6 @@ export function RacePlayer({
   );
   const lapText = frame && run ? `Lap ${frame.lap} of ${run.laps}` : "";
   const inPits = frame?.order.filter((r) => r.state === "pit").map((r) => r.car.code) ?? [];
-  const toggle = (code: string) =>
-    setFollowed((now) => {
-      const next = new Set(now);
-      if (!next.delete(code)) next.add(code);
-      return next;
-    });
 
   return (
     <div className="mt-4 grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_17rem]">
@@ -195,7 +194,7 @@ export function RacePlayer({
                 }`}
                 aria-pressed={followed.has(row.car.code)}
                 title={`${row.car.name}, ${row.car.team}`}
-                onClick={() => toggle(row.car.code)}
+                onClick={() => onToggle(row.car.code)}
               >
                 <span className="num text-right text-muted-foreground">{i + 1}</span>
                 <span className="h-3.5" style={{ backgroundColor: row.car.color }} aria-hidden />

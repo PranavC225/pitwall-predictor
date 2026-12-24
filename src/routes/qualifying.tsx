@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { format, parseISO } from "date-fns";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { z } from "zod";
 import { EmptyState, PageSkeleton } from "@/components/page-bits";
 import { QualiCompare } from "@/components/quali-compare";
@@ -26,14 +26,16 @@ import {
   type QualiLap,
   type QualiSession,
 } from "@/lib/quali";
-import { raceKey } from "@/lib/replay";
+import { cleanRaceKey, raceKey } from "@/lib/replay";
 import type { Track } from "@/lib/tracks";
+import { usePageTitle } from "@/lib/use-page-title";
+import type { SpeedState } from "@/lib/use-playback";
 
 const searchSchema = z.object({
   // Coerced, because the router reads a value like 2024 or 44 as a number.
-  race: z.coerce.string().optional(),
-  a: z.coerce.string().optional(),
-  b: z.coerce.string().optional(),
+  race: z.coerce.string().transform(cleanRaceKey).optional(),
+  a: z.coerce.string().toUpperCase().optional(),
+  b: z.coerce.string().toUpperCase().optional(),
 });
 const DESCRIPTION =
   "Compare two drivers' fastest qualifying laps from 2023 on: speed, throttle and brake over the lap, with both cars on the circuit outline.";
@@ -84,6 +86,10 @@ function Sessions({ index }: { index: QualiIndex }) {
   const problem = raceProblem(index, key);
   const race = index.races.find((r) => raceKey(r) === key);
   const { data, isPending, refetch } = useQuery({ ...qualiQuery(key), enabled: !problem });
+  const speed = useState(2);
+  const pair = data && choosePair(data.session, search.a, search.b);
+  const drivers = pair && typeof pair !== "string" ? `${pair.a.code} and ${pair.b.code}, ` : "";
+  usePageTitle(race ? `${drivers}${race.name} ${race.season} qualifying` : "Qualifying comparison");
 
   return (
     <div className="page">
@@ -103,7 +109,9 @@ function Sessions({ index }: { index: QualiIndex }) {
           id="quali-race"
           races={index.races}
           value={race ? key : ""}
-          onChange={(next) => void navigate({ to: ".", search: { race: next } })}
+          onChange={(next) =>
+            void navigate({ to: ".", search: (prev) => ({ ...prev, race: next }) })
+          }
         />
       </div>
       {problem ? (
@@ -111,7 +119,13 @@ function Sessions({ index }: { index: QualiIndex }) {
           {problem} Pick another race from the list.
         </EmptyState>
       ) : data ? (
-        <Laps key={key} session={data.session} points={data.points} corners={data.corners} />
+        <Laps
+          key={key}
+          session={data.session}
+          points={data.points}
+          corners={data.corners}
+          speed={speed}
+        />
       ) : isPending ? (
         <div className="panel mt-4 min-h-screen p-4" role="status" aria-busy="true">
           <span className="text-sm text-muted-foreground">Loading the laps…</span>
@@ -119,7 +133,7 @@ function Sessions({ index }: { index: QualiIndex }) {
       ) : (
         <LoadError what="this session" retry={() => void refetch()} />
       )}
-      <Notes index={index} session={data?.session} />
+      <Notes index={index} />
     </div>
   );
 }
@@ -128,10 +142,12 @@ function Laps({
   session,
   points,
   corners,
+  speed,
 }: {
   session: QualiSession;
   points: Track["points"];
   corners: PlacedCorner[];
+  speed: SpeedState;
 }) {
   const { a, b } = Route.useSearch();
   const navigate = Route.useNavigate();
@@ -164,6 +180,11 @@ function Laps({
           onChange={(code) => choose("b", code)}
         />
       </div>
+      {session.left_out.length > 0 && (
+        <p className="mt-2 max-w-3xl text-xs text-muted-foreground">
+          Not in the lists: {leftOutLaps(session).join(" ")}
+        </p>
+      )}
       {typeof pair === "string" ? (
         <EmptyState className="mt-4" title="No laps to compare">
           {pair} Pick two drivers from the lists.
@@ -175,6 +196,7 @@ function Laps({
           points={points}
           corners={corners}
           pair={pair}
+          speed={speed}
         />
       )}
     </>
@@ -215,7 +237,7 @@ function DriverSelect({
   );
 }
 
-function Notes({ index, session }: { index: QualiIndex; session: QualiSession | undefined }) {
+function Notes({ index }: { index: QualiIndex }) {
   return (
     <section
       className="mt-4 max-w-3xl space-y-2 text-xs text-muted-foreground"
@@ -233,9 +255,6 @@ function Notes({ index, session }: { index: QualiIndex; session: QualiSession | 
         about 30 m. Where the car data stood still, for up to 25 s in the worst lap, the lines have
         a gap.
       </p>
-      {session && session.left_out.length > 0 && (
-        <p>Left out of this session. {leftOutLaps(session).join(" ")}</p>
-      )}
       {index.left_out.length > 0 && (
         <p>{index.left_out.map((r) => raceProblem(index, raceKey(r))).join(" ")}</p>
       )}

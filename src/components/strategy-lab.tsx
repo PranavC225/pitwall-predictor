@@ -241,7 +241,8 @@ export function StrategyLab({
           "Done.",
           noChange,
           up && `${up.driver?.code} gains most: ${points(up.change)} points of win odds.`,
-          down && `${down.driver?.code} loses most: ${points(down.change)} points${up ? "" : " of win odds"}.`,
+          down &&
+            `${down.driver?.code} loses most: ${points(down.change)} points${up ? "" : " of win odds"}.`,
         ]
           .filter(Boolean)
           .join(" ");
