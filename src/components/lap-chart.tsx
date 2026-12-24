@@ -11,7 +11,7 @@ export interface ChartDriver {
 const WIDTH = 760;
 const LEFT = 52;
 const RIGHT = 100;
-const TOP = 30;
+const TOP = 34;
 const ROW = 20;
 const BOTTOM = 26;
 
@@ -96,7 +96,7 @@ export function LapChart({
 
   const shown = active && race.drivers.find((d) => d.code === active.code);
   const readout = () => {
-    if (!active || !shown) return "Point at a line to follow one driver.";
+    if (!active || !shown) return "Point at or tap a line to follow one driver.";
     const lap = Math.min(active.lap, shown.positions.length - 1);
     const tyre = shown.stops.filter((s) => s.lap <= lap).pop()?.compound ?? shown.start;
     const place = `${lap === 0 ? "grid" : `lap ${lap}`}: P${shown.positions[lap]} on ${compoundLabel(tyre).toLowerCase()} tyres`;
@@ -115,6 +115,9 @@ export function LapChart({
         every simulated race, in places, against the race without your changes.
       </p>
       <p className="num mt-2 min-h-8 text-xs">{readout()}</p>
+      <p className="mt-1 text-xs text-muted-foreground sm:hidden">
+        Swipe the chart sideways to see all of it.
+      </p>
       <div className="overflow-x-auto">
         <svg
           viewBox={`0 0 ${WIDTH} ${height}`}
@@ -125,6 +128,17 @@ export function LapChart({
           onPointerDown={point}
           onPointerLeave={() => setActive(null)}
         >
+          <g className="fill-muted-foreground" fontSize={10}>
+            <text x={LEFT - 8} y={TOP - 5} textAnchor="end">
+              Grid
+            </text>
+            <text x={WIDTH - RIGHT + 8} y={TOP - 5}>
+              Finish
+            </text>
+            <text x={WIDTH - 2} y={TOP - 5} textAnchor="end">
+              Change
+            </text>
+          </g>
           {cars.map(([a, b]) => (
             <g key={a}>
               <rect
@@ -151,15 +165,15 @@ export function LapChart({
               <line
                 x1={x(race.rainFrom - 1)}
                 x2={x(laps)}
-                y1={TOP - 16}
-                y2={TOP - 16}
+                y1={TOP - 20}
+                y2={TOP - 20}
                 stroke="currentColor"
                 strokeWidth={2}
                 strokeDasharray="2 4"
               />
               <text
                 x={x(race.rainFrom - 1) - 5}
-                y={TOP - 13}
+                y={TOP - 17}
                 textAnchor="end"
                 fontSize={10}
                 fill="currentColor"

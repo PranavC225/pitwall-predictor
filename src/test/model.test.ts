@@ -271,6 +271,25 @@ describe("what-ifs on the race simulator", () => {
     expect(labRun({ ...inputs, settings: null }, params).race).toBeNull();
   });
 
+  it("a lab run says how much of a change in win odds is chance", () => {
+    expect(labRun(inputs, params).margin).toBe(0);
+    expect(labRun({ ...inputs, settings: null }, params).margin).toBe(0);
+
+    const code = field[0]!.code;
+    const change = { ...params, strategies: { [code]: "two_stop" as const } };
+    const win = (run: ReturnType<typeof labRun>) => run.odds.map((o) => o.p_win);
+    const few = labRun(inputs, { ...change, n_sims: 500 });
+    const many = labRun(inputs, { ...change, n_sims: 5000 });
+    expect(many.margin).toBeGreaterThan(0);
+    expect(many.margin).toBeLessThan(few.margin / 2);
+
+    // Other draws of the same races land within the margins.
+    const other = labRun({ ...inputs, seedKey: "other draws" }, { ...change, n_sims: 500 });
+    win(other).forEach((p, i) => {
+      expect(Math.abs(p - win(many)[i]!)).toBeLessThan(1.5 * (other.margin + many.margin));
+    });
+  });
+
   it("explains a plan that cannot be run", () => {
     expect(planProblem([[0, "HARD"]], 57)).toBeNull();
     expect(

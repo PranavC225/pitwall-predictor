@@ -80,6 +80,7 @@ export interface LabRace {
 }
 export interface LabResult {
   odds: SimResult[];
+  margin: number; // the change in win odds that chance alone can make, the largest of all drivers'
   race: LabRace | null; // null where no settings were exported
 }
 /** The controls' starting values: the weekend's rain forecast and the circuit's safety-car chance. */
@@ -323,6 +324,28 @@ export function whatIf(inputs: SimulationInputs, params: LabParams): SimResult[]
   return movedOdds(field, settings, runBoth(inputs, settings, params));
 }
 
+/** The change in win odds that the draws alone can make at n races: 1.96 standard errors, the largest over the field.
+ * Both sides share their draws, so only races won on one side and not on the other add to the error. */
+function winMargin(field: StoredOdds[], settings: SimSettings, runs: Runs, odds: SimResult[]) {
+  const { n, base, changed } = runs;
+  const d = settings.drivers.length;
+  const index = new Map(settings.drivers.map((x, i) => [x.driver_code, i]));
+  const errors = field.map((f, k) => {
+    const i = index.get(f.code);
+    if (i === undefined) return 0;
+    let [before, after, differ] = [1, 1, 0]; // movedOdds adds one race to each side
+    for (let s = 0; s < n; s++) {
+      const wonBefore = base.finishes[s * d + i] === 1;
+      const wonAfter = changed.finishes[s * d + i] === 1;
+      if (wonBefore) before++;
+      if (wonAfter) after++;
+      if (wonBefore !== wonAfter) differ++;
+    }
+    return odds[k]!.p_win * Math.sqrt(differ / (before * after));
+  });
+  return 1.96 * Math.max(...errors);
+}
+
 /** The race whose finishing order is closest to every car's average finish. */
 function typicalRace(stats: RunStats, n: number): number {
   const d = stats.meanFinish.length;
@@ -342,12 +365,14 @@ function typicalRace(stats: RunStats, n: number): number {
 /** The lab's run: whatIf's odds, a typical race of the user's side and each driver's change in average finish. */
 export function labRun(inputs: SimulationInputs, params: LabParams): LabResult {
   const { field, settings, baseline } = inputs;
-  if (!settings) return { odds: storedOdds(field), race: null };
+  if (!settings) return { odds: storedOdds(field), margin: 0, race: null };
   const runs = runBoth(inputs, settings, params);
   const { n, seed, run, base, changed } = runs;
   const trace: RaceTrace = traceRace(settings, run, typicalRace(changed, n), seed);
+  const odds = isBaseline(params, baseline) ? storedOdds(field) : movedOdds(field, settings, runs);
   return {
-    odds: isBaseline(params, baseline) ? storedOdds(field) : movedOdds(field, settings, runs),
+    odds,
+    margin: winMargin(field, settings, runs, odds),
     race: {
       laps: settings.laps,
       safetyCar: trace.safetyCar,
