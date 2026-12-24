@@ -424,6 +424,35 @@ await check("/lab", async (page) => {
   await page.locator("#rain-from").fill("9");
   await page.waitForURL(/\/lab\?round=\d+&stage=\w+&rainlap=9$/, { timeout: 5_000 });
 });
+// The news filter is in the address: it opens as given, and Back undoes one choice at a time.
+await check("/news?team=ferrari&type=upgrade", async (page) => {
+  const inAddress = (wanted) =>
+    page
+      .waitForURL((url) => url.search === wanted, { timeout: 5_000 })
+      .catch(() => {
+        throw new Error(`the address has ${new URL(page.url()).search}, not ${wanted}`);
+      });
+  const teams = async () =>
+    (await page.locator("section h2").allTextContents()).map((t) => t.trim());
+  if ((await teams()).join() !== "Ferrari") throw new Error(`it shows ${await teams()}`);
+  await page.getByRole("combobox", { name: "Type" }).click();
+  await page.getByRole("option", { name: "All types" }).click();
+  await inAddress("?team=ferrari");
+  await page.getByRole("combobox", { name: "Team" }).click();
+  await page.getByRole("option", { name: "All teams" }).click();
+  await inAddress("");
+  if ((await teams()).length < 10) throw new Error(`without a filter it shows ${await teams()}`);
+  await page.goBack();
+  await inAddress("?team=ferrari");
+  await page.goBack();
+  await inAddress("?team=ferrari&type=upgrade");
+  if ((await teams()).join() !== "Ferrari") throw new Error(`Back shows ${await teams()}`);
+});
+await check("/news?team=brawn", async (page) => {
+  await page.getByText("No news matches this filter").waitFor();
+  await page.getByRole("link", { name: "Clear filter" }).click();
+  await page.locator("section h2").first().waitFor();
+});
 
 await browser.close();
 server.close();
