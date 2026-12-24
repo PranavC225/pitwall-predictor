@@ -79,7 +79,7 @@ export function RacePlayer({
     [replay, translate],
   );
   const playback = usePlayback(replay?.duration, placeCars, 30);
-  const { time, seek, pause } = playback;
+  const { time, seek, pause, scrub } = playback;
   // Another race, or its simulated version, waits for Play at the time that was shown.
   const [shown, setShown] = useState(run);
   if (run !== shown) {
@@ -173,6 +173,7 @@ export function RacePlayer({
           step={STEP}
           value={[time]}
           onValueChange={([t]) => seek(t ?? 0)}
+          {...scrub}
         />
         {replay && run && <Timeline run={run} replay={replay} time={time} onSeek={seek} />}
       </section>

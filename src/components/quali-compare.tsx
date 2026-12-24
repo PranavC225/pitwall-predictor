@@ -66,7 +66,7 @@ export function QualiCompare({
   );
   const duration = Math.max(pair.a.time, pair.b.time);
   const playback = usePlayback(duration, placeCars, 2);
-  const { time, seek } = playback;
+  const { time, seek, scrub } = playback;
 
   return (
     <>
@@ -113,6 +113,7 @@ export function QualiCompare({
             step={1}
             value={[time * 10]}
             onValueChange={([tenths]) => seek((tenths ?? 0) / 10)}
+            {...scrub}
           />
           <PlaybackControls playback={playback} speeds={SPEEDS}>
             <p className="num ml-auto text-xs text-muted-foreground">{time.toFixed(1)} s</p>
