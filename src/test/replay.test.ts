@@ -337,17 +337,22 @@ describe("a past race simulated", () => {
 
 // Metres in one second. The fastest cars reach about 103 m/s (370 km/h); the profile's noise adds up to 12 for a second.
 const TOP_SPEED = 120;
-// The stopped time is cut from the clock at a line crossing, which makes a few laps beside a cut too short.
+// The stopped time is cut from the clock at one moment for all cars, which makes a few laps beside a cut too short.
+// In 2026-06 lapped cars drove a lap of their own while the race stood still. In 2026-12 it is the source instead: its
+// start times of Lindblad's laps 4 to 6 do not fit its lap times.
 const SHORT_LAPS: Record<string, string[]> = {
   "2023-03": ["BOT lap 55", "DEV lap 55", "SAR lap 55"],
   "2024-21": ["ZHO lap 32"],
+  "2026-06": ["ALB lap 68", "HUL lap 68", "LIN lap 68", "OCO lap 68", "SAI lap 68"],
+  "2026-12": ["LIN lap 4", "LIN lap 5"],
+  "2026-19": ["HIR lap 45", "PER lap 45"],
 };
 
 describe("the races in data/replay", () => {
-  it("are the ones in the index, 2023 to 2025 only, with the source and its licence", () => {
+  it("are the ones in the index, 2023 to 2026, with the source and its licence", () => {
     const files = readdirSync(dir).filter((f) => f !== "index.json");
     expect(files.sort()).toEqual(index.races.map((r) => `${raceKey(r)}.json`).sort());
-    expect(new Set(index.races.map((r) => r.season))).toEqual(new Set([2023, 2024, 2025]));
+    expect(new Set(index.races.map((r) => r.season))).toEqual(new Set([2023, 2024, 2025, 2026]));
     expect(index.licence).toBe("CC BY-NC-SA 4.0");
     for (const f of files) {
       const race = read<ReplayRace>(`data/replay/${f}`);

@@ -34,7 +34,7 @@ const VIEWS = [
 ];
 const COVERED = `Replays cover ${REPLAYS.races[0]?.season} to ${REPLAYS.races.at(-1)?.season}. Later races are not in the app yet.`;
 const DESCRIPTION =
-  "Watch any 2023–2025 race again on its circuit outline, with safety cars, red flags and pit stops, and compare it with the simulator's version.";
+  "Watch any race since 2023 again on its circuit outline, with safety cars, red flags and pit stops, and compare it with the simulator's version.";
 
 export const Route = createFileRoute("/replay")({
   validateSearch: searchSchema,

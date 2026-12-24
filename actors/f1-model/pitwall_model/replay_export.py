@@ -33,13 +33,15 @@ from pitwall_collect.history import read_folder
 from . import features, sim_export, sim_inputs
 from .race_pace import _ts
 
-SEASONS = [2023, 2024, 2025]
+SEASONS = [2023, 2024, 2025, 2026]
 # Circuits that have left the calendar the app predicts; their outlines are in data/tracks/past/.
 PAST_CIRCUITS = {'catalunya': 'barcelona', 'imola': 'imola', 'sepang': 'sepang', 'zandvoort': 'zandvoort'}
 SOURCE = 'OpenF1 (https://openf1.org), derived'
 LICENCE = 'CC BY-NC-SA 4.0'
 # After a red flag the cars drive to the pit lane, over the line; one that crosses later than this was parked there.
 DRIVE_IN = pd.Timedelta(seconds=200)
+# A session start longer before the finish than this belongs to another day (Mexico 2026 has one).
+RACE_DAY = pd.Timedelta(hours=12)
 # Two readings of the same line crossing that are this close say the same (seconds).
 AGREE = 1.0
 # No lap is this short: a crossing this soon before the next one belongs to no lap.
@@ -90,22 +92,29 @@ class RaceTime:
         return Clock(self.start, [(cut, restart) for _, cut, restart in self.stops])
 
 
-def race_time(control: pd.DataFrame, crossings: pd.Series) -> RaceTime | None:
-    """When the race started, ended and stood still. crossings: every time a car started a new lap.
+def race_time(control: pd.DataFrame, crossings: pd.Series, entries: pd.Series | None = None) -> RaceTime | None:
+    """When the race started, ended and stood still. crossings: every time a car started a new lap. entries: every
+    time a car entered the pit lane.
 
-    A red flag stops the race at the last crossing before the cars are parked, so that lap ends where it did."""
+    A red flag stops the race at the last crossing before the cars are parked, so that lap ends where it did. Where
+    the garages come before the line, nobody crosses it, and the last car to enter the pit lane stops the race. The
+    flag is found by its message: from 2026 on the flag column no longer says RED."""
     status = control[control['category'] == 'SessionStatus'].sort_values('date')
-    starts = status.loc[status['message'] == 'SESSION STARTED', 'date'].dropna().tolist()
+    finish = status.loc[status['message'] == 'SESSION FINISHED', 'date'].max()
+    starts = status.loc[status['message'] == 'SESSION STARTED', 'date'].dropna()
+    starts = starts[finish - starts < RACE_DAY].tolist()
     if not starts:
         return None
-    start, finish = starts[0], status.loc[status['message'] == 'SESSION FINISHED', 'date'].max()
+    start = starts[0]
     stops: list[tuple[pd.Timestamp, pd.Timestamp, pd.Timestamp]] = []
-    for red in control.loc[control['flag'] == 'RED', 'date'].sort_values():
+    for red in control.loc[control['message'].str.startswith('RED FLAG', na=False), 'date'].sort_values():
         if not start <= red < finish or (stops and red < stops[-1][2]):
             continue
         restart = next((s for s in starts if s > red), finish)
-        driving_in = crossings[(crossings > red) & (crossings <= min(red + DRIVE_IN, restart))]
-        stops.append((red, driving_in.max() if len(driving_in) else red, restart))
+        parked = min(red + DRIVE_IN, restart)
+        driving_in = [times[(times > red) & (times <= parked)].max() for times in (crossings, entries)
+                      if times is not None]
+        stops.append((red, next((t for t in driving_in if pd.notna(t)), red), restart))
     return RaceTime(start, finish, stops)
 
 
@@ -314,7 +323,8 @@ def race_doc(rows: Callable[[str, str], pd.DataFrame], race: Row, tracks: Path, 
     stints = stint_laps(stints, laps)
     laps = laps.assign(start=_ts(laps['date_start']))
     control, pits = control.assign(date=_ts(control['date'])), pits.assign(date=_ts(pits['date']))
-    when = race_time(control, laps.loc[laps['lap_number'] > 1, 'start'].dropna())
+    entries = (pits['date'] - pd.to_timedelta(pits['lane_duration'].astype(float), unit='s')).dropna()
+    when = race_time(control, laps.loc[laps['lap_number'] > 1, 'start'].dropna(), entries)
     if when is None:
         return 'clock'
     clock = when.clock

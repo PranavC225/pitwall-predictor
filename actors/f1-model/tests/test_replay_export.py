@@ -53,11 +53,38 @@ def test_a_race_stopped_before_anyone_reaches_the_line_is_cut_at_the_flag():
     assert race.stops == [(at(57), at(57), at(2400))]
 
 
+def test_a_race_whose_cars_park_before_the_line_is_cut_when_the_last_one_enters_the_pits():
+    # Monaco 2026: the garages come before the line, so no car crossed it between the flag and the restart.
+    messages = control((0, 'SessionStatus', 'SESSION STARTED'), (200, 'Other', 'RED FLAG - RACE SUSPENDED'),
+                       (2400, 'SessionStatus', 'SESSION STARTED'), (8000, 'SessionStatus', 'SESSION FINISHED'))
+    race = rx.race_time(messages, pd.Series([at(180), at(2400)]), pd.Series([at(150), at(262), at(271), at(2500)]))
+    assert race.stops == [(at(200), at(271), at(2400))]
+
+
 def test_a_race_that_is_not_restarted_is_cut_to_its_finish():
     messages = control((0, 'SessionStatus', 'SESSION STARTED'), (200, 'RED', 'RED FLAG'),
                        (900, 'SessionStatus', 'SESSION FINISHED'))
     race = rx.race_time(messages, pd.Series([at(90), at(180), at(270)]))
     assert race.stops == [(at(200), at(270), at(900))]
+
+
+def test_a_red_flag_that_is_only_a_message_stops_the_race_too():
+    # How race control records it from 2026 on: no flag value, and the rule breaches name the red flag as well.
+    messages = control((0, 'SessionStatus', 'SESSION STARTED'), (200, 'Other', 'RED FLAG - RACE SUSPENDED'),
+                       (1200, 'SessionStatus', 'SESSION STARTED'),
+                       (1500, 'Other', 'INCIDENT INVOLVING CAR 6 (HAD) NOTED - RED FLAG INFRINGEMENT'),
+                       (5000, 'Flag', 'CHEQUERED FLAG'), (5000, 'SessionStatus', 'SESSION FINISHED'))
+    race = rx.race_time(messages, pd.Series([at(s) for s in (90, 180, 270, 1290, 1520)]))
+    assert race.stops == [(at(200), at(270), at(1200))]
+
+
+def test_a_session_started_the_day_before_is_not_the_start_of_the_race():
+    messages = control((-95_000, 'SessionStatus', 'SESSION STARTED'), (0, 'SessionStatus', 'SESSION STARTED'),
+                       (57, 'RED', 'RED FLAG'), (2400, 'SessionStatus', 'SESSION STARTED'),
+                       (8000, 'SessionStatus', 'SESSION FINISHED'))
+    race = rx.race_time(messages, pd.Series([at(2400), at(2480)]))
+    assert race.start == START
+    assert race.stops == [(at(57), at(57), at(2400))]
 
 
 def test_periods_run_from_the_call_to_the_line_the_restart_or_the_flag():
