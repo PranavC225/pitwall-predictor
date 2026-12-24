@@ -56,14 +56,18 @@ function requestsFromBackup(t: ExportTables): ModelRequest[] {
   });
 }
 
-/** Out's predictions equal the backup's: same rows by race, stage, variant and driver, odds within tolerance. */
-function expectSameOdds(out: ExportTables, ref: ExportTables, tolerance: number) {
-  const mine = new Map(out.predictions.map((p) => [key(p), p]));
-  expect([...mine.keys()].sort()).toEqual(ref.predictions.map(key).sort());
-  for (const p of ref.predictions) {
-    const q = mine.get(key(p));
-    expect(Math.abs((q?.p_win ?? NaN) - p.p_win)).toBeLessThan(tolerance);
-    expect(Math.abs((q?.p_podium ?? NaN) - p.p_podium)).toBeLessThan(tolerance);
+/**
+ * Out has the backup's rows, by race, stage, variant and driver, and every row has the backup's base odds.
+ * That holds for the news rows too: the only news stored for this stage is two made-up samples, which moved
+ * the backup's news odds but no longer count (PRA-54).
+ */
+function expectBaseOdds(out: ExportTables, ref: ExportTables, tolerance: number) {
+  const base = new Map(ref.predictions.filter((p) => p.variant === "base").map((p) => [key(p), p]));
+  expect(out.predictions.map(key).sort()).toEqual(ref.predictions.map(key).sort());
+  for (const q of out.predictions) {
+    const p = base.get(key({ ...q, variant: "base" }));
+    expect(Math.abs(q.p_win - (p?.p_win ?? NaN))).toBeLessThan(tolerance);
+    expect(Math.abs(q.p_podium - (p?.p_podium ?? NaN))).toBeLessThan(tolerance);
   }
   expect(out.prediction_factors).toHaveLength(ref.prediction_factors.length);
   expect(out.scores).toEqual(ref.scores);
@@ -84,13 +88,15 @@ describe("stableId and pgTime", () => {
 });
 
 describe.skipIf(!existsSync(BACKUP))("export on the 18 December 2026 backup", () => {
-  it("rebuilds the app's news odds from the base odds the way runPredict did", () => {
+  it("keeps the base odds and gives news odds without the made-up samples", () => {
     const ref = backup();
     const out = applyModelRequests(ref, read(BACKUP, "odds.json"), requestsFromBackup(ref));
     expect(out.predictions.filter((p) => p.variant === "base")).toHaveLength(528);
     expect(out.predictions.filter((p) => p.variant === "news")).toHaveLength(528);
     expect(out.prediction_factors).toHaveLength(2640);
-    expectSameOdds(out, ref, 1e-12);
+    const early = ref.news_events.filter((n) => n.stage === "pre_season");
+    expect(early.map((n) => n.is_sample)).toEqual([true, true]);
+    expectBaseOdds(out, ref, 1e-12);
     // News rows take the base rows' version and time, and have no factors of their own.
     const ids = new Set(out.predictions.filter((p) => p.variant === "news").map((p) => p.id));
     expect(out.prediction_factors.some((f) => ids.has(f.prediction_id))).toBe(false);
@@ -102,7 +108,7 @@ describe.skipIf(!existsSync(BACKUP))("export on the 18 December 2026 backup", ()
     () => {
       // The pre-season rebuild workflow (step 6) replaces the requests and public/data/ together, so the odds may
       // move away from the backup's; the files must still be the export of the requests. (On 18 December 2026 the
-      // requests gave the backup's odds within 1e-12: docs/MIGRATION.md, step 4.)
+      // requests gave the backup's base odds within 1e-12: docs/MIGRATION.md, step 4.)
       const requests = readdirSync(REQUESTS)
         .filter((n) => n.endsWith(".json"))
         .map((n) => read(REQUESTS, n) as ModelRequest);

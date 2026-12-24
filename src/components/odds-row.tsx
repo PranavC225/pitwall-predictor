@@ -118,7 +118,6 @@ export interface NewsNote {
   effect: number;
   sourceName: string | null;
   sourceUrl: string | null;
-  sample: boolean;
 }
 
 const signed = (v: number, digits: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(digits)}`;
@@ -219,19 +218,12 @@ export function OddsRow({
           aria-label={`News that moved ${code}`}
         >
           {news.map((n) => (
-            <li
-              key={n.id}
-              className={cn(
-                "text-xs leading-snug text-muted-foreground",
-                n.sample && "sample-item",
-              )}
-            >
-              {n.sample && <span className="label-caps">Sample · </span>}
+            <li key={n.id} className="text-xs leading-snug text-muted-foreground">
               <span className="text-foreground">{n.headline}</span>
               {" · "}
               {n.factorLabel} <span className="num text-foreground">{signed(n.effect, 3)}</span>
               {" · "}
-              <NewsSource name={n.sourceName} url={n.sourceUrl} sample={n.sample} />
+              <NewsSource name={n.sourceName} url={n.sourceUrl} sample={false} />
             </li>
           ))}
           {newsCapped && (

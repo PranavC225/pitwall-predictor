@@ -108,7 +108,7 @@ The sender prints the stored counts, stops at the first `401` or `422` and print
 
 ## Manual entry in the app
 
-An admin can enter or correct a result by hand on the race page (Admin unlock, "Enter result"), for a race stopped early or changed by the stewards. The form saves one session at a time, race or sprint, through the same code as this endpoint: rules 4 to 8 for that session, the same single transaction (the other session stays as stored) and the same re-score. Two differences:
+An admin can enter or correct a result by hand on the race page (unlock admin by adding `#admin` to the end of any page's address, then "Enter result"), for a race stopped early or changed by the stewards. The form saves one session at a time, race or sprint, through the same code as this endpoint: rules 4 to 8 for that session, the same single transaction (the other session stays as stored) and the same re-score. Two differences:
 
 - **Rule 3** only refuses a sprint result on a weekend without a sprint; a race can be saved before or after its sprint.
 - **Reduced points:** when the admin ticks "reduced points", rule 7 accepts any points from 0 up to the full table value for the position (still 0 when not classified). Without the tick, points follow the position.

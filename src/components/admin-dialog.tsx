@@ -1,7 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
 import { adminOnly } from "@/lib/admin-only";
+import { useHydrated, useLocation, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Lock, LockOpen } from "lucide-react";
+import { LockOpen } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -26,10 +27,18 @@ const MESSAGE = {
   failed: "Could not check the token. Please try again.",
 } as const;
 
+/**
+ * Nothing for visitors. The developer opens any page with `#admin` at the end of the address to enter the
+ * token; the header then shows "Admin on" for as long as the tab holds it.
+ */
 export const AdminDialog = adminOnly(AdminDialogControl);
 
 function AdminDialogControl() {
   const token = useAdminToken();
+  // The server never sees the hash, so it counts only once the page is hydrated.
+  const hydrated = useHydrated();
+  const asked = useLocation({ select: (l) => l.hash === "admin" }) && hydrated;
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -42,13 +51,19 @@ function AdminDialogControl() {
         return;
       }
       setAdminToken(candidate);
-      setValue("");
-      setError(null);
-      setOpen(false);
+      close();
       toast.success("Admin unlocked for this tab");
     },
     onError: () => setError(MESSAGE.failed),
   });
+
+  function close() {
+    setOpen(false);
+    setValue("");
+    setError(null);
+    if (asked)
+      void navigate({ to: ".", search: true, hash: "", replace: true, resetScroll: false });
+  }
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -60,27 +75,17 @@ function AdminDialogControl() {
     mutation.mutate(candidate);
   };
 
+  if (!token && !asked) return null;
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        setOpen(o);
-        if (!o) {
-          setValue("");
-          setError(null);
-        }
-      }}
-    >
-      <DialogTrigger asChild>
-        <Button variant="ghost" size="sm" className="label-caps ml-auto h-8 gap-1.5 px-2.5">
-          {token ? (
+    <Dialog open={open || asked} onOpenChange={(o) => (o ? setOpen(true) : close())}>
+      {token && (
+        <DialogTrigger asChild>
+          <Button variant="ghost" size="sm" className="label-caps ml-auto h-8 gap-1.5 px-2.5">
             <LockOpen className="size-3.5" aria-hidden />
-          ) : (
-            <Lock className="size-3.5" aria-hidden />
-          )}
-          {token ? "Admin on" : "Admin"}
-        </Button>
-      </DialogTrigger>
+            Admin on
+          </Button>
+        </DialogTrigger>
+      )}
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>Admin</DialogTitle>
@@ -96,7 +101,7 @@ function AdminDialogControl() {
               variant="outline"
               onClick={() => {
                 setAdminToken(null);
-                setOpen(false);
+                close();
                 toast("Admin locked");
               }}
             >

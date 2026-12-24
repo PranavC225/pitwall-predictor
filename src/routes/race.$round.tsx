@@ -8,8 +8,8 @@ import { FetchNewsButton } from "@/components/fetch-news-button";
 import { EmptyState } from "@/components/page-bits";
 import { PythonCheck } from "@/components/python-check";
 import { ResultEntry } from "@/components/result-entry";
-import { NewsSource } from "@/components/news-source";
 import { OddsRow, type FactorChip, type NewsNote } from "@/components/odds-row";
+import { RaceNews } from "@/components/race-news";
 import { MissingData, RouteNotFound } from "@/components/route-states";
 import { Button } from "@/components/ui/button";
 import { WeatherCard } from "@/components/weather-card";
@@ -33,11 +33,11 @@ import {
   NEWS_CAP,
   newsAdjustment,
   newsApplies,
-  newsForRace,
   previousStageWithOdds,
   STAGES,
   type Stage,
 } from "@/lib/model";
+import { newsReaches, newsStoriesForRace } from "@/lib/news-stories";
 import { calendarQuery, driversQuery, raceQuery } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
@@ -77,14 +77,6 @@ export const Route = createFileRoute("/race/$round")({
   component: RacePage,
   notFoundComponent: RouteNotFound,
 });
-
-const NEWS_TYPE_LABEL: Record<string, string> = {
-  upgrade: "Upgrade",
-  penalty: "Penalty",
-  reliability: "Reliability",
-  driver_change: "Driver change",
-  other: "Other",
-};
 
 function RacePage() {
   const { round } = Route.useLoaderData();
@@ -163,18 +155,12 @@ function RacePage() {
     : null;
   const prevRace = cal.races.find((r) => r.round === round - 1);
   const nextRace = cal.races.find((r) => r.round === round + 1);
-  const stageNews = news.filter(
-    (n) => (isStage(n.stage) ? STAGES.indexOf(n.stage) : 1) <= stageIdx,
-  );
-  // Samples only step aside at a stage where a real item is listed.
-  const countedIds = new Set(newsForRace(news, race.id, stage).map((n) => n.id));
-  const samplesCount = stageNews.some((n) => n.is_sample && countedIds.has(n.id));
-  const samplesRetired = stageNews.some((n) => !countedIds.has(n.id));
+  const stories = newsStoriesForRace(news, race.id, stage);
+  const samples = news.filter((n) => n.is_sample && newsReaches(n, stage));
   const newsFor = (driverId: string, teamId: string): { notes: NewsNote[]; capped: boolean } => {
     const totals = new Map<string, number>();
     const notes: NewsNote[] = [];
-    for (const n of stageNews) {
-      if (!countedIds.has(n.id)) continue;
+    for (const { lead: n } of stories) {
       if (!isFactor(n.factor) || !newsApplies(n, driverId, teamId)) continue;
       const effect = newsAdjustment(n);
       if (effect === 0) continue;
@@ -186,7 +172,6 @@ function RacePage() {
         effect,
         sourceName: n.source_name,
         sourceUrl: n.source_url,
-        sample: n.is_sample,
       });
     }
     const capped = [...totals.values()].some((v) => Math.abs(v) > NEWS_CAP + 1e-9);
@@ -304,61 +289,13 @@ function RacePage() {
                 {race.news_fetched_at ? utcDateTime(race.news_fetched_at) : "never"}
               </span>
             </p>
-            {stageNews.length === 0 ? (
-              <p className="mt-3 text-sm text-muted-foreground">
-                No news items apply at this stage.
-              </p>
-            ) : (
-              <ul className="mt-3 space-y-3">
-                {stageNews.map((n) => (
-                  <li
-                    key={n.id}
-                    className={cn(
-                      "border-l border-border pl-3",
-                      n.is_sample && "sample-item border-dashed",
-                    )}
-                    data-sample={n.is_sample ? "true" : undefined}
-                  >
-                    {n.is_sample && (
-                      <p className="label-caps mb-1">
-                        {countedIds.has(n.id) ? "Sample" : "Sample · not counted"}
-                      </p>
-                    )}
-                    <p className="text-sm leading-snug">{n.headline}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {targetName(n)} · {FACTOR_LABEL[n.factor] ?? n.factor}{" "}
-                      <span
-                        className={`num ${countedIds.has(n.id) ? "text-foreground" : "line-through"}`}
-                      >
-                        {newsAdjustment(n) >= 0 ? "+" : "−"}
-                        {Math.abs(newsAdjustment(n)).toFixed(3)}
-                      </span>{" "}
-                      · {NEWS_TYPE_LABEL[n.type] ?? n.type}, {n.size}, confidence{" "}
-                      <span className="num">{n.confidence.toFixed(2)}</span> · from{" "}
-                      {STAGE_LABEL[n.stage] ?? n.stage}
-                    </p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      <NewsSource name={n.source_name} url={n.source_url} sample={n.is_sample} />
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <p className="mt-3 text-xs text-muted-foreground">
-              {stageNews.length === 0 || rows.length === 0
-                ? ""
-                : variant === "news"
-                  ? "These are applied to the odds shown. "
-                  : "Switch to “With news” to apply these to the odds. "}
-              Each item moves a rating by its size × confidence; together they can move one factor
-              by at most <span className="num">±{NEWS_CAP.toFixed(2)}</span> per driver.
-              {samplesCount
-                ? " Until real news arrives, the “With news” odds include the made-up sample items."
-                : ""}
-              {samplesRetired
-                ? " This race has real news, so the greyed-out sample items no longer count."
-                : ""}
-            </p>
+            <RaceNews
+              stories={stories}
+              samples={samples}
+              applied={variant === "news"}
+              hasOdds={rows.length > 0}
+              target={targetName}
+            />
           </section>
         </aside>
 
@@ -374,7 +311,7 @@ function RacePage() {
                   to="."
                   from={Route.fullPath}
                   search={(prev) => ({ ...prev, stage: s })}
-                  replace
+                  replace={s === stage}
                   className="seg"
                   aria-current={s === stage ? "page" : undefined}
                 >
@@ -390,7 +327,7 @@ function RacePage() {
                 to="."
                 from={Route.fullPath}
                 search={(prev) => ({ ...prev, variant: "base" })}
-                replace
+                replace={variant === "base"}
                 className="seg"
                 aria-current={variant === "base" ? "page" : undefined}
               >
@@ -400,7 +337,7 @@ function RacePage() {
                 to="."
                 from={Route.fullPath}
                 search={(prev) => ({ ...prev, variant: "news" })}
-                replace
+                replace={variant === "news"}
                 className="seg"
                 aria-current={variant === "news" ? "page" : undefined}
               >

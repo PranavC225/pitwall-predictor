@@ -150,7 +150,7 @@ function ScoreboardPage() {
                 to="."
                 from={Route.fullPath}
                 search={(prev) => ({ ...prev, stage: st })}
-                replace
+                replace={st === stage}
                 aria-current={stage === st ? "page" : undefined}
                 className="seg"
               >
@@ -168,7 +168,7 @@ function ScoreboardPage() {
                 to="."
                 from={Route.fullPath}
                 search={(prev) => ({ ...prev, metric: m })}
-                replace
+                replace={m === metric}
                 aria-current={metric === m ? "page" : undefined}
                 className="seg"
               >

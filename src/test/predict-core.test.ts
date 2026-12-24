@@ -35,6 +35,11 @@ const modelBase: (ModelBaseRow & { id: string })[] = drivers.map((d, i) => ({
 }));
 
 const newsItem = (over: Partial<PlanNews>): PlanNews => ({
+  id: "n1",
+  headline: "New floor brings more load in slow corners",
+  summary: null,
+  type: "upgrade",
+  published_at: "2026-12-12T00:00:00Z",
   race_id: "race",
   is_sample: false,
   stage: "race_week",
@@ -111,6 +116,17 @@ describe("runPredict plan after an ingest: model odds for pre_season only", () =
     expect(news.find((r) => r.driver_id === "d0")?.p_win).toBeGreaterThan(modelBase[0]?.p_win ?? 1);
     expect(sum(news.map((r) => r.p_win))).toBeCloseTo(1, 9);
     expect(sum(news.map((r) => r.p_podium))).toBeCloseTo(3, 9);
+  });
+
+  it("made-up sample news and further reports of a story do not move the odds", () => {
+    const winOdds = (news: PlanNews[]) =>
+      plan(news)
+        .predictions.filter((r) => r.stage === "pre_season" && r.variant === "news")
+        .map((r) => r.p_win);
+    const report = newsItem({ stage: "pre_season", size: "small" });
+    expect(winOdds([{ ...report, is_sample: true }])).toEqual(winOdds([]));
+    expect(winOdds([report])).not.toEqual(winOdds([]));
+    expect(winOdds([report, { ...report, id: "n2", confidence: 0.6 }])).toEqual(winOdds([report]));
   });
 });
 

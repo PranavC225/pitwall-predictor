@@ -140,7 +140,7 @@ export const supabaseBackend: Backend = {
         const { data, error } = await supabase
           .from("news_events")
           .select(
-            "id,race_id,team_id,driver_id,headline,summary,factor,stage,is_sample,type,direction,size,confidence,source_name,source_url",
+            "id,race_id,team_id,driver_id,headline,summary,factor,stage,is_sample,type,direction,size,confidence,source_name,source_url,published_at",
           )
           .or(`race_id.eq.${race.id},race_id.is.null`)
           .order("published_at", { ascending: false });

@@ -7,7 +7,6 @@ import {
   applyNewsLogOdds,
   isModelVersion,
   newsApplies,
-  newsForRace,
   newsLogOddsShift,
   predictRace,
   scoreRace,
@@ -15,19 +14,17 @@ import {
   type CircuitProfile,
   type DriverInput,
   type Factor,
-  type NewsItem,
   type RaceScore,
   type ScoreRaceInput,
   type Stage,
   type Variant,
 } from "./model";
+import { newsForRace, type StoryItem } from "./news-stories";
 
-export type PlanNews = NewsItem & {
+export type PlanNews = StoryItem & {
   race_id: string | null;
   is_sample: boolean;
   stage: string;
-  driver_id: string | null;
-  team_id: string | null;
 };
 
 /** A base prediction the Python model sent. Read, never written. */

@@ -359,7 +359,7 @@ describe("Supabase backend queries", () => {
       [
         "select",
         [
-          "id,race_id,team_id,driver_id,headline,summary,factor,stage,is_sample,type,direction,size,confidence,source_name,source_url",
+          "id,race_id,team_id,driver_id,headline,summary,factor,stage,is_sample,type,direction,size,confidence,source_name,source_url,published_at",
         ],
       ],
       ["or", ["race_id.eq.r1,race_id.is.null"]],
