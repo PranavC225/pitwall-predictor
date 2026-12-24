@@ -133,29 +133,34 @@ describe("the time gap in the exported sessions", () => {
     openSession(read<PackedSession>(`${raceKey(r)}.json`)),
   );
 
-  it("is the official one at the sector ends, and close to the car positions between them", () => {
-    const off: number[] = [];
-    let drawn = 0;
-    for (const s of sessions) {
-      const [a, ...rest] = s.laps;
-      for (const b of rest) {
-        const { at, parts } = gapLine({ a: a!, b }, s);
-        const [one, two] = [b.sectors[0] - a!.sectors[0], b.sectors[1] - a!.sectors[1]];
-        const official = [0, one, one + two, b.time - a!.time];
-        [0, ...s.sectors, s.length].forEach((end, i) => {
-          const gap = at(end);
-          if (gap !== null) expect(Math.abs(gap - official[i]!)).toBeLessThan(0.001);
-        });
-        drawn += parts.length;
-        for (const [metres, gap] of parts.flat())
-          off.push(
-            Math.abs(gap - (interpolate(b.d, b.t, metres) - interpolate(a!.d, a!.t, metres))),
-          );
+  // Every pair of all sessions takes a few seconds.
+  it(
+    "is the official one at the sector ends, and close to the car positions between them",
+    { timeout: 30000 },
+    () => {
+      const off: number[] = [];
+      let drawn = 0;
+      for (const s of sessions) {
+        const [a, ...rest] = s.laps;
+        for (const b of rest) {
+          const { at, parts } = gapLine({ a: a!, b }, s);
+          const [one, two] = [b.sectors[0] - a!.sectors[0], b.sectors[1] - a!.sectors[1]];
+          const official = [0, one, one + two, b.time - a!.time];
+          [0, ...s.sectors, s.length].forEach((end, i) => {
+            const gap = at(end);
+            if (gap !== null) expect(Math.abs(gap - official[i]!)).toBeLessThan(0.001);
+          });
+          drawn += parts.length;
+          for (const [metres, gap] of parts.flat())
+            off.push(
+              Math.abs(gap - (interpolate(b.d, b.t, metres) - interpolate(a!.d, a!.t, metres))),
+            );
+        }
       }
-    }
-    expect(drawn).toBeGreaterThan(4000);
-    off.sort((x, y) => x - y);
-    expect(off[Math.floor(off.length * 0.5)]).toBeLessThan(0.08);
-    expect(off[Math.floor(off.length * 0.95)]).toBeLessThan(0.25);
-  });
+      expect(drawn).toBeGreaterThan(4000);
+      off.sort((x, y) => x - y);
+      expect(off[Math.floor(off.length * 0.5)]).toBeLessThan(0.08);
+      expect(off[Math.floor(off.length * 0.95)]).toBeLessThan(0.25);
+    },
+  );
 });

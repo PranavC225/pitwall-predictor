@@ -244,10 +244,10 @@ Eight screens make up the prototype. The race page is the core one and should be
 | --- | --- | --- |
 | Season overview | 24-round calendar, sprint badges, venue map, favourite per race | races, circuits, predictions |
 | Race page | Track outline with corners; win and podium bars per driver; stage switcher; change since the last stage; top 3 reasons per driver; weather panel | predictions, prediction\_factors, weather |
-| Strategy lab | Strategy per driver or team, rain and safety-car sliders, odds updating live | `data/sim/` settings, race simulator in a Web Worker |
+| Strategy lab | Strategy per driver or team, rain and safety-car sliders, odds updating live; the setup is kept in the address | `data/sim/` settings, race simulator in a Web Worker |
 | Race replay | A race since 2023 moving on its track outline, with the running order, a timeline of safety cars, red flags and pit stops, and a switch to one simulated race | `data/replay/`, `data/tracks/`, `data/corners.json`, race simulator in a Web Worker |
 | Qualifying comparison | Two drivers' fastest qualifying laps of a 2023–2026 session: speed, throttle, brake and time gap over distance, lap and sector times, and both cars on the track outline | `public/data/quali/`, `data/tracks/`, `data/corners.json` |
-| News and upgrades | Per-team feed with extracted events and the odds each one moved | news\_events |
+| News and upgrades | Per-team feed with extracted events and the odds each one moved; filter by team, type, and real or sample items | news\_events |
 | Driver and team pages | 2026 form, experience, history at each track, teammate head-to-head | drivers, teams, results |
 | Scoreboard | Per-race and running score for model, news-adjusted model, grid baseline and bookmakers | scores |
 

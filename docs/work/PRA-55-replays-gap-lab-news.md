@@ -10,25 +10,25 @@ Four additions the stress test (PRA-53) left open: replays of the 2026 races, a 
 
 2026 replays:
 
-- [ ] AC-1: `/replay` lists and plays all 23 races of 2026, and opens the latest race by default. The 2023–2025 files change only where the red-flag fix makes them more accurate.
-- [ ] AC-2: A red flag stops the replay clock in 2026 as in earlier seasons, and never cuts out time the cars spent driving to the pits.
+- [x] AC-1: `/replay` lists and plays all 23 races of 2026, and opens the latest race by default. The 2023–2025 files change only where the red-flag fix makes them more accurate.
+- [x] AC-2: A red flag stops the replay clock in 2026 as in earlier seasons, and never cuts out time the cars spent driving to the pits.
 
 Time gap in qualifying:
 
-- [ ] AC-3: A chart under the brake rows shows the time gap over the distance of the lap. It has its own axis with a zero line, and it equals the official difference at both sector ends and at the finish.
-- [ ] AC-4: The gap has the sign of the table's Gap column: plus means the second driver is behind. The value under the pointer and a column of the 100 m table give it as a number.
-- [ ] AC-5: In a sector where either car's data has a hole, there is no gap line, and a note names the driver and the sector.
-- [ ] AC-6: The page says how accurate the line is.
+- [x] AC-3: A chart under the brake rows shows the time gap over the distance of the lap. It has its own axis with a zero line, and it equals the official difference at both sector ends and at the finish.
+- [x] AC-4: The gap has the sign of the table's Gap column: plus means the second driver is behind. The value under the pointer and a column of the 100 m table give it as a number.
+- [x] AC-5: In a sector where either car's data has a hole, there is no gap line, and a note names the driver and the sector.
+- [x] AC-6: The page says how accurate the line is.
 
 Lab setups:
 
-- [ ] AC-7: Every setting of the strategy lab (strategies, custom plans, rain, safety car, number of races) is in the address. Opening that address opens the same setup. Settings at their default are left out, and Reset empties the address.
-- [ ] AC-8: Values in the address that the lab does not know are ignored. Another race or stage starts without the old setup, and Back returns to the race with its setup.
+- [x] AC-7: Every setting of the strategy lab (strategies, custom plans, rain, safety car, number of races) is in the address. Opening that address opens the same setup. Settings at their default are left out, and Reset empties the address.
+- [x] AC-8: Values in the address that the lab does not know are ignored. Another race or stage starts without the old setup, and Back returns to the race with its setup.
 
 News filter:
 
-- [ ] AC-9: `/news` filters by team, by type and by real or sample items. The choice is in the address and Back undoes it.
-- [ ] AC-10: The page says how many of the stored items it shows. If none match, it says so and offers to clear the filter.
+- [x] AC-9: `/news` filters by team, by type and by real or sample items. The choice is in the address and Back undoes it.
+- [x] AC-10: The page says how many of the stored items it shows. If none match, it says so and offers to clear the filter.
 
 Out of scope: braking points, sprint qualifying, race-lap comparisons, a filter by race, saving setups under a name, starting a simulation from the address alone.
 
@@ -67,3 +67,7 @@ Risks: a gap line that looks more exact than it is (AC-5, AC-6); address updates
 The last check has about 0.1 s of noise of its own. Hence the wording "good to about 0.1 s, less exact in slow corners".
 
 **Time gap: holes.** Laps with holes in the car data are clearly worse (95 % below 0.2 s with one missing sample, 0.5 to 0.7 s with long holes). 105 of 1,812 laps have one. So a sector with a hole has no line. The session the page opens with, Abu Dhabi 2026, has one in Hadjar's second sector.
+
+**Lab setup in the address.** The page writes the setup 300 ms after the last change and replaces the current history entry, so Back leaves the lab instead of walking through every slider step. Whoever clicks the "Lab" menu link within those 300 ms can still see the setup written after it.
+
+**News filter.** A team, type or kind in the address that no item has matches nothing, and the page says so. It is not ignored, because the page would then show news the address did not ask for.
