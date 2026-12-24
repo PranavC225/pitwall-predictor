@@ -311,7 +311,7 @@ function RacePage() {
                   to="."
                   from={Route.fullPath}
                   search={(prev) => ({ ...prev, stage: s })}
-                  replace
+                  replace={s === stage}
                   className="seg"
                   aria-current={s === stage ? "page" : undefined}
                 >
@@ -327,7 +327,7 @@ function RacePage() {
                 to="."
                 from={Route.fullPath}
                 search={(prev) => ({ ...prev, variant: "base" })}
-                replace
+                replace={variant === "base"}
                 className="seg"
                 aria-current={variant === "base" ? "page" : undefined}
               >
@@ -337,7 +337,7 @@ function RacePage() {
                 to="."
                 from={Route.fullPath}
                 search={(prev) => ({ ...prev, variant: "news" })}
-                replace
+                replace={variant === "news"}
                 className="seg"
                 aria-current={variant === "news" ? "page" : undefined}
               >

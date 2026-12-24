@@ -168,7 +168,7 @@ function RaceView({
               to="."
               from={Route.fullPath}
               search={(prev) => ({ ...prev, view })}
-              replace
+              replace={simulated === (view === "simulated")}
               className="seg"
               activeOptions={{ exact: true }}
             >

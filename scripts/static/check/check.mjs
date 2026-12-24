@@ -354,6 +354,35 @@ for (const route of ["/qualifying?race=2024", "/replay?race=2024"])
   await check(route, async (page) => {
     await page.getByRole("combobox", { name: "Race" }).getByText("Choose a race").waitFor();
   });
+// Back undoes a choice made on a page instead of leaving it, and picking what is already shown adds no step.
+for (const [route, group, shown, other] of [
+  ["/race/1?stage=pre_season", "Prediction stage", "Pre-season", "Race week"],
+  ["/race/1", "Prediction variant", "Base", "With news"],
+  ["/scoreboard?stage=post_quali", "Prediction stage", "Post-quali", "Race week"],
+  ["/scoreboard", "Scored outcome", "Race win", "Podium"],
+  ["/replay?race=2024-05", "Actual or simulated race", "Actual race", "Simulated race"],
+])
+  await check(route, async (page) => {
+    const choices = page.getByRole("navigation", { name: group });
+    const expectChosen = (name) =>
+      choices
+        .locator('[aria-current="page"]')
+        .getByText(name, { exact: true })
+        .waitFor({ timeout: 5_000 })
+        .catch(() => {
+          throw new Error(`"${name}" is not the choice shown under "${group}"`);
+        });
+    await expectChosen(shown);
+    const steps = await page.evaluate(() => history.length);
+    await choices.getByRole("link", { name: shown, exact: true }).click();
+    await choices.getByRole("link", { name: other, exact: true }).click();
+    await expectChosen(other);
+    await page.goBack();
+    await expectChosen(shown);
+    const added = (await page.evaluate(() => history.length)) - steps;
+    if (added !== 1)
+      throw new Error(`${added} steps in the history for one choice under "${group}"`);
+  });
 
 await browser.close();
 server.close();
