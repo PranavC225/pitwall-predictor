@@ -90,8 +90,8 @@ sh scripts/static/check.sh
 
 **Checks for step 4** (`src/test/static-export.test.ts`):
 
-- **Parity with runPredict.** The backup's own base odds, sent back as requests, give back the backup's 528 news rows within 1e-12, with no factors on news rows and no scores (no results yet).
-- **The tracked requests reproduce the backup.** They give the backup's 1056 predictions within 1e-12, and the exported factors match it exactly. Only `generated_at` differs: the files come from two dry runs of the same model, at 00:15 and 10:55 UTC, while the sends were at 09:31 and 09:43. The site shows the dry runs' times.
+- **Parity with runPredict.** The backup's own base odds, sent back as requests, gave back the backup's 528 news rows within 1e-12, with no factors on news rows and no scores (no results yet). Since 24 December 2026 (PRA-54) made-up sample news no longer counts. The only pre-season news in the backup is two samples, so the pre-season news rows now equal the base rows, and the test checks that.
+- **The tracked requests reproduce the backup.** They gave the backup's 1056 predictions within 1e-12 (the 528 base rows still do), and the exported factors match it exactly. Only `generated_at` differs: the files come from two dry runs of the same model, at 00:15 and 10:55 UTC, while the sends were at 09:31 and 09:43. The site shows the dry runs' times.
 - **Same output every run.** Two runs give identical files.
 - **Bad requests are refused** (the cases above).
 - **The site works on the export.** `sh scripts/static/check.sh` passes all 63 page loads on the exported `public/data/` (1.2 MB). The Lovable build ships the same files under `/data/`; they are the rows its database already serves to anyone.

@@ -6,7 +6,6 @@ import {
   frequentFactors,
   NEWS_CAP,
   newsAdjustment,
-  newsForRace,
   sumNewsAdjustments,
   brier,
   expectedTotals,
@@ -379,58 +378,6 @@ describe("news adjustments", () => {
     const pace = (r: typeof base) => r.factors.find((f) => f.factor === "team_pace")!.value;
     expect(pace(up) - pace(base)).toBeCloseTo(NEWS_CAP, 10);
     expect(pace(down) - pace(base)).toBeCloseTo(-NEWS_CAP, 10);
-  });
-});
-
-describe("sample news gives way to real news", () => {
-  const row = (id: string, race_id: string | null, is_sample: boolean, stage = "race_week") => ({
-    id,
-    race_id,
-    is_sample,
-    stage,
-    direction: "up",
-    size: "large",
-    confidence: 1,
-    factor: "team_pace",
-  });
-  const ids = (rows: { id: string }[]) => rows.map((r) => r.id);
-
-  it("counts sample items while the race has no real news", () => {
-    const rows = [row("s1", "r1", true), row("season", null, true), row("real-r2", "r2", false)];
-    expect(ids(newsForRace(rows, "r1", "race_week"))).toEqual(["s1", "season"]);
-  });
-
-  it("drops every sample item once the race has one real item", () => {
-    const rows = [
-      row("s1", "r1", true),
-      row("season", null, true),
-      row("real", "r1", false),
-      row("s-r2", "r2", true),
-    ];
-    expect(ids(newsForRace(rows, "r1", "race_week"))).toEqual(["real"]);
-    // Another race with no real news of its own still uses its samples.
-    expect(ids(newsForRace(rows, "r2", "race_week"))).toEqual(["season", "s-r2"]);
-  });
-
-  it("keeps samples counting at a stage the real news has not reached yet", () => {
-    const rows = [
-      row("season", null, true, "pre_season"),
-      row("s1", "r1", true, "race_week"),
-      row("real", "r1", false, "race_week"),
-    ];
-    // Pre-season: the real item is from race week, so it is not listed and the sample counts.
-    expect(ids(newsForRace(rows, "r1", "pre_season"))).toEqual(["season"]);
-    expect(ids(newsForRace(rows, "r1", "race_week"))).toEqual(["real"]);
-    expect(ids(newsForRace(rows, "r1", "post_quali"))).toEqual(["real"]);
-  });
-
-  it("the excluded sample items stop moving the rating", () => {
-    const sample = { ...row("s1", "r1", true), size: "medium" };
-    const real = { ...row("real", "r1", false), size: "small" };
-    const pace = (rows: (typeof sample)[]) =>
-      sumNewsAdjustments(newsForRace(rows, "r1", "race_week")).team_pace;
-    expect(pace([sample])).toBeCloseTo(0.05, 10);
-    expect(pace([sample, real])).toBeCloseTo(0.02, 10);
   });
 });
 

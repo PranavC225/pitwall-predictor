@@ -185,23 +185,6 @@ export function newsApplies(
 }
 
 /**
- * The news that counts for one race at one stage. Items for other races or for later stages
- * are dropped; once a real item (the race's own or a season-wide one) applies at that stage,
- * every sample item is dropped too. Before that, the samples still count.
- */
-export function newsForRace<
-  T extends { race_id: string | null; is_sample: boolean; stage: string },
->(items: T[], raceId: string, stage: Stage): T[] {
-  const stageIdx = STAGES.indexOf(stage);
-  const applies = items.filter(
-    (n) =>
-      (!n.race_id || n.race_id === raceId) &&
-      (isStage(n.stage) ? STAGES.indexOf(n.stage) : 1) <= stageIdx,
-  );
-  return applies.some((n) => !n.is_sample) ? applies.filter((n) => !n.is_sample) : applies;
-}
-
-/**
  * The stage a page opens on: the latest stage that has odds. With none at all, the stage the
  * weekend has reached (post-quali once there is a grid, race week before).
  */

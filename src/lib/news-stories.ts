@@ -1,0 +1,150 @@
+import {
+  NEWS_SIZE_VALUE,
+  STAGES,
+  isStage,
+  type NewsItem,
+  type NewsSize,
+  type Stage,
+} from "./model";
+
+/** What it takes to tell whether two news items report the same story. */
+export type StoryItem = NewsItem & {
+  id: string;
+  team_id: string | null;
+  driver_id: string | null;
+  type: string;
+  headline: string;
+  summary: string | null;
+  published_at: string;
+};
+
+/** One story: the report that counts, and the other reports of it, which do not. */
+export type NewsStory<T> = { lead: T; repeats: T[] };
+
+/** Two reports are the same story from this many telling words in common ... */
+const MIN_SHARED = 2;
+/** ... when those are at least this share of the shorter report's telling words. */
+const MIN_OVERLAP = 0.15;
+
+/** Words that say nothing about which story it is: grammar, reporting, and any team's name. */
+const COMMON = new Set(
+  (
+    "a an and are as at be been but by for from has have in into is it its of on or out than that " +
+    "the their this to was were while will with without after before although not no yet rather " +
+    "could would should may around ahead upcoming " +
+    "say says said report reports reported reportedly confirm confirmed confirms plan plans " +
+    "planned expected remains given existing current new " +
+    "f1 formula race racing season team car cars run use used uses using performance development " +
+    "benefit red bull bulls aston martin haas audi ferrari mercedes mclaren williams alpine " +
+    "cadillac honda"
+  ).split(" "),
+);
+const SAME_WORD: Record<string, string> = {
+  monocoque: "chassis",
+  tub: "chassis",
+  powertrain: "engine",
+  power: "engine",
+  unit: "engine",
+};
+
+function tellingWords(n: StoryItem): Set<string> {
+  // This season and the next are in almost every report; a year further out is a detail.
+  const year = Number(n.published_at.slice(0, 4));
+  const seasons = new Set([String(year), String(year + 1)]);
+  const out = new Set<string>();
+  for (const w of `${n.headline} ${n.summary ?? ""}`.toLowerCase().match(/[a-z0-9]+/g) ?? []) {
+    if (w.length < 3 || COMMON.has(w) || seasons.has(w)) continue;
+    const cut = w.replace(/(ings?|ed|es|s)$/, "");
+    const stem = cut.length < 3 ? w : cut;
+    out.add(SAME_WORD[w] ?? SAME_WORD[stem] ?? stem);
+  }
+  return out;
+}
+
+function sameStory(a: StoryItem, b: StoryItem, words: Map<StoryItem, Set<string>>): boolean {
+  if (
+    a.team_id !== b.team_id ||
+    a.type !== b.type ||
+    a.direction !== b.direction ||
+    a.factor !== b.factor ||
+    (a.driver_id !== null && b.driver_id !== null && a.driver_id !== b.driver_id)
+  )
+    return false;
+  const wa = words.get(a) ?? new Set();
+  const wb = words.get(b) ?? new Set();
+  let shared = 0;
+  for (const w of wa) if (wb.has(w)) shared += 1;
+  return shared >= MIN_SHARED && shared / Math.min(wa.size, wb.size) >= MIN_OVERLAP;
+}
+
+/**
+ * The report that counts comes first: a report on the whole team, because it covers what a
+ * report on one driver says; then the surest, the biggest and the newest.
+ */
+function byWeight(a: StoryItem, b: StoryItem): number {
+  const size = (n: StoryItem) => NEWS_SIZE_VALUE[n.size as NewsSize] ?? 0;
+  return (
+    Number(a.driver_id !== null) - Number(b.driver_id !== null) ||
+    b.confidence - a.confidence ||
+    size(b) - size(a) ||
+    Date.parse(b.published_at) - Date.parse(a.published_at) ||
+    a.id.localeCompare(b.id)
+  );
+}
+
+/**
+ * Groups news items into stories. Two items are the same story when they are about the same
+ * team, type of news, direction and factor, not about two different drivers, and their headline
+ * and summary share enough telling words; a report also joins through another report of the story.
+ * Stories come in the order of the item that counts.
+ */
+export function newsStories<T extends StoryItem>(items: T[]): NewsStory<T>[] {
+  const words = new Map<StoryItem, Set<string>>(items.map((n) => [n, tellingWords(n)]));
+  const order = new Map(items.map((n, i) => [n, i]));
+  const at = (n: T) => order.get(n) ?? 0;
+  const left = new Set(items);
+  const stories: NewsStory<T>[] = [];
+  for (const first of items) {
+    if (!left.delete(first)) continue;
+    const reports = [first];
+    // `reports` grows while it is walked, so reports of reports are found too.
+    for (const known of reports)
+      for (const n of left)
+        if (sameStory(known, n, words)) {
+          left.delete(n);
+          reports.push(n);
+        }
+    const lead = reports.reduce((a, b) => (byWeight(b, a) < 0 ? b : a));
+    stories.push({
+      lead,
+      repeats: reports.filter((n) => n !== lead).sort((a, b) => at(a) - at(b)),
+    });
+  }
+  return stories.sort((a, b) => at(a.lead) - at(b.lead));
+}
+
+/** Whether an item is out by a stage: it was stored for this stage or an earlier one. */
+export function newsReaches(item: { stage: string }, stage: Stage): boolean {
+  return (isStage(item.stage) ? STAGES.indexOf(item.stage) : 1) <= STAGES.indexOf(stage);
+}
+
+/**
+ * The stories that count for one race at one stage: real news of this race or of the whole
+ * season, from this stage or an earlier one. Sample items never count.
+ */
+export function newsStoriesForRace<
+  T extends StoryItem & { race_id: string | null; is_sample: boolean; stage: string },
+>(items: T[], raceId: string, stage: Stage): NewsStory<T>[] {
+  return newsStories(
+    items.filter(
+      (n) => !n.is_sample && (!n.race_id || n.race_id === raceId) && newsReaches(n, stage),
+    ),
+  );
+}
+
+/** The news items that move the odds of one race at one stage: one report per story. */
+export function newsForRace<
+  T extends StoryItem & { race_id: string | null; is_sample: boolean; stage: string },
+>(items: T[], raceId: string, stage: Stage): T[] {
+  return newsStoriesForRace(items, raceId, stage).map((s) => s.lead);
+}

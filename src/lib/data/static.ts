@@ -289,6 +289,7 @@ export function createStaticBackend(load: LoadTable): Backend {
               "confidence",
               "source_name",
               "source_url",
+              "published_at",
             ]),
           ),
         grid: results

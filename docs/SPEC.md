@@ -155,7 +155,7 @@ Decision: the simulator does not replace r3 at any stage. It is used for what-if
 - **Madring:** one race of history (2026), in both sources.
 - **Every other 2027 track:** OpenF1 data from 2023 or 2024 onward, and Jolpica results back to 2018.
 
-**News nudge.** An LLM reads Perplexity results and pulls out structured events: team, race, type (upgrade, penalty, reliability, driver change), size (small, medium, large), confidence and source link. Each event shifts that team's pace score by a bounded amount. The app shows base odds and news-adjusted odds side by side and scores both, which turns "does news help?" into something you can measure.
+**News nudge.** An LLM reads Perplexity results and pulls out structured events: team, race, type (upgrade, penalty, reliability, driver change), size (small, medium, large), confidence and source link. Each event shifts that team's pace score by a bounded amount. The app shows base odds and news-adjusted odds side by side and scores both, which turns "does news help?" into something you can measure. Each story counts once, however many reports of it are stored, and made-up sample items never count.
 
 **Strategy what-ifs (built 23 December 2026).** The strategy lab and `POST /api/public/simulate` run the race simulator, ported to TypeScript (`src/lib/sim-engine.ts`), on per-race settings that `python -m pitwall_model sim-export` writes to `data/sim/<season>-<round>-<stage>.json` (pace, team, grid or qualifying score per driver; circuit wear, pit loss, safety-car hazard; the pool of past strategies). `data/sim/fixtures/parity.json` holds the Python engine's odds on two fixed races, and `src/test/sim-engine.test.ts` checks the port matches them within Monte Carlo error.
 

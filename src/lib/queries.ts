@@ -118,9 +118,9 @@ export interface NewsRow {
   confidence: number;
   source_name: string | null;
   source_url: string | null;
+  published_at: string;
 }
 export interface NewsFeedRow extends NewsRow {
-  published_at: string;
   team: TeamLite | null;
   race: { id: string; name: string; round: number; season: number } | null;
 }
