@@ -232,6 +232,15 @@
     outline-offset: 2px;
   }
 
+  /* High-contrast mode drops the fill that marks the chosen tab, speed or driver. */
+  @media (forced-colors: active) {
+    [aria-current="page"],
+    [aria-pressed="true"] {
+      text-decoration: underline 2px;
+      text-underline-offset: 4px;
+    }
+  }
+
   body {
     background-color: var(--color-background);
     background-image:
