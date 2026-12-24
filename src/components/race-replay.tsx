@@ -36,8 +36,8 @@ const eventText = (e: ReplayEvent) =>
   e.stopped
     ? `${EVENT_NAME[e.type]}: race stopped for ${Math.round(e.stopped / 60)} min, cut from the clock`
     : EVENT_NAME[e.type];
-function gapText({ state, gap, lapsDown }: FrameCar, first: boolean): string {
-  if (state === "out") return "Out";
+function gapText({ car, state, gap, lapsDown }: FrameCar, first: boolean): string {
+  if (state === "out") return `Out, lap ${car.times.length + 1}`;
   if (state === "pit") return "Pit";
   if (first) return "Leader";
   if (gap === null) return "—";
@@ -98,11 +98,14 @@ export function RacePlayer({
     () => new Map(replay?.at(0).order.map((r) => [r.car.code, translate(r.progress)])),
     [replay, translate],
   );
-  // The front of the grid is drawn last, on top.
-  const cars = useMemo(
+  // The front of the grid is drawn last, on top. At the flag, where all cars stop, the winner is.
+  const leader = frame?.order[0];
+  const winner = leader?.state === "finished" ? leader.car : undefined;
+  const gridOrder = useMemo(
     () => (run ? [...run.cars].sort((a, b) => gridSlot(b, run) - gridSlot(a, run)) : []),
     [run],
   );
+  const cars = winner ? [...gridOrder.filter((car) => car !== winner), winner] : gridOrder;
   const lapText = frame && run ? `Lap ${frame.lap} of ${run.laps}` : "";
   const inPits = frame?.order.filter((r) => r.state === "pit").map((r) => r.car.code) ?? [];
 
@@ -129,7 +132,7 @@ export function RacePlayer({
           {cars.map((car) => {
             const state = frame?.order.find((r) => r.car === car)?.state;
             const marked = followed.has(car.code);
-            const named = (marked || frame?.order[0]?.car === car) && state !== "finished";
+            const named = leader?.car === car || (marked && state !== "finished");
             return (
               <CarMark
                 key={car.code}
@@ -182,7 +185,8 @@ export function RacePlayer({
           Running order
         </h2>
         <p className="mt-1 text-xs text-muted-foreground">
-          Select drivers to mark them on the map.
+          The order on the road: penalties after the race can change the result. Select drivers to
+          mark them on the map.
         </p>
         <ol className="mt-2 text-xs" data-testid="running-order">
           {frame?.order.map((row, i) => (
@@ -225,12 +229,15 @@ function Timeline({
   onSeek: (t: number) => void;
 }) {
   const { duration } = replay;
-  const [pointed, setPointed] = useState<number | null>(null);
+  const [pointed, setPointed] = useState<{ at: number; reach: number } | null>(null);
   const share = (t: number) => `${(Math.min(t, duration) / duration) * 100}%`;
   const timeAt = (e: React.MouseEvent<HTMLElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
     return Math.min(Math.max((e.clientX - box.left) / box.width, 0), 1) * duration;
   };
+  // A finger is wider than a mouse pointer, and what it touched stays readable after it is lifted.
+  const point = (e: React.PointerEvent<HTMLElement>) =>
+    setPointed({ at: timeAt(e), reach: duration * (e.pointerType === "mouse" ? 0.012 : 0.03) });
 
   // Marks that would touch go in rows below each other. The gaps are as wide as a dot and a label on a phone.
   const stops = useMemo(
@@ -255,11 +262,11 @@ function Timeline({
     [run],
   );
   const near = (stop: ReplayStop) =>
-    pointed !== null && Math.abs(stop.at - pointed) < duration * 0.012;
+    pointed !== null && Math.abs(stop.at - pointed.at) < pointed.reach;
   const nearby = stops.placed.filter(near);
   const summary = [
     ...run.events.map((e) => `${EVENT_NAME[e.type]} at ${clockText(e.from)}`),
-    `${replay.stops.length} pit stops`,
+    `${replay.stops.length} pit stops, listed in the results table below`,
   ].join(", ");
 
   return (
@@ -271,8 +278,9 @@ function Timeline({
         className="relative cursor-pointer border-b border-border"
         style={{ height: `${dotsTop + 0.125 + Math.max(stops.rows, 1) * 0.625}rem` }}
         onClick={(e) => onSeek(timeAt(e))}
-        onPointerMove={(e) => setPointed(timeAt(e))}
-        onPointerLeave={() => setPointed(null)}
+        onPointerDown={point}
+        onPointerMove={point}
+        onPointerLeave={(e) => e.pointerType === "mouse" && setPointed(null)}
       >
         {labels.placed.map((e) => (
           <div
@@ -308,7 +316,7 @@ function Timeline({
       <p className="mt-1 min-h-8">
         {nearby.length > 0
           ? nearby.map((s) => `${s.code} lap ${s.lap}, ${compoundLabel(s.compound)}`).join(" · ")
-          : "Dots are pit stops in team colours, numbers are laps. Point at a dot to read it, click to go there."}
+          : "Dots are pit stops in team colours, numbers are laps. Point at a dot to read it. A click or tap goes to that moment."}
       </p>
     </div>
   );
