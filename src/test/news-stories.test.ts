@@ -104,6 +104,24 @@ describe("a story counts once", () => {
     expect(newsStories([row("a"), row("b", over)])).toHaveLength(2);
   });
 
+  it("two upgrades that share only general words are two stories", () => {
+    const floor = {
+      headline: "Upgrade package brings a new floor",
+      summary: "The aero update was tested early.",
+    };
+    const wing = {
+      headline: "Rear wing in second upgrade package",
+      summary: "Another aero update, first tested at the weekend.",
+    };
+    expect(newsStories([row("a", floor), row("b", wing)])).toHaveLength(2);
+  });
+
+  it("a season-wide report and one for the race are one story", () => {
+    const rows = [row("season", { race_id: null, confidence: 0.4 }), row("race")];
+    expect(ids(newsForRace(rows, "r1", "race_week"))).toEqual(["race"]);
+    expect(ids(newsForRace(rows, "r2", "race_week"))).toEqual(["season"]);
+  });
+
   it("two drivers' stories stay apart; a team report of the story covers both", () => {
     const one = row("one", { driver_id: "d1", confidence: 0.9 });
     const two = row("two", { driver_id: "d2", confidence: 0.9 });
@@ -133,9 +151,31 @@ describe("a story counts once", () => {
 describe("the stored news", () => {
   const stored = JSON.parse(readFileSync("public/data/news_events.json", "utf8")) as Row[];
 
+  // Grouped by hand on 24 December 2026. Later news is left out, so new data cannot break this.
+  const read = [
+    "01f6",
+    "0298 71db ee92",
+    "0345 0bf0 bb37",
+    "09e3 6e20 c1ef e4d8",
+    "0b2e 4697",
+    "2161",
+    "265b 34de 434e 6a9f 6bad 793f 7e17 e813",
+    "2a22 658a 7782",
+    "3b60 d57e",
+    "4ca4",
+    "545d f79d",
+    "615d 6dc9",
+    "7609",
+    "7ee6",
+    "9ff5",
+    "bc85 e70a",
+    "c2cf fe84",
+    "ef15",
+  ];
+
   it("groups the way a reader would", () => {
-    const real = stored.filter((n) => !n.is_sample);
-    const groups = newsStories(real)
+    const known = new Set(read.flatMap((story) => story.split(" ")));
+    const groups = newsStories(stored.filter((n) => known.has(n.id.slice(0, 4))))
       .map((s) =>
         ids([s.lead, ...s.repeats])
           .map((id) => id.slice(0, 4))
@@ -143,25 +183,6 @@ describe("the stored news", () => {
           .join(" "),
       )
       .sort();
-    expect(groups).toEqual([
-      "01f6",
-      "0298 71db ee92",
-      "0345 0bf0 bb37",
-      "09e3 6e20 c1ef e4d8",
-      "0b2e 4697",
-      "2161",
-      "265b 34de 434e 6a9f 6bad 793f 7e17 e813",
-      "2a22 658a 7782",
-      "3b60 d57e",
-      "4ca4",
-      "545d f79d",
-      "615d 6dc9",
-      "7609",
-      "7ee6",
-      "9ff5",
-      "bc85 e70a",
-      "c2cf fe84",
-      "ef15",
-    ]);
+    expect(groups).toEqual(read);
   });
 });

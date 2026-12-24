@@ -26,7 +26,10 @@ const MIN_SHARED = 2;
 /** ... when those are at least this share of the shorter report's telling words. */
 const MIN_OVERLAP = 0.15;
 
-/** Words that say nothing about which story it is: grammar, reporting, and any team's name. */
+/**
+ * Words that say nothing about which story it is: grammar, reporting, any team's name, and what
+ * every story about a car upgrade says.
+ */
 const COMMON = new Set(
   (
     "a an and are as at be been but by for from has have in into is it its of on or out than that " +
@@ -36,7 +39,10 @@ const COMMON = new Set(
     "planned expected remains given existing current new " +
     "f1 formula race racing season team car cars run use used uses using performance development " +
     "benefit red bull bulls aston martin haas audi ferrari mercedes mclaren williams alpine " +
-    "cadillac honda"
+    "cadillac honda " +
+    "upgrade upgrades upgraded update updates updated package packages part parts aero " +
+    "aerodynamic test tests tested testing bring brings introduce introduces introduced improve " +
+    "improves improved improvement step first second early late weekend grand prix"
   ).split(" "),
 );
 const SAME_WORD: Record<string, string> = {
