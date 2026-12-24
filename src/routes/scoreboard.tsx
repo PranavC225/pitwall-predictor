@@ -17,7 +17,10 @@ import { isStage, type Stage, STAGES } from "@/lib/model";
 import { calendarQuery, scoresQuery } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
-const searchSchema = z.object({ metric: z.string().optional(), stage: z.string().optional() });
+const searchSchema = z.object({
+  metric: z.string().optional().catch(undefined),
+  stage: z.string().optional().catch(undefined),
+});
 
 export const Route = createFileRoute("/scoreboard")({
   validateSearch: searchSchema,

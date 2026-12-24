@@ -43,8 +43,8 @@ import {
 } from "@/lib/simulate-core";
 
 const searchSchema = z.object({
-  round: z.number().optional(),
-  stage: z.string().optional(),
+  round: z.number().optional().catch(undefined),
+  stage: z.string().optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/lab")({

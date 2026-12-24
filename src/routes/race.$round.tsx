@@ -42,8 +42,8 @@ import { calendarQuery, driversQuery, raceQuery } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
 const searchSchema = z.object({
-  stage: z.string().optional(),
-  variant: z.string().optional(),
+  stage: z.string().optional().catch(undefined),
+  variant: z.string().optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/race/$round")({
