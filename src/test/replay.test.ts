@@ -339,7 +339,7 @@ describe("a past race simulated", () => {
 const TOP_SPEED = 120;
 // The stopped time is cut from the clock at one moment for all cars, which makes a few laps beside a cut too short.
 // In 2026-06 lapped cars drove a lap of their own while the race stood still. In 2026-12 it is the source instead: its
-// start times of Lindblad's laps 4 to 6 do not fit its lap times.
+// start times of Lindblad's laps 4 and 5 do not fit its lap times.
 const SHORT_LAPS: Record<string, string[]> = {
   "2023-03": ["BOT lap 55", "DEV lap 55", "SAR lap 55"],
   "2024-21": ["ZHO lap 32"],
@@ -359,6 +359,14 @@ describe("the races in data/replay", () => {
       expect(race.source).toContain("OpenF1");
       expect(race.licence).toBe("CC BY-NC-SA 4.0");
     }
+  });
+
+  it("are in the order they were driven, so the page opens with the latest, and all of 2026", () => {
+    const keys = index.races.map(raceKey);
+    expect(keys).toEqual([...keys].sort());
+    expect(index.races.filter((r) => r.season === 2026).map((r) => r.round)).toEqual(
+      Array.from({ length: 23 }, (_, i) => i + 1),
+    );
   });
 
   it.each(index.races.map((r) => [raceKey(r), r] as const))("%s plays", (key, entry) => {

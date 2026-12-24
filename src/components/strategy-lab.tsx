@@ -167,14 +167,19 @@ export function StrategyLab({
     }),
   );
   const reported = useRef(setupText(writeSetup(setup)));
+  // The page passes a new function each time it renders, which must not start the wait again.
+  const report = useRef(onSetupChange);
+  useEffect(() => {
+    report.current = onSetupChange;
+  });
   useEffect(() => {
     if (current === reported.current) return;
     const timer = setTimeout(() => {
       reported.current = current;
-      onSetupChange?.(JSON.parse(current) as LabSetupSearch);
+      report.current?.(JSON.parse(current) as LabSetupSearch);
     }, REPORT_AFTER_MS);
     return () => clearTimeout(timer);
-  }, [current, onSetupChange]);
+  }, [current]);
 
   const sim = useMutation({
     mutationFn: async (params: LabParams) => {

@@ -12,7 +12,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
 
 import { StrategyLab } from "@/components/strategy-lab";
 import { createStaticBackend, type LoadTable } from "@/lib/data/static";
-import { DEFAULT_SETUP, type LabSetup } from "@/lib/lab-setup";
+import { DEFAULT_SETUP, type LabSetup, type LabSetupSearch } from "@/lib/lab-setup";
 import type { DriverLite, RaceDetail } from "@/lib/queries";
 
 const BACKUP = path.resolve("data/app-export/2026-12-18");
@@ -39,20 +39,23 @@ beforeAll(async () => {
 afterEach(cleanup);
 
 const onChange = vi.fn();
+const client = new QueryClient();
+const lab = (setup: LabSetup | undefined, report: (setup: LabSetupSearch) => void) => (
+  <QueryClientProvider client={client}>
+    <StrategyLab
+      detail={detail}
+      drivers={drivers}
+      stage="pre_season"
+      setup={setup}
+      onSetupChange={report}
+    />
+  </QueryClientProvider>
+);
 async function open(setup?: LabSetup) {
   onChange.mockReset();
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <StrategyLab
-        detail={detail}
-        drivers={drivers}
-        stage="pre_season"
-        setup={setup}
-        onSetupChange={onChange}
-      />
-    </QueryClientProvider>,
-  );
+  const page = render(lab(setup, onChange));
   await waitFor(() => expect(screen.getByRole("button", { name: "Run simulation" })).toBeEnabled());
+  return page;
 }
 const setLap = (label: string, lap: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value: lap } });
@@ -125,6 +128,17 @@ describe("the lab's setup", () => {
     await pause(400);
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange.mock.calls[0]![0]).toEqual({});
+  });
+
+  it("is reported in time although the page renders again meanwhile", async () => {
+    const page = await open();
+    setLap("Safety car on lap", "20");
+    for (let i = 0; i < 4; i++) {
+      await pause(100);
+      page.rerender(lab(undefined, (setup) => onChange(setup)));
+    }
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.calls[0]![0]).toEqual({ sclap: 20 });
   });
 
   it("is not reported after the lab has gone", async () => {

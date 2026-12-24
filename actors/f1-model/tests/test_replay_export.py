@@ -61,6 +61,13 @@ def test_a_race_whose_cars_park_before_the_line_is_cut_when_the_last_one_enters_
     assert race.stops == [(at(200), at(271), at(2400))]
 
 
+def test_a_car_that_crosses_the_line_early_does_not_stop_the_race_for_those_still_driving_in():
+    messages = control((0, 'SessionStatus', 'SESSION STARTED'), (200, 'Other', 'RED FLAG - RACE SUSPENDED'),
+                       (2400, 'SessionStatus', 'SESSION STARTED'), (8000, 'SessionStatus', 'SESSION FINISHED'))
+    race = rx.race_time(messages, pd.Series([at(180), at(205), at(2400)]), pd.Series([at(262), at(271), at(2500)]))
+    assert race.stops == [(at(200), at(271), at(2400))]
+
+
 def test_a_race_that_is_not_restarted_is_cut_to_its_finish():
     messages = control((0, 'SessionStatus', 'SESSION STARTED'), (200, 'RED', 'RED FLAG'),
                        (900, 'SessionStatus', 'SESSION FINISHED'))

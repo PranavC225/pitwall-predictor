@@ -96,9 +96,9 @@ def race_time(control: pd.DataFrame, crossings: pd.Series, entries: pd.Series | 
     """When the race started, ended and stood still. crossings: every time a car started a new lap. entries: every
     time a car entered the pit lane.
 
-    A red flag stops the race at the last crossing before the cars are parked, so that lap ends where it did. Where
-    the garages come before the line, nobody crosses it, and the last car to enter the pit lane stops the race. The
-    flag is found by its message: from 2026 on the flag column no longer says RED."""
+    A red flag stops the race when the last car crosses the line or enters the pit lane, whichever is later, so that
+    lap ends where it did. Where the garages come before the line, nobody crosses it. The flag is found by its
+    message: from 2026 on the flag column no longer says RED."""
     status = control[control['category'] == 'SessionStatus'].sort_values('date')
     finish = status.loc[status['message'] == 'SESSION FINISHED', 'date'].max()
     starts = status.loc[status['message'] == 'SESSION STARTED', 'date'].dropna()
@@ -106,15 +106,15 @@ def race_time(control: pd.DataFrame, crossings: pd.Series, entries: pd.Series | 
     if not starts:
         return None
     start = starts[0]
+    driving_in = crossings if entries is None else pd.concat([crossings, entries])
     stops: list[tuple[pd.Timestamp, pd.Timestamp, pd.Timestamp]] = []
     for red in control.loc[control['message'].str.startswith('RED FLAG', na=False), 'date'].sort_values():
         if not start <= red < finish or (stops and red < stops[-1][2]):
             continue
         restart = next((s for s in starts if s > red), finish)
         parked = min(red + DRIVE_IN, restart)
-        driving_in = [times[(times > red) & (times <= parked)].max() for times in (crossings, entries)
-                      if times is not None]
-        stops.append((red, next((t for t in driving_in if pd.notna(t)), red), restart))
+        last = driving_in[(driving_in > red) & (driving_in <= parked)].max()
+        stops.append((red, last if pd.notna(last) else red, restart))
     return RaceTime(start, finish, stops)
 
 

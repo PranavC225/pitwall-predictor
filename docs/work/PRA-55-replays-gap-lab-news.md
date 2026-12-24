@@ -1,6 +1,6 @@
 # PRA-55: 2026 replays, qualifying time gap, lab setups in the address, news filter
 
-Linear: PRA-55 | Branch: feat/PRA-55-replays-gap-lab-news | Status: In progress
+Linear: PRA-55 | Branch: feat/PRA-55-replays-gap-lab-news | Status: In review
 
 ## Intent
 
@@ -50,7 +50,7 @@ Risks: a gap line that looks more exact than it is (AC-5, AC-6); address updates
 
 **2026 race control.** From 2026 on, OpenF1 records a red flag only as a message (`RED FLAG - RACE SUSPENDED`), without a flag value. Four races have one: Monaco, Netherlands, Italy and Mexico. Mexico 2026 also has a session start from the day before. `race_pace.py` still finds red flags by the flag value, so the pace model does not see those of 2026. It is not changed here.
 
-**Monaco.** Its garages come before the line, so after a red flag no car crosses the line until the restart. The clock used to stop at the flag, which cut out the drive to the pits. It now stops when the last car enters the pit lane. This also corrects Monaco 2024: the leader's first lap takes 149 s there, not 65 s. The other 68 files of 2023–2025 are unchanged.
+**Monaco.** Its garages come before the line, so after a red flag no car crosses the line until the restart. The clock used to stop at the flag, which cut out the drive to the pits. It now stops when the last car crosses the line or enters the pit lane, whichever is later. This also corrects Monaco 2024: the leader's first lap takes 149 s there, not 65 s. The other 68 files of 2023–2025 are unchanged.
 
 **Laps that stay too short.** Nine laps of 2026, listed in `src/test/replay.test.ts`: five lapped cars that drove a lap during the stop in Monaco, two cars beside the cut in Mexico, and two laps of Lindblad at Zandvoort, where the start times at the source do not fit its lap times.
 
@@ -71,3 +71,17 @@ The last check has about 0.1 s of noise of its own. Hence the wording "good to a
 **Lab setup in the address.** The page writes the setup 300 ms after the last change and replaces the current history entry, so Back leaves the lab instead of walking through every slider step. Whoever clicks the "Lab" menu link within those 300 ms can still see the setup written after it.
 
 **News filter.** A team, type or kind in the address that no item has matches nothing, and the page says so. It is not ignored, because the page would then show news the address did not ask for.
+
+## Review
+
+Fresh-context review on 24 December 2026: approved with minor findings.
+
+Fixed:
+
+- After a red flag the clock stopped at the last line crossing even when cars were still driving to the pits. It now takes the later of the last crossing and the last pit entry. No replay file changes: in all 13 stoppages since 2023 both rules give the same moment.
+- A number in the news address (`/news?team=2`) was ignored. It now matches nothing, like any other unknown value.
+- The lab's 300 ms wait before it writes the address started again whenever the page rendered. It no longer does.
+- A test comment named the wrong laps of Lindblad at Zandvoort.
+- No test checked that the replay page opens with the latest race and that all 23 races of 2026 are there. One does now.
+
+Left as it is: a safety car chance in the address that equals the default (`sc=`) disappears with the next change. The setup stays the same.

@@ -153,6 +153,12 @@ describe("the news filter", () => {
     },
   );
 
+  it("takes a number in the address as a choice too, which no item has", async () => {
+    await openNews("/news?team=2");
+    expect(shown()).toEqual([]);
+    expect(screen.getByRole("combobox", { name: "Team" })).toHaveTextContent("Unknown: 2");
+  });
+
   it("does not blame the filter when nothing is stored", async () => {
     await openNews("/news?team=ferrari", []);
     expect(screen.getByText("No news stored yet")).toBeTruthy();

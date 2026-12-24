@@ -2,7 +2,8 @@ import { z } from "zod";
 import { teamSlug } from "@/lib/format";
 import type { NewsFeedRow } from "@/lib/queries";
 
-const optional = z.string().optional().catch(undefined);
+// The router reads ?team=2 as a number: that is a choice too, though one that no item has.
+const optional = z.coerce.string().optional().catch(undefined);
 
 /** The filter in the address. A choice that is not there shows everything. */
 export const newsFilterSearch = z.object({
