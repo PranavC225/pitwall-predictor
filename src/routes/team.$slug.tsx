@@ -1,7 +1,7 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { DriverProfile, oddsCeiling } from "@/components/driver-profile";
-import { NotFoundPanel, RouteError } from "@/components/route-states";
+import { NotFoundPanel } from "@/components/route-states";
 import { teamSlug } from "@/lib/format";
 import { calendarQuery, driversQuery, preSeasonOddsQuery, type DriverLite } from "@/lib/queries";
 
@@ -43,7 +43,6 @@ export const Route = createFileRoute("/team/$slug")({
     };
   },
   component: TeamPage,
-  errorComponent: RouteError,
   notFoundComponent: TeamNotFound,
 });
 

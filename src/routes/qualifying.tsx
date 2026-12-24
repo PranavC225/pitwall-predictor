@@ -6,7 +6,7 @@ import { z } from "zod";
 import { EmptyState, PageSkeleton } from "@/components/page-bits";
 import { QualiCompare } from "@/components/quali-compare";
 import { RaceSelect } from "@/components/race-select";
-import { RouteError, RouteNotFound } from "@/components/route-states";
+import { RouteNotFound } from "@/components/route-states";
 import { CornerNote } from "@/components/track-drawing";
 import { Button } from "@/components/ui/button";
 import {
@@ -51,7 +51,6 @@ export const Route = createFileRoute("/qualifying")({
     ],
   }),
   component: QualifyingPage,
-  errorComponent: RouteError,
   notFoundComponent: RouteNotFound,
 });
 
@@ -114,8 +113,8 @@ function Sessions({ index }: { index: QualiIndex }) {
       ) : data ? (
         <Laps key={key} session={data.session} points={data.points} corners={data.corners} />
       ) : isPending ? (
-        <div className="panel mt-4 h-96" role="status" aria-busy="true">
-          <span className="sr-only">Loading the laps…</span>
+        <div className="panel mt-4 min-h-screen p-4" role="status" aria-busy="true">
+          <span className="text-sm text-muted-foreground">Loading the laps…</span>
         </div>
       ) : (
         <LoadError what="this session" retry={() => void refetch()} />

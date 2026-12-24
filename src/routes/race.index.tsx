@@ -1,5 +1,5 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { RouteError, RouteNotFound } from "@/components/route-states";
+import { RouteNotFound } from "@/components/route-states";
 import { nextRound, todayISO } from "@/lib/format";
 import { calendarQuery } from "@/lib/queries";
 
@@ -11,6 +11,5 @@ export const Route = createFileRoute("/race/")({
       params: { round: String(nextRound(cal.races, todayISO())) },
     });
   },
-  errorComponent: RouteError,
   notFoundComponent: RouteNotFound,
 });

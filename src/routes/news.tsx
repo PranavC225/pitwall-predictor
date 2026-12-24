@@ -3,7 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { TeamLink } from "@/components/entity-links";
 import { EmptyState } from "@/components/page-bits";
 import { NewsSource } from "@/components/news-source";
-import { RouteError, RouteNotFound } from "@/components/route-states";
+import { RouteNotFound } from "@/components/route-states";
 import { pad2, utcDateTime } from "@/lib/format";
 import { newsQuery, type NewsFeedRow } from "@/lib/queries";
 import { cn } from "@/lib/utils";
@@ -24,7 +24,6 @@ export const Route = createFileRoute("/news")({
     ],
   }),
   component: NewsPage,
-  errorComponent: RouteError,
   notFoundComponent: RouteNotFound,
 });
 

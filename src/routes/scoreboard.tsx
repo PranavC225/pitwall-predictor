@@ -11,7 +11,7 @@ import {
 } from "recharts";
 import { z } from "zod";
 import { EmptyState } from "@/components/page-bits";
-import { RouteError, RouteNotFound } from "@/components/route-states";
+import { RouteNotFound } from "@/components/route-states";
 import { pad2, scoringStarts } from "@/lib/format";
 import { isStage, type Stage, STAGES } from "@/lib/model";
 import { calendarQuery, scoresQuery } from "@/lib/queries";
@@ -49,7 +49,6 @@ export const Route = createFileRoute("/scoreboard")({
     ],
   }),
   component: ScoreboardPage,
-  errorComponent: RouteError,
   notFoundComponent: RouteNotFound,
 });
 

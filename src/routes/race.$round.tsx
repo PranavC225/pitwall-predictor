@@ -10,7 +10,7 @@ import { PythonCheck } from "@/components/python-check";
 import { ResultEntry } from "@/components/result-entry";
 import { NewsSource } from "@/components/news-source";
 import { OddsRow, type FactorChip, type NewsNote } from "@/components/odds-row";
-import { RouteError, RouteNotFound } from "@/components/route-states";
+import { MissingData, RouteNotFound } from "@/components/route-states";
 import { Button } from "@/components/ui/button";
 import { WeatherCard } from "@/components/weather-card";
 import {
@@ -75,7 +75,6 @@ export const Route = createFileRoute("/race/$round")({
     };
   },
   component: RacePage,
-  errorComponent: RouteError,
   notFoundComponent: RouteNotFound,
 });
 
@@ -248,6 +247,8 @@ function RacePage() {
 
       <PythonCheck />
       <ResultEntry race={race} drivers={drivers} />
+
+      <MissingData missing={data.missing} queryKey={raceQuery(round).queryKey} />
 
       <div className="mt-6 grid gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
         <aside className="grid content-start gap-4 sm:grid-cols-2 lg:grid-cols-1">

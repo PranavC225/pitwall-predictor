@@ -4,7 +4,7 @@ import { formatDistanceToNow, parseISO } from "date-fns";
 import { Fragment } from "react";
 import { EmptyState } from "@/components/page-bits";
 import { CircuitOutline } from "@/components/circuit-outline";
-import { RouteError, RouteNotFound } from "@/components/route-states";
+import { RouteNotFound } from "@/components/route-states";
 import { RunModelButton } from "@/components/run-model-button";
 import { SeasonOutlook } from "@/components/season-outlook";
 import { dateRange, nextRound, pad2, pct, STAGE_LABEL, todayISO } from "@/lib/format";
@@ -33,7 +33,6 @@ export const Route = createFileRoute("/")({
     ],
   }),
   component: SeasonPage,
-  errorComponent: RouteError,
   notFoundComponent: RouteNotFound,
 });
 

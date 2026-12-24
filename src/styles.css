@@ -211,6 +211,17 @@
   color: var(--muted-foreground);
 }
 
+/* Text that shows up only when the wait gets long; without script, so it works while the script loads. */
+@utility appear-late {
+  animation: appear-late 1ms 8s both;
+}
+
+@keyframes appear-late {
+  from {
+    visibility: hidden;
+  }
+}
+
 @layer base {
   * {
     border-color: var(--color-border);

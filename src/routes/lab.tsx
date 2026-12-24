@@ -8,7 +8,7 @@ import { EmptyState } from "@/components/page-bits";
 import { LapChart, type ChartDriver } from "@/components/lap-chart";
 import { OddsRow } from "@/components/odds-row";
 import { PlanEditor } from "@/components/plan-editor";
-import { RouteError, RouteNotFound } from "@/components/route-states";
+import { MissingData, RouteNotFound } from "@/components/route-states";
 import { RunModelButton } from "@/components/run-model-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -82,7 +82,6 @@ export const Route = createFileRoute("/lab")({
     ],
   }),
   component: LabPage,
-  errorComponent: RouteError,
   notFoundComponent: RouteNotFound,
 });
 
@@ -97,6 +96,9 @@ function LabPage() {
   const stage: Stage = isStage(search.stage)
     ? search.stage
     : defaultStage(new Set(detail.predictions.map((p) => p.stage)), false);
+
+  // Without the weather the lab would start from the wrong rain chance and not say so.
+  const missing = detail.missing.filter((part) => part === "weather");
 
   return (
     <div className="page">
@@ -156,6 +158,7 @@ function LabPage() {
           </div>
         </div>
       </div>
+      <MissingData missing={missing} queryKey={raceQuery(round).queryKey} />
       <Lab key={`${round}-${stage}`} detail={detail} drivers={drivers} stage={stage} />
     </div>
   );

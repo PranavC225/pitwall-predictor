@@ -6,7 +6,7 @@ import { z } from "zod";
 import { EmptyState } from "@/components/page-bits";
 import { RacePlayer } from "@/components/race-replay";
 import { RaceSelect } from "@/components/race-select";
-import { RouteError, RouteNotFound } from "@/components/route-states";
+import { RouteNotFound } from "@/components/route-states";
 import { CornerNote } from "@/components/track-drawing";
 import { Button } from "@/components/ui/button";
 import type { PlacedCorner } from "@/lib/corners";
@@ -49,7 +49,6 @@ export const Route = createFileRoute("/replay")({
     ],
   }),
   component: ReplayPage,
-  errorComponent: RouteError,
   notFoundComponent: RouteNotFound,
 });
 

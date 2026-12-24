@@ -1,13 +1,16 @@
 import { queryOptions } from "@tanstack/react-query";
+import { PAGE_LIMIT_MS, within } from "@/lib/loading";
 import { openSession, type PackedSession, type QualiIndex } from "@/lib/quali";
 import { loadCorners, loadOutline } from "./tracks";
 
 // The qualifying laps of public/data/quali/, written by `python -m pitwall_model quali-export` (actors/f1-model).
 // Static files that only the browser fetches: they stay out of the bundles, the server's included.
-async function load<T>(file: string): Promise<T> {
-  const res = await fetch(`${import.meta.env.BASE_URL}data/quali/${file}.json`);
-  if (!res.ok) throw new Error(`data/quali/${file}.json: ${res.status}`);
-  return (await res.json()) as T;
+function load<T>(file: string): Promise<T> {
+  return within(PAGE_LIMIT_MS, async () => {
+    const res = await fetch(`${import.meta.env.BASE_URL}data/quali/${file}.json`);
+    if (!res.ok) throw new Error(`data/quali/${file}.json: ${res.status}`);
+    return (await res.json()) as T;
+  });
 }
 
 export const qualiIndexQuery = queryOptions({
