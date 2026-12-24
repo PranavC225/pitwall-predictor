@@ -1,0 +1,405 @@
+"""Past races for the app's race replay (/replay): one JSON file per race, data/replay/<season>-<round>.json, and an
+index.json that lists them and names the races left out.
+
+A file holds, for each car, the race-clock time at which it ended each lap, its tyres and its pit-lane windows; the
+safety car, VSC and red-flag periods; and where the start line is on the circuit's outline (data/tracks/), which way
+the cars go and how far round the lap they are at each moment of a lap. The app works out positions from these, not
+from GPS. The race clock starts with the race and leaves out the time a red flag stopped it for.
+
+`sim` holds the simulator settings as they stood after that race's qualifying (sim_export.py), so the same view can
+play a simulated race next to the real one. They come from earlier races, with two exceptions: where a race's own fuel
+effect is held fixed, it is the median of the circuit's other races, later ones too (race_pace.circuit_fuel), and at a
+circuit's first race since 2023 the number of laps is that race's own (sim_inputs.setup).
+
+The lap, pit, tyre and race-control data is OpenF1's, CC BY-NC-SA 4.0, and so are these files.
+
+    python -m pitwall_model replay-export
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+from pitwall_collect.circuits import load_circuit_map
+from pitwall_collect.history import read_folder
+
+from . import features, sim_export, sim_inputs
+from .race_pace import _ts
+
+SEASONS = [2023, 2024, 2025]
+# Circuits that have left the calendar the app predicts; their outlines are in data/tracks/past/.
+PAST_CIRCUITS = {'catalunya': 'barcelona', 'imola': 'imola', 'zandvoort': 'zandvoort'}
+SOURCE = 'OpenF1 (https://openf1.org), derived'
+LICENCE = 'CC BY-NC-SA 4.0'
+# After a red flag the cars drive to the pit lane, over the line; one that crosses later than this was parked there.
+DRIVE_IN = pd.Timedelta(seconds=200)
+# Two readings of the same line crossing that are this close say the same (seconds).
+AGREE = 1.0
+# No lap is this short: a crossing this soon before the next one belongs to no lap.
+SHORTEST_LAP = pd.Timedelta(seconds=30)
+FIT_POINTS = 720
+PROFILE_STEPS = 60
+# The right outline fits a lap to 4-15 m (root mean square); the next best circuit is 140 m or more out.
+MAX_FIT_M = 40.0
+MAX_LENGTH_ERROR = 0.08
+
+Row = dict[str, Any]
+
+
+@dataclass(frozen=True)
+class Clock:
+    """Seconds since the start of the race, without the cuts."""
+    start: pd.Timestamp
+    cuts: list[tuple[pd.Timestamp, pd.Timestamp]]
+
+    def __call__(self, when: pd.Timestamp) -> float:
+        lost = sum((min(when, end) - begin).total_seconds() for begin, end in self.cuts if when > begin)
+        return round(max(0.0, (when - self.start).total_seconds() - lost), 2)
+
+
+@dataclass(frozen=True)
+class RaceTime:
+    start: pd.Timestamp
+    finish: pd.Timestamp
+    stops: list[tuple[pd.Timestamp, pd.Timestamp, pd.Timestamp]]  # red flag, start of the cut, restart
+
+    @property
+    def clock(self) -> Clock:
+        return Clock(self.start, [(cut, restart) for _, cut, restart in self.stops])
+
+
+def race_time(control: pd.DataFrame, crossings: pd.Series) -> RaceTime | None:
+    """When the race started, ended and stood still. crossings: every time a car started a new lap.
+
+    A red flag stops the race at the last crossing before the cars are parked, so that lap ends where it did."""
+    status = control[control['category'] == 'SessionStatus'].sort_values('date')
+    starts = status.loc[status['message'] == 'SESSION STARTED', 'date'].dropna().tolist()
+    if not starts:
+        return None
+    start, finish = starts[0], status.loc[status['message'] == 'SESSION FINISHED', 'date'].max()
+    stops: list[tuple[pd.Timestamp, pd.Timestamp, pd.Timestamp]] = []
+    for red in control.loc[control['flag'] == 'RED', 'date'].sort_values():
+        if not start <= red < finish or (stops and red < stops[-1][2]):
+            continue
+        restart = next((s for s in starts if s > red), finish)
+        driving_in = crossings[(crossings > red) & (crossings <= min(red + DRIVE_IN, restart))]
+        stops.append((red, driving_in.max() if len(driving_in) else red, restart))
+    return RaceTime(start, finish, stops)
+
+
+def events(control: pd.DataFrame, race: RaceTime, leader: list[float]) -> list[Row]:
+    """Safety car, VSC and red-flag periods on the race clock. leader: when the first car ended each lap; a safety
+    car that comes in "this lap" leaves the track there."""
+    clock = race.clock
+    calls = control[(control['category'] == 'SafetyCar') & control['date'].between(race.start, race.finish)]
+    marks = [*zip(calls['date'], calls['message'], strict=True), *((red, 'RED') for red, _, _ in race.stops),
+             (race.finish, 'FINISH')]
+    out = [{'type': 'red', 'from': clock(red), 'to': clock(cut), 'stopped': round((restart - cut).total_seconds())}
+           for red, cut, restart in race.stops]
+    current: Row | None = None
+    for when, message in sorted(marks, key=lambda mark: mark[0]):
+        now, deployed = clock(when), 'DEPLOYED' in message
+        kind = 'vsc' if 'VIRTUAL' in message or 'VSC' in message else 'sc'
+        if current and 'IN THIS LAP' in message:
+            current['to'] = next((t for t in leader if t > now), clock(race.finish))
+        elif current and 'ENDING' in message:
+            current['to'] = now
+        elif deployed and current and current['type'] == kind and current['to'] is None:
+            continue
+        elif deployed or message in ('RED', 'FINISH'):
+            if current:
+                out.append({**current, 'to': now if current['to'] is None else min(now, current['to'])})
+            current = {'type': kind, 'from': now, 'to': None} if deployed else None
+    return sorted(out, key=lambda e: e['from'])
+
+
+def line_times(laps: pd.DataFrame, completed: int, clock: Clock) -> list[float] | None:
+    """Race-clock time at the end of each completed lap: the start of the next lap, or the lap's start plus its
+    time. None if one is unknown.
+
+    Some rows start at a wrong moment. Where the lap times on both sides of a crossing agree on another moment, that one
+    is used. After the last lap a car is no longer racing and a wrong start is always a late one, so the earlier of the
+    two readings is used; a last lap with no row at all is taken to be as long as the lap before. A crossing only
+    seconds before the next one is not the end of a lap either: the lap time is used, which leaves out a stoppage."""
+    starts = dict(zip(laps['lap_number'], laps['start'], strict=True))
+    seconds = dict(zip(laps['lap_number'], pd.to_timedelta(laps['lap_duration'].astype(float), unit='s'), strict=True))
+    out: list[float] = []
+    for lap in range(1, completed + 1):
+        if lap == completed > 2 and lap not in starts:
+            return [*out, round(2 * out[-1] - out[-2], 2)]
+        following = starts.get(lap + 1, pd.NaT)
+        timed = starts.get(lap, pd.NaT) + seconds.get(lap, pd.NaT)
+        timed_back = starts.get(lap + 2, pd.NaT) - seconds.get(lap + 1, pd.NaT)
+        # An unknown time gives nan here, and every comparison with it is false.
+        outvoted = abs((timed - timed_back).total_seconds()) < AGREE < abs((timed - following).total_seconds())
+        late = lap == completed and timed < following
+        end = timed if pd.isna(following) or outvoted or late else following
+        if pd.isna(end):
+            return None
+        before = out[-1] if out else 0.0
+        if starts.get(lap + 2, pd.NaT) - following < SHORTEST_LAP and lap in seconds and pd.notna(seconds[lap]):
+            out.append(round(before + seconds[lap].total_seconds(), 2))
+        else:
+            out.append(max(clock(end), before))
+    return out
+
+
+def pit_windows(pits: pd.DataFrame, clock: Clock) -> list[list[float]]:
+    """Entry and exit of each visit to the pit lane. OpenF1 dates a visit at its exit."""
+    known = pits.dropna(subset=['date', 'lane_duration']).sort_values('date')
+    return [[clock(end - pd.Timedelta(seconds=float(lane))), clock(end)]
+            for end, lane in zip(known['date'], known['lane_duration'], strict=True)]
+
+
+def stint_laps(stints: pd.DataFrame, laps: pd.DataFrame) -> pd.DataFrame:
+    """A race's stints with their laps put right where OpenF1 counts them one lap early.
+
+    A stint starts on the lap the car leaves the pits. In some races nearly every stint is listed a lap before that,
+    and only the few that do start on such a lap are right.
+    """
+    out = set(map(tuple, laps.loc[laps['is_pit_out_lap'].eq(True), ['driver_number', 'lap_number']].to_numpy()))
+    later = (stints['stint_number'] > stints.groupby('driver_number')['stint_number'].transform('min')).to_numpy()
+    here, following = (np.array([(car, lap + n) in out for car, lap in
+                                 zip(stints['driver_number'], stints['lap_start'], strict=True)], dtype=bool)
+                       for n in (0, 1))
+    right = later & here & ~following
+    if (later & following & ~here).sum() <= right.sum():
+        return stints
+    return stints.assign(lap_start=stints['lap_start'] + (later & ~right), lap_end=stints['lap_end'] + ~right)
+
+
+def tyres(stints: pd.DataFrame, completed: int, out: set[int]) -> tuple[str, list[Row]]:
+    """The starting compound, and each change: the lap it ended and the new compound.
+
+    OpenF1 starts a stint at every trip through the pit lane, also when the safety car leads the field through it,
+    and leaves in stints that ran no lap. Neither is a change of tyres. A stint listed on a lap that is not in out,
+    the laps on which the car left the pits, started on the next one that is, or never.
+    """
+    ran: list[Row] = []
+    for stint in stints[stints['lap_start'] <= max(completed, 1)].sort_values('stint_number').to_dict('records'):
+        if ran and stint['lap_end'] < stint['lap_start']:
+            continue
+        while len(ran) > 1 and ran[-1]['lap_start'] >= stint['lap_start']:
+            ran.pop()
+        if ran and stint['compound'] == ran[-1]['compound']:
+            age = ran[-1]['tyre_age_at_start'] + stint['lap_start'] - ran[-1]['lap_start']
+            if stint['tyre_age_at_start'] == age:
+                continue
+        ran.append(stint)
+    for i in range(len(ran) - 1, 0, -1):
+        end = ran[i + 1]['lap_start'] if i + 1 < len(ran) else completed + 1
+        start = min((lap for lap in out if ran[i]['lap_start'] <= lap < end), default=None)
+        if start is None:
+            del ran[i]
+        else:
+            ran[i] = {**ran[i], 'lap_start': start}
+    names = [s['compound'] if isinstance(s['compound'], str) and s['compound'] else 'UNKNOWN' for s in ran]
+    if not names:
+        return 'UNKNOWN', []
+    return names[0], [{'lap': int(s['lap_start']) - 1, 'compound': c}
+                      for s, c in zip(ran[1:], names[1:], strict=True)]
+
+
+def _even(points: np.ndarray, n: int) -> tuple[np.ndarray, float]:
+    """n points evenly spaced along a closed path, as complex numbers about their centre, and the path's length."""
+    s = np.r_[0, np.cumsum(np.hypot(*np.diff(points, axis=0).T))]
+    at = np.linspace(0, s[-1], n, endpoint=False)
+    z = np.interp(at, s, points[:, 0]) + 1j * np.interp(at, s, points[:, 1])
+    return z - z.mean(), float(s[-1])
+
+
+def fit_track(t: np.ndarray, xy: np.ndarray, duration: float, points: np.ndarray) -> Row | None:
+    """Where on the outline a timed lap starts (a fraction of its length), which way it goes round, and its profile:
+    the share of the lap's distance covered at PROFILE_STEPS + 1 even moments. None if the lap does not fit.
+
+    t: seconds since the lap's start; xy: OpenF1 locations, 1/10 m in a frame turned against the outline's."""
+    on_lap = (t >= 0) & (t <= duration)
+    steps = np.linspace(0, duration, 40 * PROFILE_STEPS + 1)
+    lap = np.column_stack([np.interp(steps, t[on_lap], xy[on_lap, i], period=duration) for i in (0, 1)]) / 10
+    a, length = _even(lap, FIT_POINTS)
+    fits = []
+    for direction in (1, -1):
+        b, outline_length = _even(points[::direction], FIT_POINTS)
+        # The best turn and scale leave |b|^2 - |<a, b>|^2 / |a|^2; the FFT gives <a, b> for every start at once.
+        match = np.abs(np.fft.ifft(np.conj(np.fft.fft(a)) * np.fft.fft(b)))
+        shift = int(match.argmax())
+        left = (np.abs(b) ** 2).sum() - match[shift] ** 2 / (np.abs(a) ** 2).sum()
+        fits.append((float(np.sqrt(max(left, 0.0) / FIT_POINTS)), direction, shift / FIT_POINTS))
+    error, direction, start = min(fits)
+    if error > MAX_FIT_M or abs(length / outline_length - 1) > MAX_LENGTH_ERROR:
+        return None
+    covered = np.r_[0, np.cumsum(np.hypot(*np.diff(lap, axis=0).T))]
+    return {'start': round(start if direction == 1 else (1 - start) % 1, 4), 'direction': direction,
+            'profile': [round(float(x), 4) for x in (covered / covered[-1])[::40]]}
+
+
+def circuit_slugs() -> dict[str, str]:
+    """Jolpica circuit id -> name of the outline file."""
+    return {row['jolpica_circuit_id']: row['app_slug'] for row in load_circuit_map()} | PAST_CIRCUITS
+
+
+def outline(tracks: Path, slug: str) -> np.ndarray:
+    path = next(p for p in (tracks / f'{slug}.json', tracks / 'past' / f'{slug}.json') if p.exists())
+    return np.array(json.loads(path.read_text())['points'], dtype=float)
+
+
+def _tables(out: Path) -> Callable[[str, str], pd.DataFrame]:
+    """Reads each collector table once; the function returned gives one race's rows of it."""
+    wanted = {
+        'jolpica/races': ['race_name'],
+        'jolpica/results': ['driver_id', 'driver_code', 'constructor_id', 'grid', 'position', 'laps', 'status'],
+        'openf1/sessions': ['session_key', 'session_name'],
+        'openf1/drivers': ['session_key', 'driver_number', 'name_acronym', 'full_name', 'team_name', 'team_colour'],
+        'openf1/laps': ['session_key', 'driver_number', 'lap_number', 'date_start', 'lap_duration',
+                        'is_pit_out_lap'],
+        'openf1/race_control': ['session_key', 'date', 'category', 'flag', 'message'],
+        'openf1/pit': ['session_key', 'driver_number', 'date', 'lane_duration'],
+        'openf1/stints': ['session_key', 'driver_number', 'stint_number', 'lap_start', 'lap_end', 'compound',
+                          'tyre_age_at_start'],
+        'openf1_telemetry/location': ['session_name', 'driver_number', 'lap_number', 'lap_duration',
+                                      'lap_date_start', 'date', 'x', 'y'],
+    }
+    tables = {name: dict(list(features._pandas(read_folder(out / 'parquet' / name), ['race_id', *columns])
+                              .groupby('race_id'))) for name, columns in wanted.items()}
+
+    def rows(name: str, race_id: str) -> pd.DataFrame:
+        found = tables[name].get(race_id)
+        return pd.DataFrame(columns=['race_id', *wanted[name]]) if found is None else found
+    return rows
+
+
+def _track(location: pd.DataFrame, points: np.ndarray) -> Row | None:
+    """The fit of the weekend's fastest qualifying lap."""
+    laps = location[location['session_name'] == 'Qualifying']
+    if laps.empty:
+        return None
+    best = laps.loc[laps['lap_duration'].idxmin()]
+    lap = laps[(laps['driver_number'] == best['driver_number']) & (laps['lap_number'] == best['lap_number'])]
+    t = (_ts(lap['date']) - _ts(lap['lap_date_start'])).dt.total_seconds().to_numpy()
+    return fit_track(t, lap[['x', 'y']].to_numpy(dtype=float), float(best['lap_duration']), points)
+
+
+def laps_completed(result: Row, driven: pd.DataFrame) -> int:
+    """The laps in the result. Jolpica lists some disqualified cars with 0 although they raced: those get their last
+    timed lap, which for the other cars is the number listed in all but 7 of 1,355 cases (one lap short there)."""
+    if result['laps'] or result['status'] != 'Disqualified':
+        return int(result['laps'])
+    timed = driven.loc[driven['lap_duration'].notna(), 'lap_number']
+    return int(timed.max()) if len(timed) else 0
+
+
+def race_doc(rows: Callable[[str, str], pd.DataFrame], race: Row, tracks: Path, same_circuit: list[Row]) -> Row | str:
+    """The race's file, or why it is left out: no race clock ('clock'), a lap with no known end ('laps') or no
+    qualifying lap on the outline ('track').
+
+    same_circuit: the other races there. The nearest year's qualifying lap stands in for a weekend without telemetry:
+    from year to year the line moves on the outline by less than 0.01 of a lap."""
+    race_id = race['race_id']
+    sessions = rows('openf1/sessions', race_id)
+    key = sessions.loc[sessions['session_name'] == 'Race', 'session_key']
+
+    def raced(table: str) -> pd.DataFrame:
+        found = rows(f'openf1/{table}', race_id)
+        return found[found['session_key'].isin(key)]
+
+    laps, control, pits, stints = raced('laps'), raced('race_control'), raced('pit'), raced('stints')
+    stints = stint_laps(stints, laps)
+    laps = laps.assign(start=_ts(laps['date_start']))
+    control, pits = control.assign(date=_ts(control['date'])), pits.assign(date=_ts(pits['date']))
+    when = race_time(control, laps.loc[laps['lap_number'] > 1, 'start'].dropna())
+    if when is None:
+        return 'clock'
+    clock = when.clock
+    results = rows('jolpica/results', race_id).sort_values('position')
+    entered = {d['name_acronym']: d for d in raced('drivers').to_dict('records')}
+    cars = []
+    for r in results.to_dict('records'):
+        # A car that never started may be missing from OpenF1; its team mate has the team's name and colour.
+        mates = results.loc[results['constructor_id'] == r['constructor_id'], 'driver_code']
+        driver = entered.get(r['driver_code'], {})
+        team = driver or next(entered[c] for c in mates if c in entered)
+        number = driver.get('driver_number')
+        driven = laps[laps['driver_number'] == number]
+        completed = laps_completed(r, driven)
+        times = line_times(driven, completed, clock)
+        if times is None:
+            return 'laps'
+        out = laps.loc[(laps['driver_number'] == number) & laps['is_pit_out_lap'].eq(True), 'lap_number']
+        first, stops = tyres(stints[stints['driver_number'] == number], completed, set(out))
+        cars.append({'code': r['driver_code'], 'name': str(driver.get('full_name', r['driver_code'])).title(),
+                     'team': team['team_name'], 'color': f"#{team['team_colour']}", 'grid': int(r['grid']),
+                     'finish': int(r['position']), 'status': r['status'], 'times': times, 'start': first,
+                     'stops': stops, 'pits': pit_windows(pits[pits['driver_number'] == number], clock)})
+    slug = circuit_slugs()[race['circuit_id']]
+    points = outline(tracks, slug)
+    nearest = sorted(same_circuit, key=lambda other: abs(other['season'] - race['season']))
+    fits = ((_track(rows('openf1_telemetry/location', r['race_id']), points), r) for r in (race, *nearest))
+    track = next(({**fit, 'lap_from': int(r['season'])} for fit, r in fits if fit), None)
+    if track is None:
+        return 'track'
+    distance = max(len(c['times']) for c in cars)
+    leader = [min(c['times'][lap] for c in cars if len(c['times']) > lap) for lap in range(distance)]
+    return {'season': int(race['season']), 'round': int(race['round']), 'name': race['name'], 'date': race['date'],
+            'circuit': slug, 'laps': distance, 'source': SOURCE, 'licence': LICENCE, 'track': track, 'cars': cars,
+            'events': events(control, when, leader)}
+
+
+def simulator_settings(out: Path) -> Callable[[Row, dict[str, str]], Row | None]:
+    """A function of a race and its driver codes: the simulator's settings after qualifying, from earlier races but for
+    the two exceptions above. None for the first race with lap data, which has nothing before it to set the simulator
+    up with."""
+    data, history = sim_inputs.load(out), features.History(out, '9999-12-31')
+
+    def settings(race: Row, codes: dict[str, str]) -> Row | None:
+        if not (data.facts['date'] < race['date']).any():
+            return None
+        entrants = features.race_features(out, race, 'post_quali', history=history)
+        return sim_export.to_json(sim_inputs.setup(data, entrants, 'post_quali'),
+                                  [codes[d] for d in entrants['driver_id']])
+    return settings
+
+
+def export(out: Path, tracks: Path, replay: Path, seasons: list[int]) -> None:
+    rows, settings = _tables(out), simulator_settings(out)
+    races = features.list_races(out)
+    races = races[races['season'].isin(seasons)].to_dict('records')
+    replay.mkdir(parents=True, exist_ok=True)
+    played, left_out = [], []
+    for race in races:
+        race['name'] = rows('jolpica/races', race['race_id'])['race_name'].iloc[0]
+        which = {'season': int(race['season']), 'round': int(race['round']), 'name': race['name']}
+        same_circuit = [r for r in races if r['circuit_id'] == race['circuit_id'] and r is not race]
+        doc = race_doc(rows, race, tracks, same_circuit)
+        if isinstance(doc, str):
+            left_out.append({**which, 'reason': doc})
+            print(f"{race['race_id']}: left out ({doc})")
+            continue
+        entrants = rows('jolpica/results', race['race_id'])
+        sim = settings(race, dict(zip(entrants['driver_id'], entrants['driver_code'], strict=True)))
+        if sim is not None:
+            doc['sim'] = sim
+        path = replay / f"{doc['season']}-{doc['round']:02d}.json"
+        path.write_text(json.dumps(doc, separators=(',', ':'), ensure_ascii=False) + '\n')
+        played.append({**which, 'circuit': doc['circuit'], 'date': doc['date'], 'laps': doc['laps'],
+                       'sim': 'sim' in doc})
+        print(f"{race['race_id']}: {doc['laps']} laps, {len(doc['cars'])} cars, {len(doc['events'])} periods, "
+              f'{path.stat().st_size / 1000:.0f} kB')
+    index = {'source': SOURCE, 'licence': LICENCE, 'races': played, 'left_out': left_out}
+    (replay / 'index.json').write_text(json.dumps(index, indent=1, ensure_ascii=False) + '\n')
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog='pitwall_model replay-export')
+    parser.add_argument('--data', type=Path, default=Path(os.environ.get('PITWALL_DATA', 'data')))
+    parser.add_argument('--tracks', type=Path, default=Path(os.environ.get('PITWALL_TRACKS', 'tracks')))
+    parser.add_argument('--out', type=Path, default=Path(os.environ.get('PITWALL_REPLAY', 'replay')))
+    args = parser.parse_args(argv)
+    export(args.data, args.tracks, args.out, SEASONS)
+    return 0

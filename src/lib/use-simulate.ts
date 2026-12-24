@@ -1,5 +1,7 @@
 import type { DriverLite, RaceDetail } from "./queries";
+import type { ReplayRace, SimulatedRace } from "./replay";
 import type { SimSettings } from "./sim-engine";
+import type { SimulationJob } from "./sim.worker";
 import {
   simulationInputs,
   type LabParams,
@@ -25,11 +27,11 @@ export function raceSimulationInputs(
   });
 }
 
-/** One what-if in a Web Worker, in both builds: seconds of simulation stay off the page and off the server. */
-export function simulateInWorker(inputs: SimulationInputs, params: LabParams): Promise<LabResult> {
+/** One job in a Web Worker, in both builds: seconds of simulation stay off the page and off the server. */
+function inWorker<T>(job: SimulationJob): Promise<T> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./sim.worker.ts", import.meta.url), { type: "module" });
-    worker.onmessage = (e: MessageEvent<LabResult>) => {
+    worker.onmessage = (e: MessageEvent<T>) => {
       worker.terminate();
       resolve(e.data);
     };
@@ -37,6 +39,12 @@ export function simulateInWorker(inputs: SimulationInputs, params: LabParams): P
       worker.terminate();
       reject(new Error(e.message));
     };
-    worker.postMessage({ inputs, params });
+    worker.postMessage(job);
   });
 }
+
+export const simulateInWorker = (inputs: SimulationInputs, params: LabParams) =>
+  inWorker<LabResult>({ inputs, params });
+
+export const simulatePastInWorker = (pastRace: ReplayRace) =>
+  inWorker<SimulatedRace | null>({ pastRace });

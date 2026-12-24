@@ -177,7 +177,7 @@
   white-space: nowrap;
 }
 
-/* One segment of a tab switch; the current one carries aria-current="page". */
+/* One segment of a switch; the current one carries aria-current="page" (a link) or aria-pressed (a button). */
 @utility seg {
   display: inline-flex;
   align-items: center;
@@ -198,7 +198,8 @@
     background-color: var(--accent);
     color: var(--foreground);
   }
-  &[aria-current="page"] {
+  &[aria-current="page"],
+  &[aria-pressed="true"] {
     background-color: var(--primary);
     color: var(--primary-foreground);
   }
