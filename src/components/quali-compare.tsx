@@ -6,6 +6,8 @@ import { axisLabels, lapCorners, type Corner, type PlacedCorner } from "@/lib/co
 import {
   brakingZones,
   distanceAt,
+  gapLine,
+  gapTicks,
   lapNote,
   lapTime,
   lineColors,
@@ -14,6 +16,7 @@ import {
   stretches,
   timeGap,
   valuesAt,
+  type GapLine,
   type Pair,
   type QualiLap,
   type QualiSession,
@@ -128,6 +131,7 @@ export function QualiCompare({
       <Traces
         session={session}
         corners={corners}
+        pair={pair}
         laps={laps}
         colors={colors}
         pointed={pointed}
@@ -250,13 +254,14 @@ function Times({
   );
 }
 
-// The three charts share one drawing, and so one distance axis.
-const [WIDTH, HEIGHT] = [760, 368];
+// The four charts share one drawing, and so one distance axis.
+const [WIDTH, HEIGHT] = [760, 467];
 const [LEFT, RIGHT] = [44, 16];
 const SPEED = { top: 46, height: 150, max: 360, ticks: [0, 100, 200, 300] };
 const THROTTLE = { top: 222, height: 60, max: 100, ticks: [0, 50, 100] };
 const BRAKE = { top: 306, row: 10, step: 14 };
-const BOTTOM = BRAKE.top + BRAKE.step + BRAKE.row;
+const GAP = { top: 354, height: 70 };
+const BOTTOM = GAP.top + GAP.height;
 
 /** Where a share of the lap is on the distance axis. */
 const chartX = (share: number) => +(LEFT + share * (WIDTH - LEFT - RIGHT)).toFixed(1);
@@ -269,6 +274,7 @@ const valuesText = (values: TraceValues | null) =>
 const Traces = memo(function Traces({
   session,
   corners,
+  pair,
   laps,
   colors,
   pointed,
@@ -277,6 +283,7 @@ const Traces = memo(function Traces({
 }: {
   session: QualiSession;
   corners: Corner[];
+  pair: Pair;
   laps: QualiLap[];
   colors: [string, string];
   pointed: number | null;
@@ -284,6 +291,8 @@ const Traces = memo(function Traces({
   cursors: React.RefObject<(SVGGElement | null)[]>;
 }) {
   const { length, sectors } = session;
+  const gap = useMemo(() => gapLine(pair, session), [pair, session]);
+  const gapHere = pointed === null ? null : gap.at(pointed);
   const names = laps.map((lap) => lap.name).join(" and ");
   const holes = laps.flatMap((lap) => {
     const parts = missingStretches(lap).map(
@@ -299,7 +308,7 @@ const Traces = memo(function Traces({
   return (
     <section className="panel mt-3 p-4" aria-labelledby="quali-traces" data-testid="quali-traces">
       <h2 id="quali-traces" className="section-title">
-        Speed, throttle and brake
+        Speed, throttle, brake and time gap
       </h2>
       <p
         className="num mt-2 min-h-8 text-xs text-muted-foreground sm:min-h-4"
@@ -307,7 +316,7 @@ const Traces = memo(function Traces({
       >
         {pointed === null
           ? "Point at the charts to read both drivers' values at one place."
-          : `${metresText(pointed)} from the line, sector ${1 + sectors.filter((end) => pointed >= end).length}`}
+          : `${metresText(pointed)} from the line, sector ${1 + sectors.filter((end) => pointed >= end).length}, ${gapHere === null ? "time gap not known" : `time gap ${timeGap(gapHere, 2)} s`}`}
       </p>
       <ul className="mt-1 text-xs">
         {laps.map((lap, i) => (
@@ -325,8 +334,11 @@ const Traces = memo(function Traces({
       {holes.length > 0 && (
         <p className="mt-2 text-xs">{holes.join(" ")} The lines have a gap there.</p>
       )}
+      {gap.notes.length > 0 && <p className="mt-2 text-xs">{gap.notes.join(" ")}</p>}
       <p className="mt-2 text-xs text-muted-foreground">
-        About four samples a second: too few to compare exact braking points.
+        About four samples a second: too few to compare exact braking points. The time gap comes
+        from the speeds and the official sector times: good to about 0.1 s, less exact in slow
+        corners. A plus sign means {pair.b.code} is behind.
         <span className="sm:hidden"> Swipe the charts sideways to see the whole lap.</span>
       </p>
       <div className="mt-2 overflow-x-auto">
@@ -334,7 +346,7 @@ const Traces = memo(function Traces({
           viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
           className="block w-full min-w-[40rem] cursor-crosshair touch-pan-x touch-pan-y"
           role="img"
-          aria-label={`Speed, throttle and brake of ${names} over the lap. The table below has the same values.`}
+          aria-label={`Speed, throttle and brake of ${names} over the lap, and the time gap between them. The table below has the same values.`}
           onPointerMove={point}
           onPointerDown={point}
           // A finger that lifts leaves too: its last place stays, so that the values can be read.
@@ -344,6 +356,7 @@ const Traces = memo(function Traces({
           {laps.map((lap, i) => (
             <LapLines key={lap.code} lap={lap} length={length} color={colors[i]!} row={i} />
           ))}
+          <GapChart gap={gap} length={length} behind={pair.b.code} />
           {pointed !== null && (
             <path
               d={`M${chartX(pointed / length)},${SPEED.top}V${BOTTOM}`}
@@ -381,7 +394,7 @@ const Traces = memo(function Traces({
           ))}
         </svg>
       </div>
-      <TraceTable laps={laps} length={length} />
+      <TraceTable laps={laps} gap={gap} length={length} />
     </section>
   );
 });
@@ -437,23 +450,23 @@ const ChartFrame = memo(function ChartFrame({
       ))}
       {corners.length > 0 && (
         <g data-testid="corner-axis">
-          <text x={LEFT - 6} y={BOTTOM + 12} textAnchor="end">
+          <text x={LEFT - 6} y={BOTTOM + 17} textAnchor="end">
             Turn
           </text>
           <path
-            d={corners.map(({ at }) => `M${chartX(at)},${BOTTOM}v3`).join("")}
+            d={corners.map(({ at }) => `M${chartX(at)},${BOTTOM}v5`).join("")}
             stroke="currentColor"
             vectorEffect="non-scaling-stroke"
           />
           {axisLabels(corners, chartX, 10).map(({ label, x }) => (
-            <text key={label} x={x} y={BOTTOM + 12} textAnchor="middle">
+            <text key={label} x={x} y={BOTTOM + 17} textAnchor="middle">
               {label}
             </text>
           ))}
         </g>
       )}
       {km.map((k) => (
-        <text key={k} x={chartX((k * 1000) / length)} y={BOTTOM + 24} textAnchor="middle">
+        <text key={k} x={chartX((k * 1000) / length)} y={BOTTOM + 29} textAnchor="middle">
           {k === 0 ? "0 km" : k}
         </text>
       ))}
@@ -461,7 +474,7 @@ const ChartFrame = memo(function ChartFrame({
         <text
           key={end}
           x={chartX((ends[i]! + end) / 2 / length)}
-          y={BOTTOM + 36}
+          y={BOTTOM + 41}
           textAnchor="middle"
         >
           Sector {i + 1}
@@ -525,11 +538,61 @@ const LapLines = memo(function LapLines({
   );
 });
 
+const GapChart = memo(function GapChart({
+  gap: { parts },
+  length,
+  behind,
+}: {
+  gap: GapLine;
+  length: number;
+  behind: string;
+}) {
+  const ticks = gapTicks(parts.flat().map(([, seconds]) => seconds));
+  const [low, high] = [ticks[0]!, ticks.at(-1)!];
+  const y = (seconds: number) =>
+    +(GAP.top + (GAP.height * (high - seconds)) / (high - low)).toFixed(1);
+  return (
+    <g>
+      <g className="num fill-muted-foreground text-[10px] lg:text-[8px]">
+        <text x={LEFT} y={GAP.top - 7}>
+          {`Time gap, s: above 0, ${behind} is behind`}
+        </text>
+        {ticks.map((tick) => (
+          <g key={tick}>
+            <path
+              d={`M${LEFT},${y(tick)}H${WIDTH - RIGHT}`}
+              stroke={tick === 0 ? "currentColor" : "var(--grid-line)"}
+            />
+            <text x={LEFT - 6} y={y(tick) + 3} textAnchor="end">
+              {timeGap(tick, 1)}
+            </text>
+          </g>
+        ))}
+      </g>
+      <path
+        d={parts
+          .map(
+            (part) =>
+              `M${part.map(([metres, seconds]) => `${chartX(metres / length)},${y(seconds)}`).join("L")}`,
+          )
+          .join("")}
+        className="fill-none stroke-foreground"
+        strokeWidth="2"
+        strokeLinejoin="round"
+        vectorEffect="non-scaling-stroke"
+        data-testid="gap-line"
+      />
+    </g>
+  );
+});
+
 const TraceTable = memo(function TraceTable({
   laps,
+  gap,
   length,
 }: {
   laps: QualiLap[];
+  gap: GapLine;
   length: number;
 }) {
   const places = Array.from({ length: Math.floor(length / 100) + 1 }, (_, k) => k * 100);
@@ -539,7 +602,7 @@ const TraceTable = memo(function TraceTable({
         The same values as a table, every 100 m
       </summary>
       <div className="mt-2 overflow-x-auto">
-        <table className="w-full min-w-[34rem] text-right">
+        <table className="w-full min-w-[38rem] text-right">
           <thead className="text-muted-foreground">
             <tr>
               <th scope="col" rowSpan={2} className="py-1 text-left align-bottom font-normal">
@@ -550,6 +613,9 @@ const TraceTable = memo(function TraceTable({
                   <span className="num text-foreground">{lap.code}</span>
                 </th>
               ))}
+              <th scope="col" rowSpan={2} className="py-1 pl-3 align-bottom font-normal">
+                Gap, s
+              </th>
             </tr>
             <tr>
               {laps.flatMap((lap) =>
@@ -562,31 +628,37 @@ const TraceTable = memo(function TraceTable({
             </tr>
           </thead>
           <tbody>
-            {places.map((metres) => (
-              <tr key={metres} className="border-t border-border">
-                <th scope="row" className="num py-1 text-left font-normal">
-                  {metresText(metres)}
-                </th>
-                {laps.map((lap) => {
-                  const values = valuesAt(lap, metres);
-                  return values ? (
-                    [
-                      Math.round(values.speed),
-                      `${Math.round(values.throttle)} %`,
-                      values.braking ? "on" : "off",
-                    ].map((value, i) => (
-                      <td key={`${lap.code}${i}`} className="num py-1 pl-3">
-                        {value}
+            {places.map((metres) => {
+              const seconds = gap.at(metres);
+              return (
+                <tr key={metres} className="border-t border-border">
+                  <th scope="row" className="num py-1 text-left font-normal">
+                    {metresText(metres)}
+                  </th>
+                  {laps.map((lap) => {
+                    const values = valuesAt(lap, metres);
+                    return values ? (
+                      [
+                        Math.round(values.speed),
+                        `${Math.round(values.throttle)} %`,
+                        values.braking ? "on" : "off",
+                      ].map((value, i) => (
+                        <td key={`${lap.code}${i}`} className="num py-1 pl-3">
+                          {value}
+                        </td>
+                      ))
+                    ) : (
+                      <td key={lap.code} colSpan={3} className="py-1 pl-3 text-muted-foreground">
+                        no car data
                       </td>
-                    ))
-                  ) : (
-                    <td key={lap.code} colSpan={3} className="py-1 pl-3 text-muted-foreground">
-                      no car data
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
+                    );
+                  })}
+                  <td className="num py-1 pl-3">
+                    {seconds === null ? "not known" : timeGap(seconds, 2)}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

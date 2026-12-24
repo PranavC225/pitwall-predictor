@@ -53,3 +53,17 @@ Risks: a gap line that looks more exact than it is (AC-5, AC-6); address updates
 **Monaco.** Its garages come before the line, so after a red flag no car crosses the line until the restart. The clock used to stop at the flag, which cut out the drive to the pits. It now stops when the last car enters the pit lane. This also corrects Monaco 2024: the leader's first lap takes 149 s there, not 65 s. The other 68 files of 2023–2025 are unchanged.
 
 **Laps that stay too short.** Nine laps of 2026, listed in `src/test/replay.test.ts`: five lapped cars that drove a lap during the stop in Monaco, two cars beside the cut in Mexico, and two laps of Lindblad at Zandvoort, where the start times at the source do not fit its lap times.
+
+**Time gap: method.** The time over the distance comes from the car's speed (time = distance / speed), scaled in each sector to the official sector time. The speed samples run slightly early or late against the positions, by a different amount on each lap (mostly -0.05 to +0.10 s). `lapClock` picks the delay at which the speeds fit the positions best.
+
+**Time gap: accuracy.** Measured on all 92 sessions (1,812 laps), in seconds:
+
+| Check | Median | 95 % of cases below | Largest |
+| --- | --- | --- | --- |
+| Gap at a sector end, worked out without that sector time | 0.025 | 0.090 | 0.38 |
+| Same, from the raw positions (not used) | 0.063 | 0.198 | 0.49 |
+| Slowest point of a corner, against the lap's own lowest speed | 0.11 | 0.40 | |
+
+The last check has about 0.1 s of noise of its own. Hence the wording "good to about 0.1 s, less exact in slow corners".
+
+**Time gap: holes.** Laps with holes in the car data are clearly worse (95 % below 0.2 s with one missing sample, 0.5 to 0.7 s with long holes). 105 of 1,812 laps have one. So a sector with a hole has no line. The session the page opens with, Abu Dhabi 2026, has one in Hadjar's second sector.

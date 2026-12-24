@@ -46,7 +46,7 @@ Risks and open questions:
 
 Measured on the 92 sessions with telemetry before the design was settled:
 
-- Official sector ends land within 3–4 m of each other across a session's laps (median), about 50 ms. One lap in 40 is more than 25 m out. Hence the sector check (AC-5) and no time gap (AC-4).
+- Official sector ends land within 3–4 m of each other across a session's laps (median), about 50 ms. One lap in 40 is more than 25 m out. Hence the sector check (AC-5) and no time gap (AC-4). PRA-55 later added a time gap that does not use the positions: it comes from the cars' speeds and the official sector times.
 - 96% of the telemetry laps are the driver's best official time. In 43 the telemetry lap is faster than any official time.
 - The car feed sometimes repeats its last value and marks it with throttle and brake at 104. That touches 121 laps, 92 of them in 2026.
 - Red Bull Ring 2026: OpenF1's lap start times are shifted between Q1, Q2 and Q3 by up to 100 m, so the laps fall in three groups. The largest group is kept.

@@ -316,14 +316,14 @@ await check("/qualifying?race=2024-08&a=LEC&b=PIA", async (page) => {
   if ((await places()).some((place, i) => place === before[i]))
     throw new Error("the cars or their marks in the charts do not move");
   await traces.getByRole("img").hover();
-  await traces.getByText(/^1,5\d\d m from the line, sector 2$/).waitFor();
+  await traces.getByText(/^1,5\d\d m from the line, sector 2, time gap [+−]?\d\.\d\d s$/).waitFor();
   if ((await traces.getByText(/^\d+ km\/h, throttle \d+ %, brake (on|off)$/).count()) !== 2)
     throw new Error("the charts do not read out both drivers' values");
   await page.getByTestId("pointed-place").waitFor();
   await page.getByText("The same values as a table, every 100 m").click();
   const row = page.getByRole("row", { name: /^1,500 m / });
   const cells = (await row.locator("td").allTextContents()).join(" ");
-  if (!/^\d+ \d+ % (on|off) \d+ \d+ % (on|off)$/.test(cells))
+  if (!/^\d+ \d+ % (on|off) \d+ \d+ % (on|off) [+−]?\d\.\d\d$/.test(cells))
     throw new Error(`the table's row at 1,500 m reads "${cells}"`);
 });
 // A lap time that was deleted is marked in the table, with the official best beside it.
