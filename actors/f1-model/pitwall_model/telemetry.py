@@ -85,10 +85,10 @@ def lap_trace(car: pd.DataFrame, location: pd.DataFrame | None, start: str, dura
     return pd.DataFrame({'t': t, **trace, 'dist_m': dist})
 
 
-def reference_grid(ref: pd.DataFrame) -> pd.DataFrame:
-    """The reference lap every GRID_M metres along its integrated distance, with the class of each step."""
+def reference_grid(ref: pd.DataFrame, step: float = GRID_M) -> pd.DataFrame:
+    """The reference lap every `step` metres along its integrated distance, with the class of each step."""
     length = float(ref['dist_m'].iloc[-1])
-    d = np.append(np.arange(0.0, length, GRID_M), length)
+    d = np.append(np.arange(0.0, length, step), length)
     grid = pd.DataFrame({'d': d, **{c: np.interp(d, ref['dist_m'], ref[c]) for c in
                                     ('t', 'speed', 'throttle', 'brake', 'x', 'y')}})
     grid['cls'] = classify(grid['speed'].to_numpy(), grid['throttle'].to_numpy(), grid['brake'].to_numpy())
@@ -113,8 +113,9 @@ def project(trace: pd.DataFrame, grid: pd.DataFrame) -> tuple[np.ndarray, bool]:
     xy = trace[['x', 'y']].to_numpy()
     if np.isnan(ref_xy).any() or np.isnan(xy).any():
         return guess, False
-    reach = int(SEARCH_M / GRID_M)
-    centre = np.clip(np.round(guess / GRID_M).astype(int), 0, len(grid) - 1)
+    step = float(grid['d'].iloc[1])
+    reach = int(SEARCH_M / step)
+    centre = np.clip(np.round(guess / step).astype(int), 0, len(grid) - 1)
     window = np.clip(centre[:, None] + np.arange(-reach, reach + 1)[None, :], 0, len(grid) - 1)
     gaps = np.hypot(*(ref_xy[window] - xy[:, None, :]).transpose(2, 0, 1))
     d = grid['d'].to_numpy()[window[np.arange(len(window)), gaps.argmin(axis=1)]]

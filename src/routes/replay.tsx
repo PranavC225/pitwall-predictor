@@ -5,26 +5,18 @@ import { useMemo } from "react";
 import { z } from "zod";
 import { EmptyState } from "@/components/page-bits";
 import { RacePlayer } from "@/components/race-replay";
+import { RaceSelect } from "@/components/race-select";
 import { RouteError, RouteNotFound } from "@/components/route-states";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { REPLAYS, replayQuery } from "@/lib/data/replay";
-import { pad2 } from "@/lib/format";
 import { raceKey, simulatedCars, type ReplayRace, type SimulatedRace } from "@/lib/replay";
 import { compoundLabel } from "@/lib/simulate-core";
 import { simulatePastInWorker } from "@/lib/use-simulate";
 
 const searchSchema = z.object({
-  race: z.string().optional(),
-  view: z.string().optional(),
+  // Coerced, because the router reads a value like 2024 or 44 as a number.
+  race: z.coerce.string().optional(),
+  view: z.coerce.string().optional(),
 });
 const VIEWS = [
   { view: undefined, label: "Actual race" },
@@ -64,7 +56,6 @@ function ReplayPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const { data } = useSuspenseQuery(replayQuery(key));
-  const seasons = [...new Set(REPLAYS.races.map((r) => r.season))].reverse();
   const leftOut = REPLAYS.left_out.find((r) => raceKey(r) === key);
 
   return (
@@ -81,38 +72,12 @@ function ReplayPage() {
             </p>
           )}
         </div>
-        <div className="max-sm:w-full">
-          <label htmlFor="replay-race" className="label-caps">
-            Race
-          </label>
-          <Select
-            value={data ? key : ""}
-            onValueChange={(race) =>
-              void navigate({ to: ".", search: (prev) => ({ ...prev, race }) })
-            }
-          >
-            <SelectTrigger id="replay-race" className="mt-1 w-full sm:w-72">
-              <SelectValue placeholder="Choose a race" />
-            </SelectTrigger>
-            <SelectContent>
-              {seasons.map((season) => (
-                <SelectGroup key={season}>
-                  <SelectLabel className="num">{season}</SelectLabel>
-                  {REPLAYS.races
-                    .filter((r) => r.season === season)
-                    .map((r) => (
-                      <SelectItem key={raceKey(r)} value={raceKey(r)}>
-                        <span className="num text-muted-foreground">
-                          {r.season} R{pad2(r.round)}
-                        </span>{" "}
-                        {r.name}
-                      </SelectItem>
-                    ))}
-                </SelectGroup>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        <RaceSelect
+          id="replay-race"
+          races={REPLAYS.races}
+          value={data ? key : ""}
+          onChange={(race) => void navigate({ to: ".", search: (prev) => ({ ...prev, race }) })}
+        />
       </div>
       {data ? (
         <RaceView
@@ -324,7 +289,11 @@ function Notes({ race }: { race: ReplayRace }) {
         <a className="underline hover:text-foreground" href="https://openf1.org">
           OpenF1
         </a>
-        , {race.licence}.
+        , {race.licence}. Grid and results from{" "}
+        <a className="underline hover:text-foreground" href="https://github.com/jolpica/jolpica-f1">
+          Jolpica
+        </a>
+        .
       </p>
     </section>
   );

@@ -1,6 +1,6 @@
-import { Pause, Play, RotateCcw } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { PlaybackControls } from "@/components/playback-controls";
+import { CarMark, TrackDrawing } from "@/components/track-drawing";
 import { Slider } from "@/components/ui/slider";
 import {
   gridSlot,
@@ -17,10 +17,10 @@ import {
 } from "@/lib/replay";
 import { compoundLabel } from "@/lib/simulate-core";
 import { pathLength, type Track } from "@/lib/tracks";
+import { usePlayback } from "@/lib/use-playback";
 
 const SPEEDS = [1, 10, 30, 60];
 const STEP = 5; // seconds a key press moves the slider
-const REFRESH_MS = 250; // how often the text follows the cars while playing
 const PIT_ROWS = 6;
 const EVENT_NAME = { sc: "Safety car", vsc: "Virtual safety car", red: "Red flag" };
 const EVENT_SHORT = { sc: "SC", vsc: "VSC", red: "Red" };
@@ -57,18 +57,7 @@ export function RacePlayer({
 }) {
   const map = useMemo(() => trackMap(points, track), [points, track]);
   const replay = useMemo(() => run && prepareReplay(run, pathLength(points)), [run, points]);
-  const [time, setTime] = useState(0);
-  const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState(30);
   const [followed, setFollowed] = useState<ReadonlySet<string>>(new Set());
-  // Another race, or its simulated version, waits for Play at the time that was shown.
-  const [shown, setShown] = useState(run);
-  if (run !== shown) {
-    setShown(run);
-    setPlaying(false);
-  }
-  // The cars move every animation frame, past React; `time` follows a few times a second for everything in text.
-  const clock = useRef(0);
   const dots = useRef(new Map<string, SVGGElement>());
 
   const translate = useCallback(
@@ -78,41 +67,21 @@ export function RacePlayer({
     },
     [map],
   );
-  const placeCars = useCallback(() => {
-    for (const { car, progress } of replay?.at(clock.current).order ?? [])
-      dots.current.get(car.code)?.setAttribute("transform", translate(progress));
-  }, [replay, translate]);
-  const seek = (t: number) => {
-    clock.current = Math.min(Math.max(t, 0), replay?.duration ?? 0);
-    setTime(clock.current);
-  };
-
-  // A simulated race can be shorter than the actual one.
-  if (replay && time > replay.duration) setTime(replay.duration);
-  useLayoutEffect(() => {
-    clock.current = Math.min(clock.current, replay?.duration ?? Infinity);
-    placeCars();
-  }, [replay, time, placeCars]);
-
-  useEffect(() => {
-    if (!playing || !replay) return;
-    let [last, refreshed] = [performance.now(), 0];
-    let request = requestAnimationFrame(function tick(now) {
-      // A tab in the background gets no frames: carry on from where it stopped, without a jump.
-      const passed = Math.min(Math.max(now - last, 0), 100) / 1000;
-      last = now;
-      clock.current = Math.min(clock.current + passed * speed, replay.duration);
-      placeCars();
-      const over = clock.current === replay.duration;
-      if (over || now - refreshed > REFRESH_MS) {
-        refreshed = now;
-        setTime(clock.current);
-      }
-      if (over) setPlaying(false);
-      else request = requestAnimationFrame(tick);
-    });
-    return () => cancelAnimationFrame(request);
-  }, [playing, replay, speed, placeCars]);
+  const placeCars = useCallback(
+    (t: number) => {
+      for (const { car, progress } of replay?.at(t).order ?? [])
+        dots.current.get(car.code)?.setAttribute("transform", translate(progress));
+    },
+    [replay, translate],
+  );
+  const playback = usePlayback(replay?.duration, placeCars, 30);
+  const { time, seek, pause } = playback;
+  // Another race, or its simulated version, waits for Play at the time that was shown.
+  const [shown, setShown] = useState(run);
+  if (run !== shown) {
+    setShown(run);
+    pause();
+  }
 
   const frame = useMemo(() => replay?.at(time), [replay, time]);
   // Only where each car starts: React leaves the attribute alone from then on, and placeCars moves it.
@@ -125,7 +94,6 @@ export function RacePlayer({
     () => (run ? [...run.cars].sort((a, b) => gridSlot(b, run) - gridSlot(a, run)) : []),
     [run],
   );
-  const ended = !!replay && time >= replay.duration;
   const lapText = frame && run ? `Lap ${frame.lap} of ${run.laps}` : "";
   const inPits = frame?.order.filter((r) => r.state === "pit").map((r) => r.car.code) ?? [];
   const toggle = (code: string) =>
@@ -150,13 +118,16 @@ export function RacePlayer({
           </div>
         </div>
 
-        <TrackDrawing map={map}>
+        <TrackDrawing
+          map={map}
+          label="Cars on the track. The running order lists the same cars as text."
+        >
           {cars.map((car) => {
             const state = frame?.order.find((r) => r.car === car)?.state;
             const marked = followed.has(car.code);
             const named = (marked || frame?.order[0]?.car === car) && state !== "finished";
             return (
-              <g
+              <CarMark
                 key={car.code}
                 ref={(g) => {
                   if (g) dots.current.set(car.code, g);
@@ -164,9 +135,11 @@ export function RacePlayer({
                 }}
                 transform={grid.get(car.code)}
                 visibility={state === "out" ? "hidden" : undefined}
-                data-car={car.code}
+                code={car.code}
+                title={`${car.name}, ${car.team}`}
+                color={car.color}
+                named={named && "above"}
               >
-                <title>{`${car.name}, ${car.team}`}</title>
                 {marked && (
                   <circle
                     className="fill-none stroke-foreground [r:34px] sm:[r:18px]"
@@ -174,63 +147,16 @@ export function RacePlayer({
                     vectorEffect="non-scaling-stroke"
                   />
                 )}
-                <circle
-                  className="stroke-card [r:22px] sm:[r:11px]"
-                  style={{ fill: car.color }}
-                  strokeWidth="1.5"
-                  vectorEffect="non-scaling-stroke"
-                />
-                {named && (
-                  <text
-                    className="num fill-foreground stroke-card text-[46px] font-semibold sm:text-[24px]"
-                    strokeWidth="6"
-                    paintOrder="stroke"
-                    textAnchor="middle"
-                    dy="-1.1em"
-                  >
-                    {car.code}
-                  </text>
-                )}
-              </g>
+              </CarMark>
             );
           })}
         </TrackDrawing>
 
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            disabled={!replay}
-            onClick={() => {
-              if (ended) seek(0);
-              setPlaying(!playing);
-            }}
-          >
-            {playing ? (
-              <Pause aria-hidden />
-            ) : ended ? (
-              <RotateCcw aria-hidden />
-            ) : (
-              <Play aria-hidden />
-            )}
-            {playing ? "Pause" : ended ? "Play again" : "Play"}
-          </Button>
-          <div className="flex gap-1" role="group" aria-label="Speed">
-            {SPEEDS.map((s) => (
-              <button
-                key={s}
-                type="button"
-                className="seg"
-                aria-pressed={s === speed}
-                onClick={() => setSpeed(s)}
-              >
-                {s}×
-              </button>
-            ))}
-          </div>
+        <PlaybackControls playback={playback} speeds={SPEEDS} disabled={!replay}>
           <p className="num ml-auto text-xs text-muted-foreground">
             {inPits.length > 0 && `In the pits: ${inPits.join(", ")}`}
           </p>
-        </div>
+        </PlaybackControls>
 
         <Slider
           className="mt-3 py-2"
@@ -278,53 +204,6 @@ export function RacePlayer({
         </ol>
       </section>
     </div>
-  );
-}
-
-const PAD = 60;
-
-function TrackDrawing({
-  map,
-  children,
-}: {
-  map: ReturnType<typeof trackMap>;
-  children: React.ReactNode;
-}) {
-  // The start line, square to the track, and an arrow beside it in racing direction.
-  const [x, y] = map.place(0);
-  const [ahead, behind] = [map.place(0.004), map.place(-0.004)];
-  const angle = (Math.atan2(ahead[1] - behind[1], ahead[0] - behind[0]) * 180) / Math.PI;
-  return (
-    <svg
-      viewBox={`${-PAD} ${-PAD} ${map.width + 2 * PAD} ${map.height + 2 * PAD}`}
-      className="mt-2 max-h-[65vh] w-full"
-      role="img"
-      aria-label="Cars on the track. The running order lists the same cars as text."
-    >
-      <path
-        d={map.path}
-        fill="none"
-        stroke="var(--track)"
-        strokeWidth="16"
-        strokeLinejoin="round"
-      />
-      <path
-        d={map.path}
-        fill="none"
-        stroke="var(--muted-foreground)"
-        strokeWidth="1"
-        vectorEffect="non-scaling-stroke"
-      />
-      <g
-        transform={`translate(${x} ${y}) rotate(${angle})`}
-        className="stroke-foreground"
-        fill="none"
-      >
-        <path d="M0,-18V18" strokeWidth="3" vectorEffect="non-scaling-stroke" />
-        <path d="M4,34H40M30,26L40,34L30,42" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-      </g>
-      {children}
-    </svg>
   );
 }
 

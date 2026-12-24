@@ -1,0 +1,28 @@
+import { queryOptions } from "@tanstack/react-query";
+import { openSession, type PackedSession, type QualiIndex } from "@/lib/quali";
+import { loadOutline } from "./tracks";
+
+// The qualifying laps of public/data/quali/, written by `python -m pitwall_model quali-export` (actors/f1-model).
+// Static files that only the browser fetches: they stay out of the bundles, the server's included.
+async function load<T>(file: string): Promise<T> {
+  const res = await fetch(`${import.meta.env.BASE_URL}data/quali/${file}.json`);
+  if (!res.ok) throw new Error(`data/quali/${file}.json: ${res.status}`);
+  return (await res.json()) as T;
+}
+
+export const qualiIndexQuery = queryOptions({
+  queryKey: ["quali"],
+  queryFn: () => load<QualiIndex>("index"),
+  staleTime: Infinity,
+});
+
+/** A session and its circuit's outline; `key` is the raceKey of a race in the index. */
+export const qualiQuery = (key: string) =>
+  queryOptions({
+    queryKey: ["quali", key],
+    queryFn: async () => {
+      const session = openSession(await load<PackedSession>(key));
+      return { session, points: await loadOutline(session.circuit) };
+    },
+    staleTime: Infinity,
+  });

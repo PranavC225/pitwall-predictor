@@ -50,7 +50,7 @@ Run on 18 December 2026, to `data/app-export/2026-12-18/` (1.4 MB):
 - `static.ts`: reads `public/data/<table>.json` under the site's base path (`import.meta.env.BASE_URL`), once per table, and reproduces the Supabase queries' joins, filters and orders, including the `race_favourites` view. It never imports the Supabase client.
 - Any other value of `VITE_DATA_SOURCE` stops the build with an error.
 
-**The static file contract**, which step 4's export writes: one file per table, `public/data/<table>.json`, each a JSON array of that table's rows with the same columns as the database (`Tables<"…">` in `src/integrations/supabase/types.ts`). Timestamps stay as PostgREST returns them (ISO 8601 with an offset). The tables are `circuits`, `drivers`, `news_events`, `prediction_factors`, `predictions`, `races`, `results`, `scores`, `sprint_results`, `teams` and `weather` (`STATIC_TABLES`). The backup in `data/app-export/2026-12-18/` already has this shape.
+**The static file contract**, which step 4's export writes: one file per table, `public/data/<table>.json`, each a JSON array of that table's rows with the same columns as the database (`Tables<"…">` in `src/integrations/supabase/types.ts`). Timestamps stay as PostgREST returns them (ISO 8601 with an offset). The tables are `circuits`, `drivers`, `news_events`, `prediction_factors`, `predictions`, `races`, `results`, `scores`, `sprint_results`, `teams` and `weather` (`STATIC_TABLES`). The backup in `data/app-export/2026-12-18/` already has this shape. `public/data/quali/` is not part of this contract: it holds the qualifying comparison's session files, which both builds fetch and only `quali-export` in `actors/f1-model` writes.
 
 **Checks for step 2:** `src/test/data-supabase.test.ts` pins every query the Supabase backend sends (table, select, filters, order, paging). `src/test/data-static.test.ts` runs the static backend on synthetic rows and on the backup, where its favourites equal the `race_favourites` view's. The dev server's SSR HTML for `/`, `/race`, `/race/1`, `/race/7`, `/race/24`, `/race/99`, `/scoreboard` and `/lab` was identical before and after the change, apart from render timestamps.
 
@@ -98,7 +98,7 @@ sh scripts/static/check.sh
 
 ## Tracks (step 5)
 
-`data/tracks/<slug>.json` holds each 2027 circuit's outline. Every one comes from [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits) (MIT) at commit `fda4a2f` (`data/tracks/sources.json` maps each slug to its bacinger id). All 24 circuits are there, Madring (`es-2026`) included, so no OpenF1 positions were needed. `data/tracks/past/` holds Barcelona, Imola and Zandvoort, which are not on the 2027 calendar, for the race replay only.
+`data/tracks/<slug>.json` holds each 2027 circuit's outline. Every one comes from [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits) (MIT) at commit `fda4a2f` (`data/tracks/sources.json` maps each slug to its bacinger id). All 24 circuits are there, Madring (`es-2026`) included, so no OpenF1 positions were needed. `data/tracks/past/` holds Barcelona, Imola, Zandvoort and Sepang, which are not on the 2027 calendar, for the race replay and the qualifying comparison only.
 
 - **Format:** points in metres east and north of the circuit's centre (an equirectangular projection of the GeoJSON), closed (the last point repeats the first), plus `length_m` and the source.
 - **Rebuild:** `docker compose run --rm dev bun scripts/tracks/build-tracks.ts`.

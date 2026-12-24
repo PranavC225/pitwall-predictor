@@ -12,7 +12,7 @@ export function SiteFooter() {
       <a className="underline hover:text-foreground" href={`${BASE}licenses/f1-circuits.txt`}>
         MIT licence
       </a>
-      . Race replays derived from{" "}
+      . Race replays and qualifying laps derived from{" "}
       <a className="underline hover:text-foreground" href="https://openf1.org">
         OpenF1
       </a>{" "}

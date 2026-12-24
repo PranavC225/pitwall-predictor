@@ -10,6 +10,7 @@ const NAV = [
   { to: "/race", label: "Race" },
   { to: "/lab", label: "Strategy lab" },
   { to: "/replay", label: "Replay" },
+  { to: "/qualifying", label: "Qualifying" },
   { to: "/scoreboard", label: "Scoreboard" },
   { to: "/news", label: "News" },
 ] as const;
@@ -59,7 +60,7 @@ export function AppHeader() {
             Pitwall <span className="num text-sm font-normal text-muted-foreground">2027</span>
           </span>
         </Link>
-        <nav className="hidden items-center gap-1 md:flex" aria-label="Main">
+        <nav className="hidden items-center gap-1 min-[880px]:flex" aria-label="Main">
           {NAV.map((item) => (
             <Link
               // The static build's HTML shell is rendered at "/", and hydration keeps its attributes, so
@@ -78,7 +79,7 @@ export function AppHeader() {
           <Button
             variant="ghost"
             size="icon"
-            className="md:hidden"
+            className="min-[880px]:hidden"
             aria-label={open ? "Close menu" : "Open menu"}
             aria-expanded={open}
             aria-controls="mobile-nav"
@@ -91,7 +92,7 @@ export function AppHeader() {
       {open && (
         <nav
           id="mobile-nav"
-          className="grid border-t border-border px-2 py-2 md:hidden"
+          className="grid border-t border-border px-2 py-2 min-[880px]:hidden"
           aria-label="Main"
         >
           {NAV.map((item) => (

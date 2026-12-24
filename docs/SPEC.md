@@ -176,6 +176,14 @@ Decision: the simulator does not replace r3 at any stage. It is used for what-if
 - **Simulated race:** the same view plays one simulated race, the one whose finishing order is closest to the average over 2,000. Its settings come from that weekend's qualifying and from earlier races, with two exceptions: the effect of fuel on lap time is estimated from all races at a circuit, later ones too, and at a circuit's first race since 2023 the number of laps is the number that race ran. A race with too little before it (Bahrain 2023) has no simulated version. This shows what the simulator produces; it does not score it.
 - **Licence:** the files are derived from OpenF1 data and are under CC BY-NC-SA 4.0, not the repo's MIT licence.
 
+**Qualifying comparison (built 24 December 2026).** `/qualifying` compares two drivers' fastest qualifying laps, 2023 to 2026: speed, throttle and brake over the distance of the lap, with both cars driving the lap on the circuit's outline. Each session is one file, `public/data/quali/<season>-<round>.json`, which `python -m pitwall_model quali-export` writes from the collected OpenF1 telemetry. The browser fetches only the session it shows. Azerbaijan 2025 is left out because it has no qualifying telemetry.
+
+- **A car's place:** every lap is matched by its OpenF1 positions to the session's fastest usable lap, and that lap is fitted to the circuit's outline. A place on the track is good to about 30 m.
+- **Times:** lap and sector times come from OpenF1's timing data. A lap time that matches none of the driver's official qualifying times (70 of 1,812 laps) is marked with a star. The page gives no time gap along the lap and no braking points, because about four samples a second (22 m at 300 km/h) cannot carry them.
+- **Left out:** a lap with a hole of more than 2 s in its samples, or whose positions stand still, jump or do not match its sector times, is not shown; the page names the driver and the reason. Red Bull Ring 2026 is the worst, with 9 of 22 laps shown. Where the car feed stood still (243 stretches, the longest 25 s), the lines have a gap.
+- **Which lap:** the fastest in the timing data. Where it is not the driver's official best (a deleted time, for example), the page says so and gives the official best.
+- **Licence:** CC BY-NC-SA 4.0, like the race replay files.
+
 ## Architecture
 
 Python computes the predictions; the Lovable app reads them. In v1 a heuristic edge function stands in for the Python side, with the same contract.
@@ -222,7 +230,7 @@ Decided 18 December 2026. The Lovable plan ends on 31 December 2026, so a static
 
 ## App screens
 
-Seven screens make up the prototype. The race page is the core one and should be built first.
+Eight screens make up the prototype. The race page is the core one and should be built first.
 
 | Screen | What it shows | Reads from |
 | --- | --- | --- |
@@ -230,6 +238,7 @@ Seven screens make up the prototype. The race page is the core one and should be
 | Race page | Track outline with corners; win and podium bars per driver; stage switcher; change since the last stage; top 3 reasons per driver; weather panel | predictions, prediction\_factors, weather |
 | Strategy lab | Strategy per driver or team, rain and safety-car sliders, odds updating live | `data/sim/` settings, race simulator in a Web Worker |
 | Race replay | A 2023–2025 race moving on its track outline, with the running order, a timeline of safety cars, red flags and pit stops, and a switch to one simulated race | `data/replay/`, `data/tracks/`, race simulator in a Web Worker |
+| Qualifying comparison | Two drivers' fastest qualifying laps of a 2023–2026 session: speed, throttle and brake over distance, lap and sector times, and both cars on the track outline | `public/data/quali/`, `data/tracks/` |
 | News and upgrades | Per-team feed with extracted events and the odds each one moved | news\_events |
 | Driver and team pages | 2026 form, experience, history at each track, teammate head-to-head | drivers, teams, results |
 | Scoreboard | Per-race and running score for model, news-adjusted model, grid baseline and bookmakers | scores |

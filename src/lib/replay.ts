@@ -141,7 +141,7 @@ export function placeInRows<T extends { at: number }>(
 }
 
 /** How many of the ascending values are at or below x. */
-function countUpTo(values: number[], x: number): number {
+export function countUpTo(values: number[], x: number): number {
   let [lo, hi] = [0, values.length];
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
@@ -152,7 +152,7 @@ function countUpTo(values: number[], x: number): number {
 }
 
 /** y at x on the straight lines through the points (xs, ys), xs ascending; the end values outside them. */
-function interpolate(xs: number[], ys: number[], x: number): number {
+export function interpolate(xs: number[], ys: number[], x: number): number {
   const i = countUpTo(xs, x);
   if (i === 0) return ys[0]!;
   if (i === xs.length) return ys[i - 1]!;
@@ -317,7 +317,10 @@ export interface TrackMap {
 }
 
 /** An outline as a drawing, north up and 1000 units on its longer side, and where on it a car's progress is. */
-export function trackMap(points: [number, number][], track: ReplayTrack): TrackMap {
+export function trackMap(
+  points: [number, number][],
+  track: Pick<ReplayTrack, "start" | "direction">,
+): TrackMap {
   const [xs, ys] = [points.map((p) => p[0]), points.map((p) => p[1])];
   const [left, top] = [Math.min(...xs), Math.max(...ys)];
   const [width, height] = [Math.max(...xs) - left, top - Math.min(...ys)];

@@ -93,12 +93,12 @@ describe.skipIf(!existsSync(TRACKS) || !existsSync(BACKUP))("the 2027 circuit ou
   });
 });
 
-describe("the outlines of circuits raced in 2023-2025 but not in 2027", () => {
+describe("the outlines of circuits raced in 2023-2026 but not in 2027", () => {
   const past = () =>
     (json(path.join(TRACKS, "sources.json")) as { past: Record<string, string> }).past;
 
   it("keeps them apart from the 2027 circuits, from the same commit", () => {
-    expect(Object.keys(past()).sort()).toEqual(["barcelona", "imola", "zandvoort"]);
+    expect(Object.keys(past()).sort()).toEqual(["barcelona", "imola", "sepang", "zandvoort"]);
     expect(Object.keys(sources().circuits)).not.toContain("barcelona");
     expect(readdirSync(path.join(TRACKS, "past")).sort()).toEqual(
       Object.keys(past())
@@ -110,6 +110,7 @@ describe("the outlines of circuits raced in 2023-2025 but not in 2027", () => {
   it.each([
     ["barcelona", 4657],
     ["imola", 4909],
+    ["sepang", 5543],
     ["zandvoort", 4259],
   ])("%s is a closed outline of the circuit's length", (slug, length) => {
     const t: Track = json(path.join(TRACKS, "past", `${slug}.json`));

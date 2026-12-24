@@ -35,7 +35,7 @@ from .race_pace import _ts
 
 SEASONS = [2023, 2024, 2025]
 # Circuits that have left the calendar the app predicts; their outlines are in data/tracks/past/.
-PAST_CIRCUITS = {'catalunya': 'barcelona', 'imola': 'imola', 'zandvoort': 'zandvoort'}
+PAST_CIRCUITS = {'catalunya': 'barcelona', 'imola': 'imola', 'sepang': 'sepang', 'zandvoort': 'zandvoort'}
 SOURCE = 'OpenF1 (https://openf1.org), derived'
 LICENCE = 'CC BY-NC-SA 4.0'
 # After a red flag the cars drive to the pit lane, over the line; one that crosses later than this was parked there.
@@ -49,6 +49,21 @@ PROFILE_STEPS = 60
 # The right outline fits a lap to 4-15 m (root mean square); the next best circuit is 140 m or more out.
 MAX_FIT_M = 40.0
 MAX_LENGTH_ERROR = 0.08
+# The collector tables a race file is made from, and their columns.
+WANTED = {
+    'jolpica/races': ['race_name'],
+    'jolpica/results': ['driver_id', 'driver_code', 'constructor_id', 'grid', 'position', 'laps', 'status'],
+    'openf1/sessions': ['session_key', 'session_name'],
+    'openf1/drivers': ['session_key', 'driver_number', 'name_acronym', 'full_name', 'team_name', 'team_colour'],
+    'openf1/laps': ['session_key', 'driver_number', 'lap_number', 'date_start', 'lap_duration',
+                    'is_pit_out_lap'],
+    'openf1/race_control': ['session_key', 'date', 'category', 'flag', 'message'],
+    'openf1/pit': ['session_key', 'driver_number', 'date', 'lane_duration'],
+    'openf1/stints': ['session_key', 'driver_number', 'stint_number', 'lap_start', 'lap_end', 'compound',
+                      'tyre_age_at_start'],
+    'openf1_telemetry/location': ['session_name', 'driver_number', 'lap_number', 'lap_duration',
+                                  'lap_date_start', 'date', 'x', 'y'],
+}
 
 Row = dict[str, Any]
 
@@ -250,22 +265,8 @@ def outline(tracks: Path, slug: str) -> np.ndarray:
     return np.array(json.loads(path.read_text())['points'], dtype=float)
 
 
-def _tables(out: Path) -> Callable[[str, str], pd.DataFrame]:
+def _tables(out: Path, wanted: dict[str, list[str]]) -> Callable[[str, str], pd.DataFrame]:
     """Reads each collector table once; the function returned gives one race's rows of it."""
-    wanted = {
-        'jolpica/races': ['race_name'],
-        'jolpica/results': ['driver_id', 'driver_code', 'constructor_id', 'grid', 'position', 'laps', 'status'],
-        'openf1/sessions': ['session_key', 'session_name'],
-        'openf1/drivers': ['session_key', 'driver_number', 'name_acronym', 'full_name', 'team_name', 'team_colour'],
-        'openf1/laps': ['session_key', 'driver_number', 'lap_number', 'date_start', 'lap_duration',
-                        'is_pit_out_lap'],
-        'openf1/race_control': ['session_key', 'date', 'category', 'flag', 'message'],
-        'openf1/pit': ['session_key', 'driver_number', 'date', 'lane_duration'],
-        'openf1/stints': ['session_key', 'driver_number', 'stint_number', 'lap_start', 'lap_end', 'compound',
-                          'tyre_age_at_start'],
-        'openf1_telemetry/location': ['session_name', 'driver_number', 'lap_number', 'lap_duration',
-                                      'lap_date_start', 'date', 'x', 'y'],
-    }
     tables = {name: dict(list(features._pandas(read_folder(out / 'parquet' / name), ['race_id', *columns])
                               .groupby('race_id'))) for name, columns in wanted.items()}
 
@@ -367,7 +368,7 @@ def simulator_settings(out: Path) -> Callable[[Row, dict[str, str]], Row | None]
 
 
 def export(out: Path, tracks: Path, replay: Path, seasons: list[int]) -> None:
-    rows, settings = _tables(out), simulator_settings(out)
+    rows, settings = _tables(out, WANTED), simulator_settings(out)
     races = features.list_races(out)
     races = races[races['season'].isin(seasons)].to_dict('records')
     replay.mkdir(parents=True, exist_ok=True)
