@@ -7,7 +7,9 @@ import { EmptyState } from "@/components/page-bits";
 import { RacePlayer } from "@/components/race-replay";
 import { RaceSelect } from "@/components/race-select";
 import { RouteError, RouteNotFound } from "@/components/route-states";
+import { CornerNote } from "@/components/track-drawing";
 import { Button } from "@/components/ui/button";
+import type { PlacedCorner } from "@/lib/corners";
 import { REPLAYS, replayQuery } from "@/lib/data/replay";
 import { raceKey, simulatedCars, type ReplayRace, type SimulatedRace } from "@/lib/replay";
 import { compoundLabel } from "@/lib/simulate-core";
@@ -84,6 +86,7 @@ function ReplayPage() {
           key={key}
           race={data.race}
           points={data.points}
+          corners={data.corners}
           simulated={search.view === "simulated" && !!data.race.sim}
         />
       ) : (
@@ -99,10 +102,12 @@ function ReplayPage() {
 function RaceView({
   race,
   points,
+  corners,
   simulated,
 }: {
   race: ReplayRace;
   points: [number, number][];
+  corners: PlacedCorner[];
   simulated: boolean;
 }) {
   const simulation = useQuery({
@@ -151,6 +156,7 @@ function RaceView({
           run={run}
           track={race.track}
           points={points}
+          corners={corners}
           waiting="Simulating 2,000 races…"
         />
       )}
@@ -284,6 +290,7 @@ function Notes({ race }: { race: ReplayRace }) {
           The {r.season} {r.name} is not in the list because the lap data is incomplete.
         </p>
       ))}
+      <CornerNote />
       <p>
         Lap times, stops and race control messages from{" "}
         <a className="underline hover:text-foreground" href="https://openf1.org">

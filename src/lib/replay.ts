@@ -342,6 +342,38 @@ export function trackMap(
   };
 }
 
+export interface StartMark {
+  x: number;
+  y: number;
+  angle: number; // the racing direction, in degrees
+  marks: [number, number][]; // points of the line and of the arrow beside it, which nothing should cover
+}
+
+/** The start line of a map, as TrackDrawing draws it. */
+export function startMark(map: TrackMap): StartMark {
+  const [x, y] = map.place(0);
+  const [ahead, behind] = [map.place(0.004), map.place(-0.004)];
+  const turn = Math.atan2(ahead[1] - behind[1], ahead[0] - behind[0]);
+  const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+  const drawn: [number, number][] = [
+    [0, -18],
+    [0, 18],
+    [4, 34],
+    [13, 34],
+    [22, 34],
+    [31, 34],
+    [40, 34],
+    [30, 26],
+    [30, 42],
+  ];
+  return {
+    x,
+    y,
+    angle: (turn * 180) / Math.PI,
+    marks: drawn.map(([dx, dy]) => [x + dx * cos - dy * sin, y + dx * sin + dy * cos]),
+  };
+}
+
 /** A simulated race in the shape of the past one it is set up from, so the same view plays both. */
 export function simulatedCars(race: ReplayRace, simulated: SimulatedRace): ReplayRun {
   const known = new Map(race.cars.map((c) => [c.code, c]));
