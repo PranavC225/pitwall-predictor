@@ -210,6 +210,21 @@ describe("what-ifs on the race simulator", () => {
     }
   });
 
+  it("a driver the simulator now puts on the podium more often is not certain of one", () => {
+    // The stored odds rate this driver well above the simulator, which gives them few podiums in the dry.
+    const code = field[6]!.code;
+    const spread = (3 - 0.6) / field.reduce((s, f) => s + (f.code === code ? 0 : f.p_podium), 0);
+    const rated = field.map((f) =>
+      f.code === code
+        ? { ...f, p_podium: 0.6, wet_skill: 1 }
+        : { ...f, p_podium: f.p_podium * spread, wet_skill: 0.6 },
+    );
+    const wet = { ...params, rain_prob: 1, rain_from: 2, rain_intensity: 1.5 };
+    const odds = whatIf({ ...inputs, field: rated }, wet).find((o) => o.driver_id === code)!;
+    expect(odds.p_podium).toBeGreaterThan(0.6);
+    expect(odds.p_podium).toBeLessThan(0.99);
+  });
+
   it("a safety car on most laps shrinks the favourite's win odds", () => {
     const chaos = whatIf(inputs, { ...params, sc_prob: 1 });
     expect(chaos[0]!.p_win).toBeLessThan(field[0]!.p_win);

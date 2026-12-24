@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   identity,
+  presetPlan,
   resolve,
   runRaces,
   traceRace,
@@ -236,5 +237,75 @@ describe("the lab's own settings", () => {
           .forEach((x, r) => expect(x.time!).toBeGreaterThanOrEqual(running[r]!.time!));
       }
     }
+  });
+});
+
+describe("the one-stop and two-stop presets", () => {
+  const settings = (plans: SimSettings["plans"]): SimSettings => ({
+    ...fixture.cases[0]!.setup,
+    laps: 60,
+    plans,
+  });
+  const one = (lap: number, count: number, from = "MEDIUM", to = "HARD") => ({
+    count,
+    stints: [[0, from] as Stint, [lap, to] as Stint],
+  });
+
+  it("take the most common tyre order and its middle stop lap, not the single most used plan", () => {
+    const pool = settings([
+      one(3, 5),
+      one(19, 4),
+      one(20, 4),
+      one(25, 3),
+      one(30, 6, "HARD", "SOFT"),
+    ]);
+    expect(presetPlan(pool, 1)).toEqual([
+      [0, "MEDIUM"],
+      [19, "HARD"],
+    ]);
+  });
+
+  it("leave out plans on one compound, which the rules do not allow in the dry", () => {
+    const pool = settings([one(17, 9, "MEDIUM", "MEDIUM"), one(22, 2)]);
+    expect(presetPlan(pool, 1)).toEqual([
+      [0, "MEDIUM"],
+      [22, "HARD"],
+    ]);
+  });
+
+  it("split the race evenly when the pool has no such plan", () => {
+    const pool = settings([one(22, 2)]);
+    expect(presetPlan(pool, 2)).toEqual([
+      [0, "MEDIUM"],
+      [20, "HARD"],
+      [40, "HARD"],
+    ]);
+    expect(presetPlan(settings([]), 1)).toEqual([
+      [0, "MEDIUM"],
+      [30, "HARD"],
+    ]);
+  });
+
+  it("make every car on the preset stop that often", () => {
+    const { setup } = fixture.cases[0]!;
+    const two: SimSettings["plans"] = [
+      {
+        count: 1,
+        stints: [
+          [0, "SOFT"],
+          [15, "HARD"],
+          [35, "HARD"],
+        ],
+      },
+    ];
+    const run = { ...settingsOf(fixture.cases[0]!), scHazard: 0 };
+    const noDnf = {
+      ...setup,
+      plans: two,
+      drivers: setup.drivers.map((x) => ({ ...x, dnf_hazard: 0 })),
+    };
+    const strategies = setup.drivers.map(() => "one_stop");
+    expect(runRaces(noDnf, run, 50, 3).stops).toBe(2);
+    expect(runRaces(noDnf, { ...run, strategies }, 50, 3).stops).toBe(1);
   });
 });
