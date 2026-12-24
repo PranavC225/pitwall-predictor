@@ -182,6 +182,13 @@ Decision: the simulator does not replace r3 at any stage. It is used for what-if
 - **Times:** lap and sector times come from OpenF1's timing data. A lap time that matches none of the driver's official qualifying times (70 of 1,812 laps) is marked with a star. The page gives no time gap along the lap and no braking points, because about four samples a second (22 m at 300 km/h) cannot carry them.
 - **Left out:** a lap with a hole of more than 2 s in its samples, or whose positions stand still, jump or do not match its sector times, is not shown; the page names the driver and the reason. Red Bull Ring 2026 is the worst, with 9 of 22 laps shown. Where the car feed stood still (243 stretches, the longest 25 s), the lines have a gap.
 - **Which lap:** the fastest in the timing data. Where it is not the driver's official best (a deleted time, for example), the page says so and gives the official best.
+
+**Corner numbers (built 24 December 2026).** The maps of `/replay` and `/qualifying` and the qualifying chart number the corners. The numbers are in `data/corners.json`, as metres along each circuit's outline.
+
+- **Not official:** no source of corner positions with a usable licence was found. The FIA's maps need written consent, and FastF1 takes its corners from MultiViewer, which states no licence. So this project placed them by hand from the bends of the outline and the cars' qualifying speed. Where the count did not fit at first, published track guides settled which bends count (facts only). Both pages say that the numbers are not official.
+- **Check:** the number of corners per circuit comes from f1db (CC BY 4.0, credited on both pages and in the footer). Which bend carries which number can still be wrong at chicanes and slight bends.
+- **Where:** the 26 circuits that have a replay or a qualifying session. Istanbul and Portimão have none yet.
+- **Labels:** corners too close together for separate labels share one, such as 6-8.
 - **Licence:** CC BY-NC-SA 4.0, like the race replay files.
 
 ## Architecture
@@ -237,8 +244,8 @@ Eight screens make up the prototype. The race page is the core one and should be
 | Season overview | 24-round calendar, sprint badges, venue map, favourite per race | races, circuits, predictions |
 | Race page | Track outline with corners; win and podium bars per driver; stage switcher; change since the last stage; top 3 reasons per driver; weather panel | predictions, prediction\_factors, weather |
 | Strategy lab | Strategy per driver or team, rain and safety-car sliders, odds updating live | `data/sim/` settings, race simulator in a Web Worker |
-| Race replay | A 2023–2025 race moving on its track outline, with the running order, a timeline of safety cars, red flags and pit stops, and a switch to one simulated race | `data/replay/`, `data/tracks/`, race simulator in a Web Worker |
-| Qualifying comparison | Two drivers' fastest qualifying laps of a 2023–2026 session: speed, throttle and brake over distance, lap and sector times, and both cars on the track outline | `public/data/quali/`, `data/tracks/` |
+| Race replay | A 2023–2025 race moving on its track outline, with the running order, a timeline of safety cars, red flags and pit stops, and a switch to one simulated race | `data/replay/`, `data/tracks/`, `data/corners.json`, race simulator in a Web Worker |
+| Qualifying comparison | Two drivers' fastest qualifying laps of a 2023–2026 session: speed, throttle and brake over distance, lap and sector times, and both cars on the track outline | `public/data/quali/`, `data/tracks/`, `data/corners.json` |
 | News and upgrades | Per-team feed with extracted events and the odds each one moved | news\_events |
 | Driver and team pages | 2026 form, experience, history at each track, teammate head-to-head | drivers, teams, results |
 | Scoreboard | Per-race and running score for model, news-adjusted model, grid baseline and bookmakers | scores |

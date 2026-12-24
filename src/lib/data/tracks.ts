@@ -1,3 +1,4 @@
+import type { CornerFile, PlacedCorner } from "@/lib/corners";
 import type { Track } from "@/lib/tracks";
 
 const files = import.meta.glob<Track["points"]>(
@@ -24,4 +25,13 @@ export async function loadOutline(circuit: string): Promise<Track["points"]> {
     TRACKS.get(circuit)?.points ?? (await PAST_TRACKS[`/data/tracks/past/${circuit}.json`]?.());
   if (!points) throw new Error(`No outline of ${circuit}`);
   return points;
+}
+
+// A glob for its lazy chunk: only the pages that draw a map load it.
+const CORNERS = import.meta.glob<CornerFile>("/data/corners.json", { import: "default" });
+
+/** The numbered corners of a circuit's outline, none where data/corners.json does not have it. */
+export async function loadCorners(circuit: string): Promise<PlacedCorner[]> {
+  const file = await CORNERS["/data/corners.json"]!();
+  return file.circuits[circuit]?.corners ?? [];
 }

@@ -2,6 +2,7 @@ import { memo, useCallback, useMemo, useRef, useState, type PointerEvent } from 
 import { PlaybackControls } from "@/components/playback-controls";
 import { CarMark, TrackDrawing } from "@/components/track-drawing";
 import { Slider } from "@/components/ui/slider";
+import { axisLabels, lapCorners, type Corner, type PlacedCorner } from "@/lib/corners";
 import {
   brakingZones,
   distanceAt,
@@ -30,14 +31,17 @@ const metresText = (metres: number) => `${Math.round(metres).toLocaleString("en-
 export function QualiCompare({
   session,
   points,
+  corners: placed,
   pair,
 }: {
   session: QualiSession;
   points: Track["points"];
+  corners: PlacedCorner[];
   pair: Pair;
 }) {
   const { length, track } = session;
   const map = useMemo(() => trackMap(points, track), [points, track]);
+  const corners = useMemo(() => lapCorners(placed, points, track), [placed, points, track]);
   const colors = useMemo(() => lineColors(pair), [pair]);
   const laps = useMemo(() => [pair.a, pair.b], [pair]);
   const [pointed, setPointed] = useState<number | null>(null); // metres from the line
@@ -74,6 +78,7 @@ export function QualiCompare({
         >
           <TrackDrawing
             map={map}
+            corners={corners}
             label={`${pair.a.name} and ${pair.b.name} on the track, both laps started together.`}
           >
             {pointed !== null && (
@@ -117,6 +122,7 @@ export function QualiCompare({
       </div>
       <Traces
         session={session}
+        corners={corners}
         laps={laps}
         colors={colors}
         pointed={pointed}
@@ -231,7 +237,7 @@ function Times({ laps, colors }: { laps: QualiLap[]; colors: [string, string] })
 }
 
 // The three charts share one drawing, and so one distance axis.
-const [WIDTH, HEIGHT] = [760, 356];
+const [WIDTH, HEIGHT] = [760, 368];
 const [LEFT, RIGHT] = [44, 16];
 const SPEED = { top: 46, height: 150, max: 360, ticks: [0, 100, 200, 300] };
 const THROTTLE = { top: 222, height: 60, max: 100, ticks: [0, 50, 100] };
@@ -248,6 +254,7 @@ const valuesText = (values: TraceValues | null) =>
 
 const Traces = memo(function Traces({
   session,
+  corners,
   laps,
   colors,
   pointed,
@@ -255,6 +262,7 @@ const Traces = memo(function Traces({
   cursors,
 }: {
   session: QualiSession;
+  corners: Corner[];
   laps: QualiLap[];
   colors: [string, string];
   pointed: number | null;
@@ -305,7 +313,7 @@ const Traces = memo(function Traces({
           // A finger that lifts leaves too: its last place stays, so that the values can be read.
           onPointerLeave={(e) => e.pointerType === "mouse" && onPoint(null)}
         >
-          <ChartFrame session={session} codes={laps.map((lap) => lap.code)} />
+          <ChartFrame session={session} corners={corners} codes={laps.map((lap) => lap.code)} />
           {laps.map((lap, i) => (
             <LapLines key={lap.code} lap={lap} length={length} color={colors[i]!} row={i} />
           ))}
@@ -353,9 +361,11 @@ const Traces = memo(function Traces({
 
 const ChartFrame = memo(function ChartFrame({
   session: { length, sectors },
+  corners,
   codes,
 }: {
   session: QualiSession;
+  corners: Corner[];
   codes: string[];
 }) {
   const km = Array.from({ length: Math.floor(length / 1000) + 1 }, (_, k) => k);
@@ -398,8 +408,25 @@ const ChartFrame = memo(function ChartFrame({
           stroke="var(--border)"
         />
       ))}
+      {corners.length > 0 && (
+        <g data-testid="corner-axis">
+          <text x={LEFT - 6} y={BOTTOM + 12} textAnchor="end">
+            Turn
+          </text>
+          <path
+            d={corners.map(({ at }) => `M${chartX(at)},${BOTTOM}v3`).join("")}
+            stroke="currentColor"
+            vectorEffect="non-scaling-stroke"
+          />
+          {axisLabels(corners, chartX, 10).map(({ label, x }) => (
+            <text key={label} x={x} y={BOTTOM + 12} textAnchor="middle">
+              {label}
+            </text>
+          ))}
+        </g>
+      )}
       {km.map((k) => (
-        <text key={k} x={chartX((k * 1000) / length)} y={BOTTOM + 12} textAnchor="middle">
+        <text key={k} x={chartX((k * 1000) / length)} y={BOTTOM + 24} textAnchor="middle">
           {k === 0 ? "0 km" : k}
         </text>
       ))}
@@ -407,7 +434,7 @@ const ChartFrame = memo(function ChartFrame({
         <text
           key={end}
           x={chartX((ends[i]! + end) / 2 / length)}
-          y={BOTTOM + 24}
+          y={BOTTOM + 36}
           textAnchor="middle"
         >
           Sector {i + 1}

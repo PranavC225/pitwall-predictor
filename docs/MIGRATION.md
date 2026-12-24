@@ -103,6 +103,7 @@ sh scripts/static/check.sh
 - **Format:** points in metres east and north of the circuit's centre (an equirectangular projection of the GeoJSON), closed (the last point repeats the first), plus `length_m` and the source.
 - **Rebuild:** `docker compose run --rm dev bun scripts/tracks/build-tracks.ts`.
 - **Licence:** the MIT notice is kept in `data/tracks/LICENSE-f1-circuits.md`, and the site ships a copy as `licenses/f1-circuits.txt`. The footer of both builds credits the source and links to the notice (`src/components/site-footer.tsx`).
+- **Corner numbers:** `data/corners.json`, outside this folder because every file in it is read as an outline. They belong to the outlines as built: after a rebuild that changes an outline, `src/test/corners.test.ts` fails, and the corners must be placed again (`docs/work/PRA-52-corner-numbers.md`).
 - **In the site:** the data export now also draws each circuit's `outline_points` from its track (scaled into a 100-unit box, north up), replacing the hand-drawn sketches in `public/data/circuits.json`. The app's database keeps the sketches, but the Lovable build does not read them: it bundles `data/tracks/*.json` (`src/lib/data/tracks.ts`), and the Supabase backend draws each circuit's outline from its track. A circuit without a track file fails the read. A test in `src/test/data-supabase.test.ts` checks that both backends return the same 24 outlines.
 
 **Checks** (`src/test/tracks.test.ts`):

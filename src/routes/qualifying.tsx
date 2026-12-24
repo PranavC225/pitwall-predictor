@@ -7,6 +7,7 @@ import { EmptyState, PageSkeleton } from "@/components/page-bits";
 import { QualiCompare } from "@/components/quali-compare";
 import { RaceSelect } from "@/components/race-select";
 import { RouteError, RouteNotFound } from "@/components/route-states";
+import { CornerNote } from "@/components/track-drawing";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -15,6 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import type { PlacedCorner } from "@/lib/corners";
 import { qualiIndexQuery, qualiQuery } from "@/lib/data/quali";
 import {
   choosePair,
@@ -110,7 +112,7 @@ function Sessions({ index }: { index: QualiIndex }) {
           {problem} Pick another race from the list.
         </EmptyState>
       ) : data ? (
-        <Laps key={key} session={data.session} points={data.points} />
+        <Laps key={key} session={data.session} points={data.points} corners={data.corners} />
       ) : isPending ? (
         <div className="panel mt-4 h-96" role="status" aria-busy="true">
           <span className="sr-only">Loading the laps…</span>
@@ -123,7 +125,15 @@ function Sessions({ index }: { index: QualiIndex }) {
   );
 }
 
-function Laps({ session, points }: { session: QualiSession; points: Track["points"] }) {
+function Laps({
+  session,
+  points,
+  corners,
+}: {
+  session: QualiSession;
+  points: Track["points"];
+  corners: PlacedCorner[];
+}) {
   const { a, b } = Route.useSearch();
   const navigate = Route.useNavigate();
   const pair = useMemo(() => choosePair(session, a, b), [session, a, b]);
@@ -164,6 +174,7 @@ function Laps({ session, points }: { session: QualiSession; points: Track["point
           key={`${pair.a.code}-${pair.b.code}`}
           session={session}
           points={points}
+          corners={corners}
           pair={pair}
         />
       )}
@@ -229,6 +240,7 @@ function Notes({ index, session }: { index: QualiIndex; session: QualiSession | 
       {index.left_out.length > 0 && (
         <p>{index.left_out.map((r) => raceProblem(index, raceKey(r))).join(" ")}</p>
       )}
+      <CornerNote />
       <p>
         Lap times, car data and positions from{" "}
         <a className="underline hover:text-foreground" href="https://openf1.org">

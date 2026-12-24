@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { PlaybackControls } from "@/components/playback-controls";
 import { CarMark, TrackDrawing } from "@/components/track-drawing";
 import { Slider } from "@/components/ui/slider";
+import { lapCorners, type PlacedCorner } from "@/lib/corners";
 import {
   gridSlot,
   placeInRows,
@@ -48,14 +49,17 @@ export function RacePlayer({
   run,
   track,
   points,
+  corners: placed,
   waiting,
 }: {
   run: ReplayRun | null;
   track: ReplayTrack;
   points: Track["points"];
+  corners: PlacedCorner[];
   waiting: string; // shown while there is no run yet
 }) {
   const map = useMemo(() => trackMap(points, track), [points, track]);
+  const corners = useMemo(() => lapCorners(placed, points, track), [placed, points, track]);
   const replay = useMemo(() => run && prepareReplay(run, pathLength(points)), [run, points]);
   const [followed, setFollowed] = useState<ReadonlySet<string>>(new Set());
   const dots = useRef(new Map<string, SVGGElement>());
@@ -120,6 +124,7 @@ export function RacePlayer({
 
         <TrackDrawing
           map={map}
+          corners={corners}
           label="Cars on the track. The running order lists the same cars as text."
         >
           {cars.map((car) => {

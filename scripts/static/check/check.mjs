@@ -213,6 +213,18 @@ async function check(route, act) {
   if (problems.length) failures.push({ route, problems: [...new Set(problems)] });
 }
 
+// The map numbers its corners from the first to the last, and the notes say who placed them.
+async function expectCornerNumbers(page, last) {
+  const labels = await page
+    .getByTestId("corner-numbers")
+    .filter({ visible: true })
+    .locator("text")
+    .allTextContents();
+  if (labels[0]?.split("-")[0] !== "1" || !labels.at(-1).endsWith(`${last}`))
+    throw new Error(`the map numbers the corners ${labels.join(" ") || "not at all"}`);
+  await page.getByText(/^The corner numbers are not official\./).waitFor();
+}
+
 for (const route of routes) await check(route);
 // Shared links carry tracking parameters or a hash; the home page must still mark Season active.
 const extra = ["/?utm_source=linkedin", "/?trk=x", "/#main"];
@@ -246,6 +258,7 @@ await check("/lab#simulate", async (page) => {
 await check("/replay?race=2024-05", async (page) => {
   await page.getByRole("heading", { name: "Chinese Grand Prix 2024" }).waitFor();
   const player = page.getByTestId("race-player");
+  await expectCornerNumbers(page, 16);
   const slider = player.getByRole("slider", { name: "Race time" });
   await slider.focus();
   for (let i = 0; i < 45; i++) await slider.press("PageUp"); // 50 seconds each
@@ -287,6 +300,10 @@ await check("/qualifying?race=2024-08&a=LEC&b=PIA", async (page) => {
   const text = (await times.locator("td").allTextContents()).join(" ");
   if (text !== "1:10.270 1:10.424 +0.154") throw new Error(`the lap times read "${text}"`);
   const traces = page.getByTestId("quali-traces");
+  await expectCornerNumbers(page, 19);
+  const axis = await traces.getByTestId("corner-axis").locator("text").allTextContents();
+  if (!axis.includes("1") || !axis.at(-1).endsWith("19"))
+    throw new Error(`the charts mark the corners ${axis.join(" ")}`);
   const moving = ["LEC", "PIA"].flatMap((code) => [
     page.locator(`[data-car="${code}"]`),
     traces.locator(`[data-cursor="${code}"]`),
