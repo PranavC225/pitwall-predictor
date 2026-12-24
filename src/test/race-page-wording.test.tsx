@@ -1,0 +1,108 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { AppHeader } from "@/components/app-header";
+import { OddsRow } from "@/components/odds-row";
+import { WeatherCard } from "@/components/weather-card";
+import type { WeatherRow } from "@/lib/queries";
+
+vi.mock("@tanstack/react-router", async (original) => ({
+  ...(await original<typeof import("@tanstack/react-router")>()),
+  Link: ({ children, onClick }: { children: ReactNode; onClick?: () => void }) => (
+    <a href="/" onClick={onClick}>
+      {children}
+    </a>
+  ),
+  useHydrated: () => true,
+}));
+vi.mock("@/components/admin-dialog", () => ({ AdminDialog: () => null }));
+
+afterEach(cleanup);
+
+describe("the menu on small screens", () => {
+  it("gives the focus back to its button when Escape closes it", () => {
+    render(<AppHeader />);
+    const button = screen.getByRole("button", { name: "Open menu" });
+    fireEvent.click(button);
+    screen.getAllByRole("link", { name: "News" }).at(-1)?.focus();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Open menu" }));
+  });
+});
+
+const day = (session: string, rain_prob: number, is_sample: boolean): WeatherRow => ({
+  session,
+  rain_prob,
+  air_temp_c: 27,
+  track_temp_c: 38,
+  wind_kph: 14,
+  humidity: 50,
+  is_sample,
+});
+
+describe("the weather card", () => {
+  it("says in words that placeholder numbers are not a forecast", () => {
+    render(<WeatherCard weather={[day("sunday", 0.02, true)]} climatology={0.02} />);
+    expect(screen.getByText(/Placeholder numbers, not a forecast\./)).toBeTruthy();
+  });
+
+  it("does not say so for a real forecast", () => {
+    render(<WeatherCard weather={[day("sunday", 0.02, false)]} climatology={0.02} />);
+    expect(screen.queryByText(/not a forecast/)).toBeNull();
+  });
+
+  it("draws the rain cloud only when rain is a real possibility", () => {
+    const { container } = render(
+      <WeatherCard
+        weather={[day("friday", 0.02, false), day("sunday", 0.4, false)]}
+        climatology={0.1}
+      />,
+    );
+    expect(container.querySelectorAll(".lucide-cloud-rain")).toHaveLength(1);
+  });
+});
+
+describe("a row of the odds list", () => {
+  const row = () =>
+    render(
+      <ol>
+        <OddsRow
+          rank={1}
+          code="RUS"
+          name="George Russell"
+          team="Mercedes"
+          teamName="Mercedes"
+          color="#00d2be"
+          pWin={0.3}
+          pPodium={0.6}
+          maxWin={0.3}
+          dWin={0.021}
+          dPodium={null}
+          deltaLabel="since Pre-season"
+          chips={[{ label: "Car pace", delta: 0.2, text: "+0.20", title: "Rating above average" }]}
+        />
+      </ol>,
+    );
+
+  it("links the driver once, by full name", () => {
+    row();
+    expect(screen.getAllByRole("link").map((a) => a.textContent)).toEqual([
+      "George Russell",
+      "Mercedes",
+    ]);
+  });
+
+  it("calls a change of odds percentage points", () => {
+    row();
+    expect(
+      screen.getByLabelText("Win odds since Pre-season: up 2.1 percentage points"),
+    ).toBeTruthy();
+  });
+
+  it("gives the explanation of a factor to screen readers too", () => {
+    row();
+    expect(screen.getByRole("list", { name: "Top factors for RUS" }).textContent).toContain(
+      "Rating above average",
+    );
+  });
+});

@@ -13,7 +13,7 @@ import { z } from "zod";
 import { EmptyState } from "@/components/page-bits";
 import { RouteNotFound } from "@/components/route-states";
 import { pad2, scoringStarts } from "@/lib/format";
-import { isStage, type Stage, STAGES } from "@/lib/model";
+import { defaultStage, isStage, type Stage, STAGES } from "@/lib/model";
 import { calendarQuery, scoresQuery } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
@@ -78,8 +78,10 @@ const STAGE_LABEL: Record<Stage, string> = {
 function ScoreboardPage() {
   const search = Route.useSearch();
   const metric = search.metric === "podium" ? "podium" : "win";
-  const stage: Stage = isStage(search.stage) ? search.stage : "post_quali";
   const { data } = useSuspenseQuery(scoresQuery);
+  const scored = new Set(data.scores.filter((s) => s.source === "model").map((s) => s.stage));
+  // Without a choice in the address, open the latest stage that has something to show.
+  const stage: Stage = isStage(search.stage) ? search.stage : defaultStage(scored, true);
   const { data: cal } = useSuspenseQuery(calendarQuery);
 
   // The championship order is only a baseline before qualifying; after it, the grid takes over.

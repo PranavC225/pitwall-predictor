@@ -57,7 +57,10 @@ function NewsPage() {
         </p>
       </div>
       <p className="mb-4 mt-6 text-xs text-muted-foreground">
-        Greyed-out items labelled “Sample” are made-up placeholders, not reporting.
+        Each item moves one rating of a driver or a team: its size says how far, and the confidence
+        scales that down. The “With news” odds of a race use these. Greyed-out items labelled
+        “Sample” are made-up placeholders, not reporting; they count only until real news applies to
+        the race.
       </p>
       {items.length === 0 ? (
         <EmptyState title="No news stored yet">
