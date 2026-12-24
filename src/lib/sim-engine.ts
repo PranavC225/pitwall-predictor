@@ -90,6 +90,7 @@ export interface RunStats {
 /** One simulated race lap by lap; cars in the settings' order. */
 export interface RaceTrace {
   positions: number[][]; // per car: grid slot, then its place after each lap it completed
+  times: number[][]; // per car: seconds at the start, then at the end of each lap it completed
   start: string[]; // compound at the start
   stops: { lap: number; compound: string }[][];
   safetyCar: number[]; // laps under a safety car
@@ -240,6 +241,7 @@ export function traceRace(
 ): RaceTrace {
   const trace: RaceTrace = {
     positions: settings.drivers.map(() => []),
+    times: settings.drivers.map(() => []),
     start: [],
     stops: settings.drivers.map(() => []),
     safetyCar: [],
@@ -376,6 +378,7 @@ function simulate(
       for (let i = 0; i < d; i++) {
         trace.start[i] = compoundName(compound[i]!);
         trace.positions[i]!.push(grid[i]!);
+        trace.times[i]!.push(total[i]!);
       }
     }
 
@@ -454,7 +457,10 @@ function simulate(
         Array.from({ length: d }, (_, i) => i)
           .filter((i) => alive[i])
           .sort((a, b) => total[a]! - total[b]! || a - b)
-          .forEach((i, r) => trace.positions[i]!.push(r + 1));
+          .forEach((i, r) => {
+            trace.positions[i]!.push(r + 1);
+            trace.times[i]!.push(total[i]!);
+          });
       }
       scLeft = Math.max(scLeft - 1, 0);
     }

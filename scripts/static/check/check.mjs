@@ -135,6 +135,7 @@ const NAV_FOR = {
   "": "Season",
   race: "Race",
   lab: "Strategy lab",
+  replay: "Replay",
   scoreboard: "Scoreboard",
   news: "News",
 };
@@ -240,6 +241,44 @@ await check("/lab#simulate", async (page) => {
   await run.click();
   await page.getByTestId("lap-chart").getByText("rain from lap 20").waitFor({ timeout: 15_000 });
 });
+// A linked past race opens on that race, names what happens at the chosen time, and is simulated in the browser.
+await check("/replay?race=2024-05", async (page) => {
+  await page.getByRole("heading", { name: "Chinese Grand Prix 2024" }).waitFor();
+  const player = page.getByTestId("race-player");
+  const slider = player.getByRole("slider", { name: "Race time" });
+  await slider.focus();
+  for (let i = 0; i < 45; i++) await slider.press("PageUp"); // 50 seconds each
+  await player.getByText("Virtual safety car", { exact: true }).waitFor();
+  const car = player.locator('[data-car="VER"]');
+  const before = await car.getAttribute("transform");
+  await player.getByRole("button", { name: "Play" }).click();
+  await page.waitForTimeout(500);
+  await player.getByRole("button", { name: "Pause" }).click();
+  if ((await car.getAttribute("transform")) === before) throw new Error("the cars do not move");
+  const shown = page
+    .getByRole("navigation", { name: "Actual or simulated race" })
+    .locator('[aria-current="page"]');
+  const expectShown = async (name) => {
+    const names = await shown.allTextContents();
+    if (names.join() !== name)
+      throw new Error(`"${names.join()}" is marked as shown, not "${name}"`);
+  };
+  await expectShown("Actual race");
+  // The other version of the race waits for Play.
+  await player.getByRole("button", { name: "Play" }).click();
+  await page.getByRole("link", { name: "Simulated race" }).click();
+  await page
+    .getByRole("heading", { name: "Actual against simulated" })
+    .waitFor({ timeout: 15_000 });
+  await expectShown("Simulated race");
+  await player.getByText(/^Lap \d+ of 56$/).waitFor();
+  await player.getByRole("button", { name: "Play" }).waitFor();
+});
+// A race that has no replay is not replaced by another one.
+await check("/replay?race=2025-06", async (page) => {
+  await page.getByText("The lap data of the 2025 Miami Grand Prix is incomplete.").waitFor();
+  await page.getByRole("combobox", { name: "Race" }).getByText("Choose a race").waitFor();
+});
 
 await browser.close();
 server.close();
@@ -250,7 +289,7 @@ for (const r of routes) {
 }
 const kinds = [...counts].map(([k, n]) => (n > 1 ? `${k} (${n})` : k));
 console.log(
-  `checked ${checked.length} page loads under ${BASE}: ${kinds.join(", ")}, ${extra.join(", ")}, lab simulation`,
+  `checked ${checked.length} page loads under ${BASE}: ${kinds.join(", ")}, ${extra.join(", ")}, lab simulation, race replay`,
 );
 for (const f of failures) console.log(`FAIL ${f.route}\n  ${f.problems.join("\n  ")}`);
 if (failures.length) {

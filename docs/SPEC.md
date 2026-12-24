@@ -169,6 +169,13 @@ Decision: the simulator does not replace r3 at any stage. It is used for what-if
 - **Lap chart:** the lab draws one simulated race, the one whose finishing order is closest to the average finish over all of them, and labels it as an example. Beside each driver it shows the change in average finish against the baseline.
 - **Where it runs:** the lab runs it in a Web Worker in both builds, at most 5,000 races per side (about 3 seconds at Monaco). The public endpoint runs on the server, capped at 1,000.
 
+**Race replay (built 24 December 2026).** `/replay` plays the 2023–2025 races from one file per race, `data/replay/<season>-<round>.json`, which `python -m pitwall_model replay-export` writes from the collected OpenF1 data. Miami 2025 is left out because its lap data is incomplete at the source.
+
+- **Positions:** worked out from lap times, not GPS. A car crosses the start line at its recorded times. In between it follows one speed profile per circuit, taken from a qualifying lap and stretched to its lap time, so positions between two crossings are approximate.
+- **Clock:** starts with the race and leaves out the time a red flag stopped it for.
+- **Simulated race:** the same view plays one simulated race, the one whose finishing order is closest to the average over 2,000. Its settings come from that weekend's qualifying and from earlier races, with two exceptions: the effect of fuel on lap time is estimated from all races at a circuit, later ones too, and at a circuit's first race since 2023 the number of laps is the number that race ran. A race with too little before it (Bahrain 2023) has no simulated version. This shows what the simulator produces; it does not score it.
+- **Licence:** the files are derived from OpenF1 data and are under CC BY-NC-SA 4.0, not the repo's MIT licence.
+
 ## Architecture
 
 Python computes the predictions; the Lovable app reads them. In v1 a heuristic edge function stands in for the Python side, with the same contract.
@@ -215,13 +222,14 @@ Decided 18 December 2026. The Lovable plan ends on 31 December 2026, so a static
 
 ## App screens
 
-Six screens make up the prototype. The race page is the core one and should be built first.
+Seven screens make up the prototype. The race page is the core one and should be built first.
 
 | Screen | What it shows | Reads from |
 | --- | --- | --- |
 | Season overview | 24-round calendar, sprint badges, venue map, favourite per race | races, circuits, predictions |
 | Race page | Track outline with corners; win and podium bars per driver; stage switcher; change since the last stage; top 3 reasons per driver; weather panel | predictions, prediction\_factors, weather |
 | Strategy lab | Strategy per driver or team, rain and safety-car sliders, odds updating live | `data/sim/` settings, race simulator in a Web Worker |
+| Race replay | A 2023–2025 race moving on its track outline, with the running order, a timeline of safety cars, red flags and pit stops, and a switch to one simulated race | `data/replay/`, `data/tracks/`, race simulator in a Web Worker |
 | News and upgrades | Per-team feed with extracted events and the odds each one moved | news\_events |
 | Driver and team pages | 2026 form, experience, history at each track, teammate head-to-head | drivers, teams, results |
 | Scoreboard | Per-race and running score for model, news-adjusted model, grid baseline and bookmakers | scores |

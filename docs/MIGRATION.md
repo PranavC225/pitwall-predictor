@@ -98,7 +98,7 @@ sh scripts/static/check.sh
 
 ## Tracks (step 5)
 
-`data/tracks/<slug>.json` holds each 2027 circuit's outline. Every one comes from [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits) (MIT) at commit `fda4a2f` (`data/tracks/sources.json` maps each slug to its bacinger id). All 24 circuits are there, Madring (`es-2026`) included, so no OpenF1 positions were needed.
+`data/tracks/<slug>.json` holds each 2027 circuit's outline. Every one comes from [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits) (MIT) at commit `fda4a2f` (`data/tracks/sources.json` maps each slug to its bacinger id). All 24 circuits are there, Madring (`es-2026`) included, so no OpenF1 positions were needed. `data/tracks/past/` holds Barcelona, Imola and Zandvoort, which are not on the 2027 calendar, for the race replay only.
 
 - **Format:** points in metres east and north of the circuit's centre (an equirectangular projection of the GeoJSON), closed (the last point repeats the first), plus `length_m` and the source.
 - **Rebuild:** `docker compose run --rm dev bun scripts/tracks/build-tracks.ts`.

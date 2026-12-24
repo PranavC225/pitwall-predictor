@@ -1,0 +1,635 @@
+{
+ "source": "OpenF1 (https://openf1.org), derived",
+ "licence": "CC BY-NC-SA 4.0",
+ "races": [
+  {
+   "season": 2023,
+   "round": 1,
+   "name": "Bahrain Grand Prix",
+   "circuit": "bahrain",
+   "date": "2023-03-05",
+   "laps": 57,
+   "sim": false
+  },
+  {
+   "season": 2023,
+   "round": 2,
+   "name": "Saudi Arabian Grand Prix",
+   "circuit": "jeddah",
+   "date": "2023-03-19",
+   "laps": 50,
+   "sim": true
+  },
+  {
+   "season": 2023,
+   "round": 3,
+   "name": "Australian Grand Prix",
+   "circuit": "albert-park",
+   "date": "2023-04-02",
+   "laps": 58,
+   "sim": true
+  },
+  {
+   "season": 2023,
+   "round": 4,
+   "name": "Azerbaijan Grand Prix",
+   "circuit": "baku",
+   "date": "2023-04-30",
+   "laps": 51,
+   "sim": true
+  },
+  {
+   "season": 2023,
+   "round": 5,
+   "name": "Miami Grand Prix",
+   "circuit": "miami",
+   "date": "2023-05-07",
+   "laps": 57,
+   "sim": true
+  },
+  {
+   "season": 2023,
+   "round": 6,
+   "name": "Monaco Grand Prix",
+   "circuit": "monaco",
+   "date": "2023-05-28",
+   "laps": 78,
+   "sim": true
+  },
+  {
+   "season": 2023,
+   "round": 7,
+   "name": "Spanish Grand Prix",
+   "circuit": "barcelona",
+   "date": "2023-06-04",
+   "laps": 66,
+   "sim": true
+  },
+  {
+   "season": 2023,
+   "round": 8,
+   "name": "Canadian Grand Prix",
+   "circuit": "montreal",
+   "date": "2023-06-18",
+   "laps": 70,
+   "sim": true
+  },
+  {
+   "season": 2023,
+   "round": 9,
+   "name": "Austrian Grand Prix",
+   "circuit": "red-bull-ring",
+   "date": "2023-07-02",
+   "laps": 71,
+   "sim": true
+  },
+  {
+   "season": 2023,
+   "round": 10,
+   "name": "British Grand Prix",
+   "circuit": "silverstone",
+   "date": "2023-07-09",
+   "laps": 52,
+   "sim": true
+  },
+  {
+   "season": 2023,
+   "round": 11,
+   "name": "Hungarian Grand Prix",
+   "circuit": "hungaroring",
+   "date": "2023-07-23",
+   "laps": 70,
+   "sim": true
+  },
+  {
+   "season": 2023,
+   "round": 12,
+   "name": "Belgian Grand Prix",
+   "circuit": "spa",
+   "date": "2023-07-30",
+   "laps": 44,
+   "sim": true
+  },
+  {
+   "season": 2023,
+   "round": 13,
+   "name": "Dutch Grand Prix",
+   "circuit": "zandvoort",
+   "date": "2023-08-27",
+   "laps": 72,
+   "sim": true
+  },
+  {
+   "season": 2023,
+   "round": 14,
+   "name": "Italian Grand Prix",
+   "circuit": "monza",
+   "date": "2023-09-03",
+   "laps": 51,
+   "sim": true
+  },
+  {
+   "season": 2023,
+   "round": 15,
+   "name": "Singapore Grand Prix",
+   "circuit": "marina-bay",
+   "date": "2023-09-17",
+   "laps": 62,
+   "sim": true
+  },
+  {
+   "season": 2023,
+   "round": 16,
+   "name": "Japanese Grand Prix",
+   "circuit": "suzuka",
+   "date": "2023-09-24",
+   "laps": 53,
+   "sim": true
+  },
+  {
+   "season": 2023,
+   "round": 17,
+   "name": "Qatar Grand Prix",
+   "circuit": "lusail",
+   "date": "2023-10-08",
+   "laps": 57,
+   "sim": true
+  },
+  {
+   "season": 2023,
+   "round": 18,
+   "name": "United States Grand Prix",
+   "circuit": "cota",
+   "date": "2023-10-22",
+   "laps": 56,
+   "sim": true
+  },
+  {
+   "season": 2023,
+   "round": 19,
+   "name": "Mexico City Grand Prix",
+   "circuit": "mexico-city",
+   "date": "2023-10-29",
+   "laps": 71,
+   "sim": true
+  },
+  {
+   "season": 2023,
+   "round": 20,
+   "name": "São Paulo Grand Prix",
+   "circuit": "interlagos",
+   "date": "2023-11-05",
+   "laps": 71,
+   "sim": true
+  },
+  {
+   "season": 2023,
+   "round": 21,
+   "name": "Las Vegas Grand Prix",
+   "circuit": "las-vegas",
+   "date": "2023-11-19",
+   "laps": 50,
+   "sim": true
+  },
+  {
+   "season": 2023,
+   "round": 22,
+   "name": "Abu Dhabi Grand Prix",
+   "circuit": "yas-marina",
+   "date": "2023-11-26",
+   "laps": 58,
+   "sim": true
+  },
+  {
+   "season": 2024,
+   "round": 1,
+   "name": "Bahrain Grand Prix",
+   "circuit": "bahrain",
+   "date": "2024-03-02",
+   "laps": 57,
+   "sim": true
+  },
+  {
+   "season": 2024,
+   "round": 2,
+   "name": "Saudi Arabian Grand Prix",
+   "circuit": "jeddah",
+   "date": "2024-03-09",
+   "laps": 50,
+   "sim": true
+  },
+  {
+   "season": 2024,
+   "round": 3,
+   "name": "Australian Grand Prix",
+   "circuit": "albert-park",
+   "date": "2024-03-24",
+   "laps": 58,
+   "sim": true
+  },
+  {
+   "season": 2024,
+   "round": 4,
+   "name": "Japanese Grand Prix",
+   "circuit": "suzuka",
+   "date": "2024-04-07",
+   "laps": 53,
+   "sim": true
+  },
+  {
+   "season": 2024,
+   "round": 5,
+   "name": "Chinese Grand Prix",
+   "circuit": "shanghai",
+   "date": "2024-04-21",
+   "laps": 56,
+   "sim": true
+  },
+  {
+   "season": 2024,
+   "round": 6,
+   "name": "Miami Grand Prix",
+   "circuit": "miami",
+   "date": "2024-05-05",
+   "laps": 57,
+   "sim": true
+  },
+  {
+   "season": 2024,
+   "round": 7,
+   "name": "Emilia Romagna Grand Prix",
+   "circuit": "imola",
+   "date": "2024-05-19",
+   "laps": 63,
+   "sim": true
+  },
+  {
+   "season": 2024,
+   "round": 8,
+   "name": "Monaco Grand Prix",
+   "circuit": "monaco",
+   "date": "2024-05-26",
+   "laps": 78,
+   "sim": true
+  },
+  {
+   "season": 2024,
+   "round": 9,
+   "name": "Canadian Grand Prix",
+   "circuit": "montreal",
+   "date": "2024-06-09",
+   "laps": 70,
+   "sim": true
+  },
+  {
+   "season": 2024,
+   "round": 10,
+   "name": "Spanish Grand Prix",
+   "circuit": "barcelona",
+   "date": "2024-06-23",
+   "laps": 66,
+   "sim": true
+  },
+  {
+   "season": 2024,
+   "round": 11,
+   "name": "Austrian Grand Prix",
+   "circuit": "red-bull-ring",
+   "date": "2024-06-30",
+   "laps": 71,
+   "sim": true
+  },
+  {
+   "season": 2024,
+   "round": 12,
+   "name": "British Grand Prix",
+   "circuit": "silverstone",
+   "date": "2024-07-07",
+   "laps": 52,
+   "sim": true
+  },
+  {
+   "season": 2024,
+   "round": 13,
+   "name": "Hungarian Grand Prix",
+   "circuit": "hungaroring",
+   "date": "2024-07-21",
+   "laps": 70,
+   "sim": true
+  },
+  {
+   "season": 2024,
+   "round": 14,
+   "name": "Belgian Grand Prix",
+   "circuit": "spa",
+   "date": "2024-07-28",
+   "laps": 44,
+   "sim": true
+  },
+  {
+   "season": 2024,
+   "round": 15,
+   "name": "Dutch Grand Prix",
+   "circuit": "zandvoort",
+   "date": "2024-08-25",
+   "laps": 72,
+   "sim": true
+  },
+  {
+   "season": 2024,
+   "round": 16,
+   "name": "Italian Grand Prix",
+   "circuit": "monza",
+   "date": "2024-09-01",
+   "laps": 53,
+   "sim": true
+  },
+  {
+   "season": 2024,
+   "round": 17,
+   "name": "Azerbaijan Grand Prix",
+   "circuit": "baku",
+   "date": "2024-09-15",
+   "laps": 51,
+   "sim": true
+  },
+  {
+   "season": 2024,
+   "round": 18,
+   "name": "Singapore Grand Prix",
+   "circuit": "marina-bay",
+   "date": "2024-09-22",
+   "laps": 62,
+   "sim": true
+  },
+  {
+   "season": 2024,
+   "round": 19,
+   "name": "United States Grand Prix",
+   "circuit": "cota",
+   "date": "2024-10-20",
+   "laps": 56,
+   "sim": true
+  },
+  {
+   "season": 2024,
+   "round": 20,
+   "name": "Mexico City Grand Prix",
+   "circuit": "mexico-city",
+   "date": "2024-10-27",
+   "laps": 71,
+   "sim": true
+  },
+  {
+   "season": 2024,
+   "round": 21,
+   "name": "São Paulo Grand Prix",
+   "circuit": "interlagos",
+   "date": "2024-11-03",
+   "laps": 69,
+   "sim": true
+  },
+  {
+   "season": 2024,
+   "round": 22,
+   "name": "Las Vegas Grand Prix",
+   "circuit": "las-vegas",
+   "date": "2024-11-23",
+   "laps": 50,
+   "sim": true
+  },
+  {
+   "season": 2024,
+   "round": 23,
+   "name": "Qatar Grand Prix",
+   "circuit": "lusail",
+   "date": "2024-12-01",
+   "laps": 57,
+   "sim": true
+  },
+  {
+   "season": 2024,
+   "round": 24,
+   "name": "Abu Dhabi Grand Prix",
+   "circuit": "yas-marina",
+   "date": "2024-12-08",
+   "laps": 58,
+   "sim": true
+  },
+  {
+   "season": 2025,
+   "round": 1,
+   "name": "Australian Grand Prix",
+   "circuit": "albert-park",
+   "date": "2025-03-16",
+   "laps": 57,
+   "sim": true
+  },
+  {
+   "season": 2025,
+   "round": 2,
+   "name": "Chinese Grand Prix",
+   "circuit": "shanghai",
+   "date": "2025-03-23",
+   "laps": 56,
+   "sim": true
+  },
+  {
+   "season": 2025,
+   "round": 3,
+   "name": "Japanese Grand Prix",
+   "circuit": "suzuka",
+   "date": "2025-04-06",
+   "laps": 53,
+   "sim": true
+  },
+  {
+   "season": 2025,
+   "round": 4,
+   "name": "Bahrain Grand Prix",
+   "circuit": "bahrain",
+   "date": "2025-04-13",
+   "laps": 57,
+   "sim": true
+  },
+  {
+   "season": 2025,
+   "round": 5,
+   "name": "Saudi Arabian Grand Prix",
+   "circuit": "jeddah",
+   "date": "2025-04-20",
+   "laps": 50,
+   "sim": true
+  },
+  {
+   "season": 2025,
+   "round": 7,
+   "name": "Emilia Romagna Grand Prix",
+   "circuit": "imola",
+   "date": "2025-05-18",
+   "laps": 63,
+   "sim": true
+  },
+  {
+   "season": 2025,
+   "round": 8,
+   "name": "Monaco Grand Prix",
+   "circuit": "monaco",
+   "date": "2025-05-25",
+   "laps": 78,
+   "sim": true
+  },
+  {
+   "season": 2025,
+   "round": 9,
+   "name": "Spanish Grand Prix",
+   "circuit": "barcelona",
+   "date": "2025-06-01",
+   "laps": 66,
+   "sim": true
+  },
+  {
+   "season": 2025,
+   "round": 10,
+   "name": "Canadian Grand Prix",
+   "circuit": "montreal",
+   "date": "2025-06-15",
+   "laps": 70,
+   "sim": true
+  },
+  {
+   "season": 2025,
+   "round": 11,
+   "name": "Austrian Grand Prix",
+   "circuit": "red-bull-ring",
+   "date": "2025-06-29",
+   "laps": 70,
+   "sim": true
+  },
+  {
+   "season": 2025,
+   "round": 12,
+   "name": "British Grand Prix",
+   "circuit": "silverstone",
+   "date": "2025-07-06",
+   "laps": 52,
+   "sim": true
+  },
+  {
+   "season": 2025,
+   "round": 13,
+   "name": "Belgian Grand Prix",
+   "circuit": "spa",
+   "date": "2025-07-27",
+   "laps": 44,
+   "sim": true
+  },
+  {
+   "season": 2025,
+   "round": 14,
+   "name": "Hungarian Grand Prix",
+   "circuit": "hungaroring",
+   "date": "2025-08-03",
+   "laps": 70,
+   "sim": true
+  },
+  {
+   "season": 2025,
+   "round": 15,
+   "name": "Dutch Grand Prix",
+   "circuit": "zandvoort",
+   "date": "2025-08-31",
+   "laps": 72,
+   "sim": true
+  },
+  {
+   "season": 2025,
+   "round": 16,
+   "name": "Italian Grand Prix",
+   "circuit": "monza",
+   "date": "2025-09-07",
+   "laps": 53,
+   "sim": true
+  },
+  {
+   "season": 2025,
+   "round": 17,
+   "name": "Azerbaijan Grand Prix",
+   "circuit": "baku",
+   "date": "2025-09-21",
+   "laps": 51,
+   "sim": true
+  },
+  {
+   "season": 2025,
+   "round": 18,
+   "name": "Singapore Grand Prix",
+   "circuit": "marina-bay",
+   "date": "2025-10-05",
+   "laps": 62,
+   "sim": true
+  },
+  {
+   "season": 2025,
+   "round": 19,
+   "name": "United States Grand Prix",
+   "circuit": "cota",
+   "date": "2025-10-19",
+   "laps": 56,
+   "sim": true
+  },
+  {
+   "season": 2025,
+   "round": 20,
+   "name": "Mexico City Grand Prix",
+   "circuit": "mexico-city",
+   "date": "2025-10-26",
+   "laps": 71,
+   "sim": true
+  },
+  {
+   "season": 2025,
+   "round": 21,
+   "name": "São Paulo Grand Prix",
+   "circuit": "interlagos",
+   "date": "2025-11-09",
+   "laps": 71,
+   "sim": true
+  },
+  {
+   "season": 2025,
+   "round": 22,
+   "name": "Las Vegas Grand Prix",
+   "circuit": "las-vegas",
+   "date": "2025-11-23",
+   "laps": 50,
+   "sim": true
+  },
+  {
+   "season": 2025,
+   "round": 23,
+   "name": "Qatar Grand Prix",
+   "circuit": "lusail",
+   "date": "2025-11-30",
+   "laps": 57,
+   "sim": true
+  },
+  {
+   "season": 2025,
+   "round": 24,
+   "name": "Abu Dhabi Grand Prix",
+   "circuit": "yas-marina",
+   "date": "2025-12-07",
+   "laps": 58,
+   "sim": true
+  }
+ ],
+ "left_out": [
+  {
+   "season": 2025,
+   "round": 6,
+   "name": "Miami Grand Prix",
+   "reason": "laps"
+  }
+ ]
+}

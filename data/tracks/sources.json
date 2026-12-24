@@ -27,5 +27,10 @@
     "spa": "be-1925",
     "suzuka": "jp-1962",
     "yas-marina": "ae-2009"
+  },
+  "past": {
+    "barcelona": "es-1991",
+    "imola": "it-1953",
+    "zandvoort": "nl-1948"
   }
 }

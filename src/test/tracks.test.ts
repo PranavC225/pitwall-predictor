@@ -92,3 +92,34 @@ describe.skipIf(!existsSync(TRACKS) || !existsSync(BACKUP))("the 2027 circuit ou
     expect(() => withTracks(circuits(), new Map())).toThrow(/no track for circuit/);
   });
 });
+
+describe("the outlines of circuits raced in 2023-2025 but not in 2027", () => {
+  const past = () =>
+    (json(path.join(TRACKS, "sources.json")) as { past: Record<string, string> }).past;
+
+  it("keeps them apart from the 2027 circuits, from the same commit", () => {
+    expect(Object.keys(past()).sort()).toEqual(["barcelona", "imola", "zandvoort"]);
+    expect(Object.keys(sources().circuits)).not.toContain("barcelona");
+    expect(readdirSync(path.join(TRACKS, "past")).sort()).toEqual(
+      Object.keys(past())
+        .map((slug) => `${slug}.json`)
+        .sort(),
+    );
+  });
+
+  it.each([
+    ["barcelona", 4657],
+    ["imola", 4909],
+    ["zandvoort", 4259],
+  ])("%s is a closed outline of the circuit's length", (slug, length) => {
+    const t: Track = json(path.join(TRACKS, "past", `${slug}.json`));
+    expect(t.source).toEqual({
+      repo: "bacinger/f1-circuits",
+      commit: sources().commit,
+      id: past()[slug],
+      license: "MIT",
+    });
+    expect(closingGap(t.points)).toBeLessThan(1);
+    expect(Math.abs(pathLength(t.points) / length - 1)).toBeLessThan(0.03);
+  });
+});

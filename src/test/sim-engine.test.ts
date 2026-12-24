@@ -215,4 +215,26 @@ describe("the lab's own settings", () => {
     const mean = stats.meanFinish.reduce((a, b) => a + b, 0) / d;
     expect(mean).toBeCloseTo((d + 1) / 2, 10);
   });
+
+  it("a traced race times each car at the line, in the order it runs", () => {
+    for (const t of traces(c.setup, base, 10)) {
+      t.times.forEach((times, i) => {
+        expect(times).toHaveLength(t.positions[i]!.length);
+        expect(times[0]).toBeCloseTo(
+          (c.setup.drivers[i]!.grid! - 1) * c.setup.params.start_gap,
+          10,
+        );
+        times.slice(1).forEach((x, lap) => expect(x).toBeGreaterThan(times[lap]!));
+      });
+      for (let lap = 1; lap <= c.setup.laps; lap++) {
+        const running = t.times
+          .map((times, i) => ({ time: times[lap], place: t.positions[i]![lap] }))
+          .filter((x) => x.time !== undefined)
+          .sort((a, b) => a.place! - b.place!);
+        running
+          .slice(1)
+          .forEach((x, r) => expect(x.time!).toBeGreaterThanOrEqual(running[r]!.time!));
+      }
+    }
+  });
 });

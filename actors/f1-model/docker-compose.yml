@@ -17,6 +17,8 @@ services:
       - ../../data/tracks:/tracks:ro
       # The simulator settings the app runs (pitwall_model/sim_export.py), and the TypeScript port's parity fixture.
       - ../../data/sim:/sim
+      # Past races for the app's race replay (pitwall_model/replay_export.py).
+      - ../../data/replay:/replay
     environment:
       PYTHONPATH: /collector
       PITWALL_DATA: /collector/data
@@ -24,5 +26,6 @@ services:
       PITWALL_DOCS: /docs
       PITWALL_TRACKS: /tracks
       PITWALL_SIM: /sim
+      PITWALL_REPLAY: /replay
       PYTHONDONTWRITEBYTECODE: "1"
     command: pytest

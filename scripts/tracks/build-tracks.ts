@@ -1,5 +1,6 @@
 // Writes data/tracks/<slug>.json for every circuit in data/tracks/sources.json from bacinger/f1-circuits (MIT) at
-// the pinned commit, with its licence notice (docs/MIGRATION.md, step 5). Runs in the dev container:
+// the pinned commit, with its licence notice (docs/MIGRATION.md, step 5). Circuits under `past` were raced in
+// 2023-2025 but are not on the 2027 calendar; only the race replay reads them. Runs in the dev container:
 //   docker compose run --rm dev bun scripts/tracks/build-tracks.ts
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -11,6 +12,7 @@ const sources = JSON.parse(readFileSync(path.join(DIR, "sources.json"), "utf8"))
   commit: string;
   license: string;
   circuits: Record<string, string>;
+  past: Record<string, string>;
 };
 const raw = (file: string) =>
   `https://raw.githubusercontent.com/${sources.repo}/${sources.commit}/${file}`;
@@ -27,7 +29,7 @@ type Feature = {
 const geojson = JSON.parse(await get("f1-circuits.geojson")) as { features: Feature[] };
 const byId = new Map(geojson.features.map((f) => [f.properties.id, f]));
 
-for (const [slug, id] of Object.entries(sources.circuits)) {
+function write(dir: string, slug: string, id: string) {
   const feature = byId.get(id);
   if (!feature) throw new Error(`${slug}: no ${id} in ${sources.repo}@${sources.commit}`);
   if (feature.geometry.type !== "LineString") throw new Error(`${slug}: ${id} is not a LineString`);
@@ -39,8 +41,12 @@ for (const [slug, id] of Object.entries(sources.circuits)) {
     length_m: Math.round(pathLength(points)),
     points,
   };
-  writeFileSync(path.join(DIR, `${slug}.json`), JSON.stringify(track) + "\n");
+  writeFileSync(path.join(dir, `${slug}.json`), JSON.stringify(track) + "\n");
 }
+const PAST = path.join(DIR, "past");
+mkdirSync(PAST, { recursive: true });
+for (const [slug, id] of Object.entries(sources.circuits)) write(DIR, slug, id);
+for (const [slug, id] of Object.entries(sources.past)) write(PAST, slug, id);
 
 // The MIT licence asks for its notice with every copy: one beside the outlines, one shipped with the site.
 const licence = await get("LICENSE.md");
@@ -48,5 +54,5 @@ writeFileSync(path.join(DIR, "LICENSE-f1-circuits.md"), licence);
 mkdirSync("public/licenses", { recursive: true });
 writeFileSync("public/licenses/f1-circuits.txt", licence);
 console.log(
-  `wrote ${Object.keys(sources.circuits).length} tracks from ${sources.repo}@${sources.commit.slice(0, 7)}`,
+  `wrote ${Object.keys({ ...sources.circuits, ...sources.past }).length} tracks from ${sources.repo}@${sources.commit.slice(0, 7)}`,
 );

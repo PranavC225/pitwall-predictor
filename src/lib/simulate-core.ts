@@ -2,6 +2,7 @@
 // the same random draws, once at the baseline and once with the user's changes, and the published odds moved by the
 // ratio of the two (docs/SPEC.md, race simulator: the simulator does not replace the model's odds). With every
 // control at its baseline the result is the published odds themselves.
+import { raceKey, type ReplayRace, type SimulatedRace } from "./replay";
 import {
   MAX_STOPS,
   runRaces,
@@ -361,5 +362,40 @@ export function labRun(inputs: SimulationInputs, params: LabParams): LabResult {
         }))
         .sort((a, b) => a.finish - b.finish),
     },
+  };
+}
+
+/** A typical race simulated from a past race's settings, for the replay to set beside the real one. Those settings
+ * hold only what was known after that race's qualifying, so it is dry; null where the race has none. */
+export function simulatePastRace(race: ReplayRace, n = 2000): SimulatedRace | null {
+  if (!race.sim) return null;
+  const { season, round } = race;
+  const settings: SimSettings = { season, round, stage: "post_quali", ...race.sim };
+  const { params, drivers, laps } = settings;
+  const seed = hashString(`${raceKey(race)}|${n}`);
+  const run: RunSettings = {
+    rainProb: 0,
+    wetSkill: drivers.map(() => WET_SKILL_REF),
+    scHazard: params.sc_hazard,
+    strategies: [],
+  };
+  const stats = runRaces(settings, run, n, seed);
+  const trace = traceRace(settings, run, typicalRace(stats, n), seed);
+  return {
+    laps,
+    pitLoss: params.pit_loss,
+    pitLossSafetyCar: params.pit_loss_sc,
+    safetyCar: trace.safetyCar,
+    drivers: drivers
+      .map((d, i) => ({
+        code: d.driver_code,
+        grid: trace.positions[i]![0]!,
+        times: trace.times[i]!.slice(1),
+        start: trace.start[i]!,
+        stops: trace.stops[i]!,
+        finish: trace.finish[i]!,
+        meanFinish: stats.meanFinish[i]!,
+      }))
+      .sort((a, b) => a.finish - b.finish),
   };
 }
