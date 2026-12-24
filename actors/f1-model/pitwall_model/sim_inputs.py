@@ -49,6 +49,8 @@ PASS_BASE = 0.5
 PASS_SLOPE = 4.0
 PASS_CENTER = 0.6
 DISTANCE = 57
+# Race distances at circuits with no OpenF1 race (their last races, 2020-2021).
+SCHEDULED_LAPS = {'portimao': 66, 'istanbul': 58}
 STREET = frozenset({'monaco', 'baku', 'marina_bay', 'jeddah', 'vegas', 'miami', 'albert_park', 'villeneuve',
                     'madring'})
 DEFAULT_PLAN = ('MEDIUM', 'HARD')
@@ -299,7 +301,8 @@ def setup(data: Data, rows: pd.DataFrame, stage: str) -> Setup:
     # first visit, which may be a lap or two short).
     earlier = data.facts.loc[(data.facts['circuit_id'] == circuit) & (data.facts['date'] < before), 'laps']
     own = data.facts.loc[data.facts['race_id'] == race_id, 'laps']
-    laps = int(earlier.max()) if len(earlier) else int(own.iloc[0]) if len(own) else DISTANCE
+    laps = (int(earlier.max()) if len(earlier) else int(own.iloc[0]) if len(own)
+            else SCHEDULED_LAPS.get(circuit, DISTANCE))
     teams = rows['constructor_id'].tolist()
     team_index = {t: i for i, t in enumerate(dict.fromkeys(teams))}
 
@@ -365,16 +368,16 @@ def _slots(value: np.ndarray) -> np.ndarray:
     return pd.Series(value).rank(method='first').to_numpy(dtype=int)
 
 
-def run(setup: Setup, n: int, seed: int) -> simulator.Result:
-    """n simulated races in BATCHES batches; each batch draws every car's strategy from the setup's and, before
+def run(setup: Setup, n: int, seed: int, batches: int = BATCHES) -> simulator.Result:
+    """n simulated races in batches; each batch draws every car's strategy from the setup's and, before
     qualifying, a grid from the qualifying score."""
     rng = np.random.default_rng(seed)
     d = len(setup.race.pace)
     parts = []
-    for b in range(BATCHES):
+    for b in range(batches):
         race = replace(setup.race, plan=tuple(setup.plans[i] for i in rng.integers(len(setup.plans), size=d)))
         if setup.score is not None:
             race = replace(race, grid=_slots(setup.score + rng.normal(0, GRID_SD_PCT, d)))
-        parts.append(simulator.simulate(race, n // BATCHES, seed + 1 + b))
+        parts.append(simulator.simulate(race, n // batches, seed + 1 + b))
     return simulator.Result(**{f.name: np.concatenate([getattr(p, f.name) for p in parts])
                                for f in fields(simulator.Result)})

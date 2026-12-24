@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { teamSlug } from "@/lib/format";
 import {
@@ -20,7 +22,8 @@ import {
   VARIANTS,
   WEIGHTS,
 } from "@/lib/model";
-import { perturb } from "@/lib/simulate-core";
+import type { SimSettings } from "@/lib/sim-engine";
+import { baselineSc, scChance, scHazard, whatIf } from "@/lib/simulate-core";
 
 const circuit = { power_demand: 0.5, downforce_demand: 0.5, grip_demand: 0.5, overtaking: 0.5 };
 const driver = {
@@ -149,23 +152,63 @@ describe("race scoring", () => {
   });
 });
 
-describe("mock simulator", () => {
-  const field = [
-    { driver_id: "a", code: "AAA", p_win: 0.6, wet_skill: 0.8 },
-    { driver_id: "b", code: "BBB", p_win: 0.3, wet_skill: 0.8 },
-    { driver_id: "c", code: "CCC", p_win: 0.07, wet_skill: 0.8 },
-    { driver_id: "d", code: "DDD", p_win: 0.03, wet_skill: 0.8 },
-  ];
-  it("returns one row per driver with win odds summing to 1", () => {
-    const out = perturb(field, { strategies: {}, rain_prob: 0.2, sc_prob: 0.5, n_sims: 5000 });
-    expect(out.map((o) => o.driver_id)).toEqual(["a", "b", "c", "d"]);
-    expect(out.reduce((a, o) => a + o.p_win, 0)).toBeCloseTo(1, 3);
+describe("what-ifs on the race simulator", () => {
+  // The parity fixture's dry race: 20 drivers on a known grid, with its Python odds standing in as stored ones.
+  const parity = JSON.parse(
+    readFileSync(path.resolve("data/sim/fixtures/parity.json"), "utf8"),
+  ) as { cases: { setup: SimSettings; expected: { p_win: number[]; p_podium: number[] } }[] };
+  const { setup: settings, expected } = parity.cases[0]!;
+  // Stored odds are never 0, though the back of this field never wins a simulated race.
+  const n = settings.drivers.length;
+  const field = settings.drivers.map((d, i) => ({
+    driver_id: d.driver_code,
+    code: d.driver_code,
+    p_win: (expected.p_win[i]! + 0.001) / (1 + 0.001 * n),
+    p_podium: (expected.p_podium[i]! + 0.003) / (1 + 0.001 * n),
+    wet_skill: 0.8,
+  }));
+  const inputs = {
+    field,
+    settings,
+    baseline: { rain_prob: 0.1, sc_prob: baselineSc(settings) },
+    seedKey: "test",
+  };
+  const params = { strategies: {}, rain_prob: 0.1, sc_prob: baselineSc(settings), n_sims: 2000 };
+  const round5 = (v: number) => Math.round(v * 1e5) / 1e5;
+
+  it("gives the stored odds at the baseline, or with no settings", () => {
+    const stored = field.map((f) => ({
+      driver_id: f.driver_id,
+      p_win: round5(f.p_win),
+      p_podium: round5(f.p_podium),
+    }));
+    expect(whatIf(inputs, params)).toEqual(stored);
+    expect(whatIf({ ...inputs, settings: null }, { ...params, rain_prob: 0.9 })).toEqual(stored);
   });
-  it("a high safety-car chance shrinks the favourite's win odds", () => {
-    const p = { strategies: {}, rain_prob: 0, n_sims: 100000 };
-    const calm = perturb(field, { ...p, sc_prob: 0 });
-    const chaos = perturb(field, { ...p, sc_prob: 1 });
-    expect(chaos[0]!.p_win).toBeLessThan(calm[0]!.p_win);
+
+  it("keeps win odds summing to 1 and podium odds to 3, each between the win odds and 1", () => {
+    const out = whatIf(inputs, {
+      ...params,
+      rain_prob: 0.8,
+      strategies: { [field[0]!.code]: "two_stop", [field[5]!.code]: "undercut" },
+    });
+    expect(out.map((o) => o.driver_id)).toEqual(field.map((f) => f.driver_id));
+    expect(out.reduce((a, o) => a + o.p_win, 0)).toBeCloseTo(1, 4);
+    expect(out.reduce((a, o) => a + o.p_podium, 0)).toBeCloseTo(3, 4);
+    for (const o of out) {
+      expect(o.p_win).toBeGreaterThan(0);
+      expect(o.p_podium).toBeGreaterThanOrEqual(o.p_win);
+      expect(o.p_podium).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("a safety car on most laps shrinks the favourite's win odds", () => {
+    const chaos = whatIf(inputs, { ...params, sc_prob: 1 });
+    expect(chaos[0]!.p_win).toBeLessThan(field[0]!.p_win);
+  });
+
+  it("reads a race's chance of a safety car from its chance per lap and back", () => {
+    expect(scHazard(scChance(settings), settings.laps)).toBeCloseTo(settings.params.sc_hazard, 10);
   });
 });
 

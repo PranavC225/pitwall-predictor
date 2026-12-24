@@ -13,8 +13,15 @@ pace, then runs lap by lap:
   laps at the same speed, the field closes up to sc_gap apart, and a stop costs pit_loss_sc instead of pit_loss;
 - a car retires on any lap with chance dnf_hazard;
 - pit stops follow each driver's plan, each stop lap moved by up to stop_jitter laps per simulated race; a stop due
-  within sc_window laps is taken under a safety car instead.
-The finishing order ranks cars by laps completed, then total time. Tyre age starts at 0 on new tyres.
+  within sc_window laps is taken under a safety car instead;
+- rain (a what-if, not fitted): with chance rain_prob a race turns wet from a lap drawn between lap 2 and five laps
+  from the end, and stays wet. A wet lap is WET_SLICK_PCT slower on slicks and WET_INTER_PCT slower on intermediates,
+  less WET_SKILL_PCT per unit of wet_skill above WET_SKILL_REF; wear and compound offsets stop counting. Each car
+  stops for intermediates up to RAIN_REACT laps after the rain starts and makes no planned stop after it, and safety
+  cars come RAIN_SC_FACTOR times as often.
+The finishing order ranks cars by laps completed, then total time. Tyre age starts at 0 on new tyres. Every random
+draw is made whatever the race's settings, so two settings run with one seed share their draws (common random
+numbers): a what-if differs from its baseline only through the setting changed.
 """
 from __future__ import annotations
 
@@ -23,8 +30,15 @@ from dataclasses import dataclass, field
 import numpy as np
 
 COMPOUNDS = ('SOFT', 'MEDIUM', 'HARD')
+INTER = len(COMPOUNDS)  # the intermediate's index in compound arrays: rain only, never in a plan
 SC_LAP_FACTOR = 1.4  # a safety-car lap against a racing lap
 FREE_PASS_S = 3.0
+WET_SLICK_PCT = 12.0
+WET_INTER_PCT = 7.0
+WET_SKILL_REF = 0.8
+WET_SKILL_PCT = 5.0
+RAIN_SC_FACTOR = 2.0
+RAIN_REACT = 2
 Plan = tuple[tuple[int, str], ...]  # ((0, start compound), (stop lap, next compound), ...)
 
 
@@ -54,6 +68,8 @@ class Race:
     min_gap: float = 0.4
     pass_scale: float = 0.5
     stop_jitter: int = 2
+    rain_prob: float = 0.0
+    wet_skill: float | np.ndarray = WET_SKILL_REF
 
 
 @dataclass(frozen=True)
@@ -98,9 +114,13 @@ def simulate(race: Race, n: int, seed: int) -> Result:
     teams = np.asarray(race.team, dtype=np.int64)
     day = (np.asarray(race.pace, dtype=float)[None, :] + rng.normal(0, race.team_sd, (n, teams.max() + 1))[:, teams]
            + rng.normal(0, race.driver_sd, (n, d)))
-    wear, offset = _compound_values(race.wear), _compound_values(race.offset)
+    wear, offset = np.append(_compound_values(race.wear), 0.0), np.append(_compound_values(race.offset), 0.0)
     start, stop_lap, next_compound = _plans(race, n, rng)
     max_stops = max(len(p) for p in race.plan) - 1
+    rains = rng.random(n) < race.rain_prob
+    rain_from = rng.integers(2, max(race.laps - 4, 3), n)
+    react = rng.integers(0, RAIN_REACT + 1, (n, d))
+    wet_gain = (np.broadcast_to(np.asarray(race.wet_skill, dtype=float), (d,)) - WET_SKILL_REF) * WET_SKILL_PCT / 100
     hazard = np.broadcast_to(np.asarray(race.dnf_hazard, dtype=float), (d,))
     grid = np.asarray(race.grid, dtype=float)
     sc_lap = SC_LAP_FACTOR * float(np.median(race.pace))
@@ -116,8 +136,10 @@ def simulate(race: Race, n: int, seed: int) -> Result:
     neutral = np.zeros(n, dtype=np.int64)
 
     for lap in range(1, race.laps + 1):
+        wet = rains & (lap >= rain_from)
         if lap >= 2:
-            begins = (sc_left == 0) & (rng.random(n) < race.sc_hazard)
+            chance = race.sc_hazard * np.where(wet, RAIN_SC_FACTOR, 1.0)
+            begins = (sc_left == 0) & (rng.random(n) < chance)
             sc_left[begins] = race.sc_laps
             neutral += begins
         sc = sc_left > 0
@@ -125,10 +147,14 @@ def simulate(race: Race, n: int, seed: int) -> Result:
         k = np.minimum(stops, max(max_stops, 1) - 1)
         planned = stop_lap[rows, cols, k]
         pit = alive & (stops < max_stops) & ((lap >= planned) | (sc[:, None] & (planned - lap <= race.sc_window)))
+        to_inter = alive & wet[:, None] & (compound != INTER) & (lap >= rain_from[:, None] + react)
+        pit = (pit & ~wet[:, None]) | to_inter
         if lap == 1:
             pit[:] = False
 
-        pace = day + race.fuel * lap + wear[compound] * age + offset[compound]
+        dry = day + race.fuel * lap + wear[compound] * age + offset[compound]
+        slow = np.where(compound == INTER, WET_INTER_PCT, WET_SLICK_PCT) / 100 - wet_gain
+        pace = np.where(wet[:, None], day * (1 + slow) + race.fuel * lap, dry)
         lap_time = np.where(sc[:, None], sc_lap, pace + rng.normal(0, race.lap_sd, (n, d)))
         if lap == 1:
             lap_time = lap_time + rng.normal(0, race.lap1_sd, (n, d))
@@ -141,7 +167,7 @@ def simulate(race: Race, n: int, seed: int) -> Result:
         total = _resolve(before, tentative, pace, sc, race, rng, first=lap == 1)
 
         age = np.where(pit, 0.0, age + 1)
-        compound = np.where(pit, next_compound[cols, k], compound)
+        compound = np.where(to_inter, INTER, np.where(pit, next_compound[cols, k], compound))
         stops += pit
         laps_done += alive
         sc_left = np.maximum(sc_left - 1, 0)

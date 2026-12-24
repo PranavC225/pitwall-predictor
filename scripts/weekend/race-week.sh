@@ -19,4 +19,6 @@ fi
 
 step "send race_week odds for round $ROUND"
 model publish --season "$SEASON" --stage race_week --round "$ROUND" "${DRY_RUN[@]}"
+step "write the strategy lab's race_week simulator settings for round $ROUND (commit data/sim/ to deploy them)"
+model sim-export --season "$SEASON" --stage race_week --round "$ROUND" "${SIM_OUT[@]}"
 done_line "race_week odds for round $ROUND"

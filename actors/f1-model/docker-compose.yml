@@ -15,11 +15,14 @@ services:
       - ../../docs:/docs:ro
       # The circuit outlines (data/tracks/), read-only: circuit profiles (pitwall_model/circuit_fit.py).
       - ../../data/tracks:/tracks:ro
+      # The simulator settings the app runs (pitwall_model/sim_export.py), and the TypeScript port's parity fixture.
+      - ../../data/sim:/sim
     environment:
       PYTHONPATH: /collector
       PITWALL_DATA: /collector/data
       PITWALL_REPORTS: /reports
       PITWALL_DOCS: /docs
       PITWALL_TRACKS: /tracks
+      PITWALL_SIM: /sim
       PYTHONDONTWRITEBYTECODE: "1"
     command: pytest

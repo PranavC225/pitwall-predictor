@@ -1,0 +1,638 @@
+{
+ "engine": "b04e5c2fbaef0b8a",
+ "grid_sd_pct": 0.3,
+ "race_fields": [
+  "laps",
+  "pace",
+  "team",
+  "grid",
+  "plan",
+  "wear",
+  "offset",
+  "fuel",
+  "team_sd",
+  "driver_sd",
+  "lap_sd",
+  "pit_loss",
+  "pit_loss_sc",
+  "sc_hazard",
+  "sc_laps",
+  "sc_gap",
+  "sc_window",
+  "dnf_hazard",
+  "start_gap",
+  "lap1_sd",
+  "lap1_pass",
+  "min_gap",
+  "pass_scale",
+  "stop_jitter",
+  "rain_prob",
+  "wet_skill"
+ ],
+ "cases": [
+  {
+   "name": "dry_known_grid",
+   "setup": {
+    "laps": 50,
+    "params": {
+     "wear": {
+      "SOFT": 0.075,
+      "MEDIUM": 0.056,
+      "HARD": 0.044
+     },
+     "offset": {
+      "SOFT": -0.21,
+      "MEDIUM": 0.0,
+      "HARD": 0.13
+     },
+     "fuel": -0.058,
+     "team_sd": 0.3,
+     "driver_sd": 0.15,
+     "lap_sd": 0.4,
+     "pit_loss": 22.0,
+     "pit_loss_sc": 12.0,
+     "sc_hazard": 0.02,
+     "sc_laps": 4,
+     "sc_gap": 0.5,
+     "sc_window": 8,
+     "start_gap": 0.3,
+     "lap1_sd": 0.8,
+     "lap1_pass": 0.5,
+     "min_gap": 0.4,
+     "pass_scale": 0.8,
+     "stop_jitter": 2
+    },
+    "drivers": [
+     {
+      "driver_code": "D00",
+      "pace": 90.0,
+      "team": 0,
+      "grid": 2,
+      "score": null,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D01",
+      "pace": 90.122074,
+      "team": 0,
+      "grid": 1,
+      "score": null,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D02",
+      "pace": 90.205465,
+      "team": 1,
+      "grid": 3,
+      "score": null,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D03",
+      "pace": 90.247056,
+      "team": 1,
+      "grid": 4,
+      "score": null,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D04",
+      "pace": 90.28216,
+      "team": 2,
+      "grid": 5,
+      "score": null,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D05",
+      "pace": 90.352054,
+      "team": 2,
+      "grid": 6,
+      "score": null,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D06",
+      "pace": 90.466029,
+      "team": 3,
+      "grid": 7,
+      "score": null,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D07",
+      "pace": 90.592849,
+      "team": 3,
+      "grid": 8,
+      "score": null,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D08",
+      "pace": 90.689468,
+      "team": 4,
+      "grid": 9,
+      "score": null,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D09",
+      "pace": 90.740606,
+      "team": 4,
+      "grid": 10,
+      "score": null,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D10",
+      "pace": 90.772799,
+      "team": 5,
+      "grid": 11,
+      "score": null,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D11",
+      "pace": 90.83,
+      "team": 5,
+      "grid": 12,
+      "score": null,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D12",
+      "pace": 90.933171,
+      "team": 6,
+      "grid": 13,
+      "score": null,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D13",
+      "pace": 91.061008,
+      "team": 6,
+      "grid": 14,
+      "score": null,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D14",
+      "pace": 91.16953,
+      "team": 7,
+      "grid": 15,
+      "score": null,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D15",
+      "pace": 91.232514,
+      "team": 7,
+      "grid": 16,
+      "score": null,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D16",
+      "pace": 91.265605,
+      "team": 8,
+      "grid": 17,
+      "score": null,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D17",
+      "pace": 91.31193,
+      "team": 8,
+      "grid": 18,
+      "score": null,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D18",
+      "pace": 91.402451,
+      "team": 9,
+      "grid": 19,
+      "score": null,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D19",
+      "pace": 91.527494,
+      "team": 9,
+      "grid": 20,
+      "score": null,
+      "dnf_hazard": 0.002
+     }
+    ],
+    "plans": [
+     {
+      "count": 3,
+      "stints": [
+       [
+        0,
+        "MEDIUM"
+       ],
+       [
+        25,
+        "HARD"
+       ]
+      ]
+     },
+     {
+      "count": 1,
+      "stints": [
+       [
+        0,
+        "SOFT"
+       ],
+       [
+        16,
+        "HARD"
+       ],
+       [
+        34,
+        "HARD"
+       ]
+      ]
+     }
+    ]
+   },
+   "rain_prob": 0.0,
+   "wet_skill": [
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8
+   ],
+   "sims": 40000,
+   "expected": {
+    "p_win": [
+     0.321475,
+     0.21445,
+     0.144575,
+     0.099125,
+     0.0984,
+     0.050675,
+     0.0363,
+     0.013125,
+     0.007775,
+     0.005275,
+     0.004275,
+     0.002625,
+     0.00135,
+     0.000275,
+     0.000225,
+     0.0,
+     5e-05,
+     2.5e-05,
+     0.0,
+     0.0
+    ],
+    "p_podium": [
+     0.655225,
+     0.582025,
+     0.4403,
+     0.374225,
+     0.331075,
+     0.232125,
+     0.15685,
+     0.076925,
+     0.05135,
+     0.034275,
+     0.0288,
+     0.0185,
+     0.010525,
+     0.0036,
+     0.00185,
+     0.000825,
+     0.0009,
+     0.00035,
+     0.00015,
+     0.000125
+    ],
+    "stops": 1.252608,
+    "neutral": 0.9223,
+    "dnf": 1.909325,
+    "position_change": 2.636505
+   }
+  },
+  {
+   "name": "wet_drawn_grid",
+   "setup": {
+    "laps": 50,
+    "params": {
+     "wear": {
+      "SOFT": 0.075,
+      "MEDIUM": 0.056,
+      "HARD": 0.044
+     },
+     "offset": {
+      "SOFT": -0.21,
+      "MEDIUM": 0.0,
+      "HARD": 0.13
+     },
+     "fuel": -0.058,
+     "team_sd": 0.3,
+     "driver_sd": 0.15,
+     "lap_sd": 0.4,
+     "pit_loss": 22.0,
+     "pit_loss_sc": 12.0,
+     "sc_hazard": 0.02,
+     "sc_laps": 4,
+     "sc_gap": 0.5,
+     "sc_window": 8,
+     "start_gap": 0.3,
+     "lap1_sd": 0.8,
+     "lap1_pass": 0.5,
+     "min_gap": 0.4,
+     "pass_scale": 0.8,
+     "stop_jitter": 2
+    },
+    "drivers": [
+     {
+      "driver_code": "D00",
+      "pace": 90.0,
+      "team": 0,
+      "grid": null,
+      "score": 0.2,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D01",
+      "pace": 90.122074,
+      "team": 0,
+      "grid": null,
+      "score": 0.20806,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D02",
+      "pace": 90.205465,
+      "team": 1,
+      "grid": null,
+      "score": 0.116771,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D03",
+      "pace": 90.247056,
+      "team": 1,
+      "grid": null,
+      "score": 0.102002,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D04",
+      "pace": 90.28216,
+      "team": 2,
+      "grid": null,
+      "score": 0.269271,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D05",
+      "pace": 90.352054,
+      "team": 2,
+      "grid": null,
+      "score": 0.556732,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D06",
+      "pace": 90.466029,
+      "team": 3,
+      "grid": null,
+      "score": 0.792034,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D07",
+      "pace": 90.592849,
+      "team": 3,
+      "grid": null,
+      "score": 0.85078,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D08",
+      "pace": 90.689468,
+      "team": 4,
+      "grid": null,
+      "score": 0.7709,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D09",
+      "pace": 90.740606,
+      "team": 4,
+      "grid": null,
+      "score": 0.717774,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D10",
+      "pace": 90.772799,
+      "team": 5,
+      "grid": null,
+      "score": 0.832186,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D11",
+      "pace": 90.83,
+      "team": 5,
+      "grid": null,
+      "score": 1.100885,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D12",
+      "pace": 90.933171,
+      "team": 6,
+      "grid": null,
+      "score": 1.368771,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D13",
+      "pace": 91.061008,
+      "team": 6,
+      "grid": null,
+      "score": 1.481489,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D14",
+      "pace": 91.16953,
+      "team": 7,
+      "grid": null,
+      "score": 1.427347,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D15",
+      "pace": 91.232514,
+      "team": 7,
+      "grid": null,
+      "score": 1.348062,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D16",
+      "pace": 91.265605,
+      "team": 8,
+      "grid": null,
+      "score": 1.408468,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D17",
+      "pace": 91.31193,
+      "team": 8,
+      "grid": null,
+      "score": 1.644967,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D18",
+      "pace": 91.402451,
+      "team": 9,
+      "grid": null,
+      "score": 1.932063,
+      "dnf_hazard": 0.002
+     },
+     {
+      "driver_code": "D19",
+      "pace": 91.527494,
+      "team": 9,
+      "grid": null,
+      "score": 2.097741,
+      "dnf_hazard": 0.002
+     }
+    ],
+    "plans": [
+     {
+      "count": 3,
+      "stints": [
+       [
+        0,
+        "MEDIUM"
+       ],
+       [
+        25,
+        "HARD"
+       ]
+      ]
+     },
+     {
+      "count": 1,
+      "stints": [
+       [
+        0,
+        "SOFT"
+       ],
+       [
+        16,
+        "HARD"
+       ],
+       [
+        34,
+        "HARD"
+       ]
+      ]
+     }
+    ]
+   },
+   "rain_prob": 0.6,
+   "wet_skill": [
+    0.814,
+    0.728,
+    0.899,
+    0.913,
+    0.714,
+    0.828,
+    0.799,
+    0.743,
+    0.885,
+    0.97,
+    0.927,
+    0.7,
+    0.842,
+    0.785,
+    0.757,
+    0.871,
+    0.956,
+    0.942,
+    0.856,
+    0.771
+   ],
+   "sims": 40000,
+   "expected": {
+    "p_win": [
+     0.28675,
+     0.0926,
+     0.200825,
+     0.1831,
+     0.059825,
+     0.05855,
+     0.0304,
+     0.0079,
+     0.014175,
+     0.0411,
+     0.019325,
+     0.0015,
+     0.0018,
+     0.000375,
+     0.0001,
+     0.00015,
+     0.0011,
+     0.0004,
+     2.5e-05,
+     0.0
+    ],
+    "p_podium": [
+     0.60495,
+     0.35055,
+     0.5291,
+     0.509275,
+     0.213575,
+     0.231025,
+     0.12785,
+     0.04845,
+     0.0813,
+     0.1638,
+     0.09485,
+     0.010025,
+     0.0133,
+     0.0034,
+     0.0015,
+     0.002525,
+     0.0092,
+     0.00445,
+     0.000775,
+     0.0001
+    ],
+    "stops": 1.459146,
+    "neutral": 1.199625,
+    "dnf": 1.9065,
+    "position_change": 3.36032
+   }
+  }
+ ]
+}

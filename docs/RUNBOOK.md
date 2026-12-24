@@ -38,12 +38,14 @@ scripts/weekend/race-week.sh --round N
 1. Collects every finished 2027 race not collected yet, then collects round N−1 again (`--refresh`), so any change the stewards made after Sunday is in. Round 1 skips this.
 2. Stops if round N−1 has no result in the collector data.
 3. Sends `race_week` odds for round N. When the collector has a result the feature cache lacks, the model first rebuilds its training features (about 3 minutes; it prints `rebuilding`).
+4. Writes the strategy lab's settings for the stage, `data/sim/2027-N-race_week.json` (`sim-export`). The lab reads them from the repo, not the database: commit the file and push to `main`, and both sites pick it up on their next build. Until then the lab shows that the race simulator has no settings for this stage.
 
 It prints one line for the race (top 3 win odds, win and podium sums) and then `round N: stored 22 predictions, 110 factors`.
 
 **Check on the live site:**
 
 - `/race/N`: the race-week stage shows the model's odds, with the model version `pitwall-model/r3@7d38484`. Win odds add to 100%. The top 3 match the printed line. Each driver shows reasons.
+- `/lab?round=N`, once the settings file is deployed: the race-week stage opens with Run enabled, and a run at the starting controls leaves every driver's odds unchanged.
 - `/`: the favourite for round N matches the printed top 1.
 - If round N−1 was re-collected and its result changed after Sunday (a penalty), run `after-race.sh --round N−1` again: it replaces the stored result.
 
@@ -59,6 +61,7 @@ Run it once qualifying is over and Jolpica shows it (usually within an hour or t
 2. Sends `post_quali` odds for round N. It prints where the grid came from:
    - `grid from the OpenF1 starting grid`: the published grid with penalties. This matched the race grid exactly for 96.8% of 2025–26 drivers.
    - `grid from Jolpica's qualifying order (…)`: OpenF1 had no starting grid yet, so grid penalties are not applied (73.1% exact). If penalties are known, wait for OpenF1 and run the script again; sending again replaces the odds.
+3. Writes the strategy lab's settings, `data/sim/2027-N-post_quali.json`, with the same grid. Commit it and push to `main`, as on Monday.
 
 **Check on the live site:**
 
