@@ -312,7 +312,7 @@ POST /simulate
 → [{ "driver_id": "VER", "p_win": 0.31, "p_podium": 0.72 }, …]
 ```
 
-The numbers in the example only show the format; they are not predictions.
+The numbers in the example only show the format; they are not predictions. An empty list means the race has no stored odds for that stage yet. Errors come as `{ "error": … }`: 400 for a wrong body, 404 for an unknown `race_id`, 405 for any method but POST, 502 when the stored data cannot be read.
 
 ## Build plan
 

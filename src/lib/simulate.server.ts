@@ -5,6 +5,9 @@ import { SERVER_MAX_SIMS, simulationInputs, whatIf, type SimResult } from "./sim
 import type { SimulateInput } from "./simulate-input";
 export { simulateInput, type SimulateInput } from "./simulate-input";
 
+/** No stored race has the asked id: the caller's mistake, not a failed read. */
+export class UnknownRaceError extends Error {}
+
 export async function simulateRace(input: SimulateInput): Promise<SimResult[]> {
   const [preds, drivers, race, weather] = await Promise.all([
     supabase
@@ -21,9 +24,10 @@ export async function simulateRace(input: SimulateInput): Promise<SimResult[]> {
       .maybeSingle(),
     supabase.from("weather").select("session,rain_prob").eq("race_id", input.race_id),
   ]);
+  if (!race.error && !race.data) throw new UnknownRaceError("No race with this race_id");
   if (preds.error || drivers.error || race.error || weather.error || !race.data?.circuit) {
     const error = preds.error ?? drivers.error ?? race.error ?? weather.error;
-    console.error("[simulate] read failed", error?.message ?? "race not found");
+    console.error("[simulate] read failed", error?.message ?? "race has no circuit");
     throw new Error("Could not load stored predictions");
   }
   const settings = await loadSimSettings(race.data.season, race.data.round, input.stage);
