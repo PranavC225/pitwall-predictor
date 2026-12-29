@@ -153,9 +153,10 @@ export function StrategyComparison({
           </div>
           <p className="mt-2 px-1 text-xs text-muted-foreground">
             Places gained (+) or lost (−) in the average finish against the driver's standard
-            strategy, which draws a plan from past races. Chance alone can make up to about{" "}
-            {Math.max(0.1, margin).toFixed(1)} places. Strategies that it cannot tell apart are
-            named together.
+            strategy, which draws a plan from past races. A strategy is named best only when its
+            gain is larger than chance alone can make for that driver (at most about{" "}
+            {margin.toFixed(2)} places in this table, less for some drivers). Strategies that chance
+            cannot tell apart are named together.
           </p>
         </>
       )}
