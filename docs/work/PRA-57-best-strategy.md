@@ -10,7 +10,7 @@ The lab answers "what if this driver ran that plan?" one run at a time. Show, fo
 
 - [x] AC-1: A "Compare strategies" button in the results column lists every simulated driver with the places each preset (one-stop, two-stop, early undercut, long first stint) gains or loses against that driver's standard strategy, and names the best one.
 - [x] AC-2: Each figure changes that driver alone. Rivals keep the strategies and plans set in the lab, and rain and safety car are as set. The driver's own strategy or custom plan in the lab does not count in their own row.
-- [x] AC-3: All plans of a driver run on the same random draws. A plan that does not beat standard by more than chance is not named as best ("No clear gain"), and plans that chance cannot separate from the best are named together.
+- [x] AC-3: All plans of a driver run on the same random draws. A plan that does not beat standard by more than chance is not named as best ("No clear gain"), and plans that also beat standard but that chance cannot separate from the best are named together.
 - [x] AC-4: At the baseline a figure equals the change in average finish that a lab run of the same strategy, driver and number of races gives.
 - [x] AC-5: The figures do not depend on how the drivers are split over Web Workers. No server call.
 - [x] AC-6: The table is marked out of date when a setting that it uses changes (not the number of simulated races), and Reset drops it, also during a run.

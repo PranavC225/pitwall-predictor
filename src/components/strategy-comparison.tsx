@@ -79,12 +79,17 @@ export function StrategyComparison({
         conditions set in the controls. Rivals keep the strategies set there; the driver's own
         setting is left out. If several drivers change at once, the best can be another.
       </p>
-      <p aria-live="polite" className={comparison.isPending || stale ? "mt-2 px-1 text-sm" : ""}>
+      <p
+        aria-live="polite"
+        className={comparison.isPending || stale ? "mt-2 px-1 text-sm" : "sr-only"}
+      >
         {comparison.isPending
           ? "Comparing the strategies of every driver. This can take several seconds."
           : stale
             ? "Out of date: the settings changed after this comparison."
-            : ""}
+            : comparison.isSuccess
+              ? "Done."
+              : ""}
       </p>
       {comparison.isError && (
         <p role="alert" className="mt-2 px-1 text-sm">
@@ -155,8 +160,8 @@ export function StrategyComparison({
             Places gained (+) or lost (−) in the average finish against the driver's standard
             strategy, which draws a plan from past races. A strategy is named best only when its
             gain is larger than chance alone can make for that driver (at most about{" "}
-            {margin.toFixed(2)} places in this table, less for some drivers). Strategies that chance
-            cannot tell apart are named together.
+            {margin.toFixed(2)} places in this table, less for some drivers). Of those, the ones
+            that chance cannot tell apart are named together.
           </p>
         </>
       )}

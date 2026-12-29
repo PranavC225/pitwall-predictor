@@ -428,11 +428,12 @@ function pairedGain(before: number[], after: number[]): { gain: number; margin: 
 /** Which plans to name as best, given one driver's finish in every race under standard and under each plan. */
 export function namedBest(standard: number[], plans: number[][]): number[] {
   const gains = plans.map((p) => pairedGain(standard, p));
-  const top = gains.reduce((best, g, i) => (g.gain > gains[best]!.gain ? i : best), 0);
-  if (!(gains[top]!.gain > gains[top]!.margin)) return [];
-  return plans.flatMap((plan, i) => {
-    const behind = pairedGain(plan, plans[top]!);
-    return i === top || behind.gain <= behind.margin ? [i] : [];
+  const clear = gains.flatMap((g, i) => (g.gain > g.margin ? [i] : []));
+  if (clear.length === 0) return [];
+  const top = clear.reduce((best, i) => (gains[i]!.gain > gains[best]!.gain ? i : best));
+  return clear.filter((i) => {
+    const behind = pairedGain(plans[i]!, plans[top]!);
+    return behind.gain <= behind.margin;
   });
 }
 

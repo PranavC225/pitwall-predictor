@@ -38,7 +38,8 @@ const params = (over: Partial<LabParams> = {}): LabParams => ({
   ...over,
 });
 
-describe("strategyGains", () => {
+// Thousands of simulated races per test: over the default 5 seconds when the whole suite shares the machine.
+describe("strategyGains", { timeout: 60_000 }, () => {
   it("gives the change in average finish that the lab gives for the same strategy", () => {
     const [row] = strategyGains(inputs, params(), [A]);
     expect(row!.gains.map((g) => g.id)).toEqual(PRESETS.map((p) => p.id));
@@ -90,5 +91,12 @@ describe("namedBest", () => {
   it("names plans together that chance cannot separate", () => {
     const four = even.map((f) => f - 1);
     expect(namedBest(always(9), [always(4), four, always(8)])).toEqual([0, 1]);
+  });
+  it("leaves out a plan whose own gain can be chance, although chance cannot separate it from the best", () => {
+    const steady = Array.from({ length: 100 }, (_, i) => (i < 60 ? 4 : 5));
+    const wild = Array.from({ length: 100 }, (_, i) => (i % 2 ? 1 : 9));
+    expect(namedBest(always(5), [steady, wild])).toEqual([0]);
+    const wildAhead = wild.map((f, i) => (i % 25 === 0 ? 1 : f)); // a higher gain than steady only by its spread
+    expect(namedBest(always(5), [steady, wildAhead])).toEqual([0]);
   });
 });
