@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { validateIngest, type IngestBody } from "@/lib/ingest-core";
@@ -111,6 +111,7 @@ export function checkWeekend(
     if (!known.includes(file)) refuse(file, [`not one of ${WEEKEND_FILES.join(", ")}`]);
 
   const teamName = new Map(tables.teams.map((t) => [t.id, t.name]));
+  const teamOf = new Map(tables.drivers.map((d) => [d.id, d.team_id]));
   const lineup = tables.drivers
     .filter((d) => !d.is_reserve)
     .map((d) => ({ code: d.code, team: teamName.get(d.team_id) ?? "" }));
@@ -140,6 +141,8 @@ export function checkWeekend(
         refuse("news", [`${row.source_url} belongs to another race (${row.race_id})`]);
       if (!teamName.has(row.team_id))
         refuse("news", [`${row.source_url} names an unknown team (${row.team_id})`]);
+      if (row.driver_id !== null && teamOf.get(row.driver_id) !== row.team_id)
+        refuse("news", [`${row.source_url} names a driver not on that team (${row.driver_id})`]);
     }
     weekend.news = news;
   }
@@ -147,23 +150,28 @@ export function checkWeekend(
   return weekend;
 }
 
-/** The weekend folders under `root`, checked, in round order. No folder at all is a season not started yet. */
+/**
+ * The weekend folders under `root`, checked, in round order. No folder at all is a season not started yet; a file
+ * the reader would otherwise pass over (results.JSON, or one outside a round's folder) is an error.
+ */
 export function readWeekends(root: string, tables: ExportTables): Weekend[] {
   if (!existsSync(root)) return [];
-  return readdirSync(root, { withFileTypes: true })
-    .filter((d) => d.isDirectory())
-    .map((d) => d.name)
-    .sort()
-    .map((dir) => {
-      const files: Record<string, unknown> = {};
-      for (const name of readdirSync(path.join(root, dir)).sort()) {
-        if (!name.endsWith(".json")) continue;
-        try {
-          files[name.slice(0, -5)] = JSON.parse(readFileSync(path.join(root, dir, name), "utf8"));
-        } catch (e) {
-          throw new Error(`${dir}/${name}: ${e instanceof Error ? e.message : String(e)}`);
-        }
+  const names = (dir: string) =>
+    readdirSync(dir)
+      .filter((n) => !n.startsWith("."))
+      .sort();
+  return names(root).map((dir) => {
+    if (!statSync(path.join(root, dir)).isDirectory())
+      throw new Error(`${dir}: not a <season>-<round> folder such as 2027-01`);
+    const files: Record<string, unknown> = {};
+    for (const name of names(path.join(root, dir))) {
+      if (!name.endsWith(".json")) throw new Error(`${dir}/${name}: not a .json file`);
+      try {
+        files[name.slice(0, -5)] = JSON.parse(readFileSync(path.join(root, dir, name), "utf8"));
+      } catch (e) {
+        throw new Error(`${dir}/${name}: ${e instanceof Error ? e.message : String(e)}`);
       }
-      return checkWeekend(dir, files, tables);
-    });
+    }
+    return checkWeekend(dir, files, tables);
+  });
 }

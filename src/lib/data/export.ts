@@ -78,7 +78,10 @@ export function applyModelRequests(
     factors = factors.filter((f) => !gone.has(f.prediction_id));
   };
 
-  /** The time of the newest input of each race touched. */
+  /**
+   * The time of the newest input of each race touched, which stands for the time its news odds and scores were
+   * computed. A results file has no time of its own, so results do not move it (the database would).
+   */
   const touched = new Map<string, string>();
   const touch = (raceId: string, at: string) => {
     if (at > (touched.get(raceId) ?? "")) touched.set(raceId, at);
@@ -197,10 +200,6 @@ export function applyModelRequests(
     const race = raceOf(w.season, w.round);
     const at = pgTime(w.news.fetched_at);
     touch(race.id, at);
-    const driverIds = new Set([...driverByCode.values()].map((d) => d.id));
-    for (const n of w.news.rows)
-      if (n.driver_id !== null && !driverIds.has(n.driver_id))
-        throw new Error(`round ${w.round}: ${n.source_url} names an unknown driver`);
     const { fresh } = skipExistingNews(w.news.rows, out.news_events);
     out.news_events = [
       ...out.news_events,
@@ -239,7 +238,13 @@ export function applyModelRequests(
     storeNews(w);
     storeWeather(w);
   }
-  out.drivers = [...driverByCode.values()];
+  // Sorted before anything is computed from them, so that the order of a file's rows never reaches a score's last
+  // digits. The backup's tables are sorted by id already.
+  out.drivers = [...driverByCode.values()].sort(byId);
+  out.results = [...out.results].sort(byId);
+  out.sprint_results = [...out.sprint_results].sort(byId);
+  out.news_events = [...out.news_events].sort(byId);
+  out.weather = [...out.weather].sort(byId);
 
   // runPredict(race.id) for each race touched, as the endpoints call it after storing, and for each race with a
   // result, whose championship score depends on the rounds before it.
@@ -335,12 +340,6 @@ export function applyModelRequests(
   out.predictions = predictions.sort(byId);
   out.prediction_factors = factors.sort(byId);
   out.scores = scores.sort(byId);
-  // The backup's tables are sorted by id already.
-  out.drivers = out.drivers.sort(byId);
-  out.results = [...out.results].sort(byId);
-  out.sprint_results = [...out.sprint_results].sort(byId);
-  out.news_events = [...out.news_events].sort(byId);
-  out.weather = [...out.weather].sort(byId);
   return out;
 }
 

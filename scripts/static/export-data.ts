@@ -4,7 +4,7 @@
 // (odds of the later stages, results, news, weather) are always added. Runs in the dev container:
 //   docker compose run --rm dev bun scripts/static/export-data.ts \
 //     --backup data/app-export/2026-12-18 --requests data/model-requests/pre_season --stage pre_season
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import {
@@ -22,7 +22,7 @@ const { values: args } = parseArgs({
     backup: { type: "string" },
     requests: { type: "string" },
     stage: { type: "string" },
-    weekends: { type: "string", default: "data/weekends" },
+    weekends: { type: "string" },
     tracks: { type: "string", default: "data/tracks" },
     out: { type: "string", default: "public/data" },
   },
@@ -53,7 +53,12 @@ for (const name of readdirSync(args.requests)
   requests.push(req);
 }
 
-const weekends = readWeekends(args.weekends, backup);
+// No data/weekends/ is a season not started yet; a folder named on the command line must be there.
+if (args.weekends && !existsSync(args.weekends)) {
+  console.error(`no weekends folder ${args.weekends}`);
+  process.exit(2);
+}
+const weekends = readWeekends(args.weekends ?? "data/weekends", backup);
 const tables = applyModelRequests(backup, odds, requests, weekends);
 const tracks = new Map<string, Track>(
   tables.circuits.map((c) => [c.slug, read(args.tracks as string, `${c.slug}.json`) as Track]),

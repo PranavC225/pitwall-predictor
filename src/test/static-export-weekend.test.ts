@@ -181,6 +181,38 @@ describe.skipIf(!existsSync(BACKUP) || !existsSync(REQUESTS))("weekend folders",
     expect(run(second, weekend(1, { results: results(1) }))).toEqual(first);
   });
 
+  it("give the same bytes whatever the order of the rows in a results file", () => {
+    const shuffled = (r: ResultsBody): ResultsBody => ({
+      ...r,
+      race: [...r.race].reverse(),
+      ...(r.sprint ? { sprint: [...r.sprint].reverse() } : {}),
+    });
+    const files = [1, 2].map((round) => ({
+      round,
+      odds: request(round, "race_week"),
+      results: results(round),
+    }));
+    const text = (change: (r: ResultsBody) => ResultsBody) =>
+      JSON.stringify(
+        run(
+          ...files.map((f) => weekend(f.round, { race_week: f.odds, results: change(f.results) })),
+        ),
+      );
+    expect(text(shuffled) === text((r) => r)).toBe(true);
+  });
+
+  it("leave the scores of an earlier round as they were when a later one gets its files", () => {
+    const first = weekend(1, { race_week: request(1, "race_week"), results: results(1) });
+    const both = run(
+      first,
+      weekend(2, { race_week: request(2, "race_week"), results: results(2, REVERSED) }),
+    );
+    const of1 = (t: ExportTables) => t.scores.filter((s) => s.race_id === raceId(t, 1));
+    // Model, news and championship order for two stages, and the grid, which needs no model odds.
+    expect(of1(both)).toHaveLength(7);
+    expect(of1(both)).toEqual(of1(run(first)));
+  });
+
   it("add a reserve as the database does: once, for the team named, with the default ratings", () => {
     const codes = LINEUP.map((c) => (c === "BEA" ? "HIR" : c));
     const base = request(1, "post_quali");
@@ -358,6 +390,21 @@ describe.skipIf(!existsSync(BACKUP) || !existsSync(REQUESTS))("weekend folders",
         { news: { fetched_at: "2027-03-11T09:00:00Z", rows: [story(t, 1, { team_id: "x" })] } },
         /2027-01\/news\.json: .*unknown team/,
       ],
+      [
+        "a story names a driver who is not on its team",
+        "2027-01",
+        {
+          news: {
+            fetched_at: "2027-03-11T09:00:00Z",
+            rows: [
+              story(t, 1, {
+                driver_id: t.drivers.find((d) => d.team_id !== story(t, 1).team_id)?.id ?? null,
+              }),
+            ],
+          },
+        },
+        /2027-01\/news\.json: .*not on that team/,
+      ],
     ];
     it.each(bad)("%s", (_, name, files, error) => {
       expect(() => checkWeekend(name, files, backup())).toThrow(error);
@@ -368,6 +415,18 @@ describe.skipIf(!existsSync(BACKUP) || !existsSync(REQUESTS))("weekend folders",
       mkdirSync(path.join(dir, "2027-01"));
       writeFileSync(path.join(dir, "2027-01", "results.json"), "{");
       expect(() => readWeekends(dir, backup())).toThrow(/2027-01\/results\.json: /);
+    });
+
+    it("a file is not where or what the reader expects", () => {
+      const dir = mkdtempSync(path.join(tmpdir(), "weekends-"));
+      mkdirSync(path.join(dir, "2027-01"));
+      writeFileSync(path.join(dir, ".gitkeep"), "");
+      expect(readWeekends(dir, backup())).toHaveLength(1);
+      writeFileSync(path.join(dir, "2027-01", "results.JSON"), "{}");
+      expect(() => readWeekends(dir, backup())).toThrow(/2027-01\/results\.JSON: not a \.json/);
+      const flat = mkdtempSync(path.join(tmpdir(), "weekends-"));
+      writeFileSync(path.join(flat, "results.json"), "{}");
+      expect(() => readWeekends(flat, backup())).toThrow(/results\.json: not a <season>-<round>/);
     });
   });
 
