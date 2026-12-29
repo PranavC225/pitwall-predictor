@@ -310,6 +310,29 @@ describe("the best strategy per driver", () => {
     expect(button()).toHaveTextContent("Compare strategies");
   });
 
+  it("stops its workers on Reset and when the page is left", async () => {
+    await open();
+    const signal = (call: number) => compare.mock.calls[call]![2] as AbortSignal;
+    fireEvent.click(button());
+    await waitFor(() => expect(compare).toHaveBeenCalledTimes(1));
+    expect(signal(0).aborted).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    expect(signal(0).aborted).toBe(true);
+    fireEvent.click(button());
+    await waitFor(() => expect(compare).toHaveBeenCalledTimes(2));
+    expect(signal(1).aborted).toBe(false);
+    cleanup();
+    expect(signal(1).aborted).toBe(true);
+  });
+
+  it("can be scrolled sideways with the keyboard", async () => {
+    await open();
+    await compared();
+    const area = screen.getByRole("region", { name: /scrolls sideways/ });
+    expect(area).toContainElement(table());
+    expect(area).toHaveAttribute("tabindex", "0");
+  });
+
   it("cannot run with a lap outside the race, and reports a failed run", async () => {
     await open();
     setLap("Safety car on lap", "999");

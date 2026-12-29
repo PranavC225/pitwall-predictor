@@ -99,4 +99,10 @@ describe("namedBest", () => {
     const wildAhead = wild.map((f, i) => (i % 25 === 0 ? 1 : f)); // a higher gain than steady only by its spread
     expect(namedBest(always(5), [steady, wildAhead])).toEqual([0]);
   });
+
+  it("asks more of a gain than one lone try would need, since the best of four is picked", () => {
+    const ahead = (races: number) => always(5).map((f, s) => (s < races ? f - 1 : f));
+    expect(namedBest(always(5), [ahead(4)])).toEqual([]); // 2.04 standard errors
+    expect(namedBest(always(5), [ahead(6)])).toEqual([0]); // 2.53
+  });
 });

@@ -29,7 +29,7 @@ export function raceSimulationInputs(
 }
 
 /** One job in a Web Worker, in both builds: seconds of simulation stay off the page and off the server. */
-function inWorker<T>(job: SimulationJob): Promise<T> {
+function inWorker<T>(job: SimulationJob, signal?: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./sim.worker.ts", import.meta.url), { type: "module" });
     worker.onmessage = (e: MessageEvent<T>) => {
@@ -40,6 +40,10 @@ function inWorker<T>(job: SimulationJob): Promise<T> {
       worker.terminate();
       reject(new Error(e.message));
     };
+    signal?.addEventListener("abort", () => {
+      worker.terminate();
+      reject(signal.reason);
+    });
     worker.postMessage(job);
   });
 }
@@ -47,23 +51,31 @@ function inWorker<T>(job: SimulationJob): Promise<T> {
 export const simulateInWorker = (inputs: SimulationInputs, params: LabParams) =>
   inWorker<LabResult>({ inputs, params });
 
-/** Every driver's preset strategies compared, the drivers shared out over a few workers. */
+/** Every driver's preset strategies compared, the drivers shared out over a few workers. All of them stop when the
+ * signal aborts or one of them fails. */
 export async function compareInWorkers(
   inputs: SimulationInputs,
   params: LabParams,
+  signal: AbortSignal,
 ): Promise<StrategyGains[]> {
+  signal.throwIfAborted();
   const codes = inputs.field.map((f) => f.code);
   const workers = Math.min(4, navigator.hardwareConcurrency || 2, codes.length);
-  const parts = await Promise.all(
-    Array.from({ length: workers }, (_, w) =>
-      inWorker<StrategyGains[]>({
-        inputs,
-        params,
-        compare: codes.filter((_code, i) => i % workers === w),
-      }),
-    ),
-  );
-  return parts.flat();
+  const stop = new AbortController();
+  signal.addEventListener("abort", () => stop.abort(signal.reason));
+  try {
+    const parts = await Promise.all(
+      Array.from({ length: workers }, (_, w) =>
+        inWorker<StrategyGains[]>(
+          { inputs, params, compare: codes.filter((_code, i) => i % workers === w) },
+          stop.signal,
+        ),
+      ),
+    );
+    return parts.flat();
+  } finally {
+    stop.abort();
+  }
 }
 
 export const simulatePastInWorker = (pastRace: ReplayRace) =>

@@ -412,7 +412,11 @@ export interface StrategyGains {
   best: StrategyId[]; // none when no gain is beyond chance, several when chance cannot tell them apart
 }
 
-/** The mean of before - after over races run on the same draws, and 1.96 standard errors of it. */
+/** Standard errors a gain must exceed. With four presets tried, the chance that any of them passes without a real
+ * gain is at most about 5% per driver: 1.25% one-sided for each. */
+const GAIN_ERRORS = 2.24;
+
+/** The mean of before - after over races run on the same draws, and the size that chance alone can give it. */
 function pairedGain(before: number[], after: number[]): { gain: number; margin: number } {
   const n = before.length;
   let [sum, squares] = [0, 0];
@@ -422,7 +426,7 @@ function pairedGain(before: number[], after: number[]): { gain: number; margin: 
     squares += diff * diff;
   }
   const gain = sum / n;
-  return { gain, margin: 1.96 * Math.sqrt(Math.max(0, squares / n - gain * gain) / n) };
+  return { gain, margin: GAIN_ERRORS * Math.sqrt(Math.max(0, squares / n - gain * gain) / n) };
 }
 
 /** Which plans to name as best, given one driver's finish in every race under standard and under each plan. */
