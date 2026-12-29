@@ -1,8 +1,12 @@
 import { createHash } from "node:crypto";
 import { championshipOrder, isModelVersion, type DriverInput } from "@/lib/model";
+import type { Reserve } from "@/lib/lineup-core";
+import { skipExistingNews } from "@/lib/news-core";
 import { planRace } from "@/lib/predict-core";
+import type { ResultEntry } from "@/lib/results-core";
 import { circuitOutline, type Track } from "@/lib/tracks";
 import type { StaticTables, TableName } from "./static";
+import type { Weekend } from "./weekends";
 
 /** One file of the model's publish output (`pitwall_model publish --dry-run`): an ingest request body. */
 export type ModelRequest = {
@@ -24,7 +28,7 @@ export type ModelRequest = {
       field_mean: number;
     }[];
   }[];
-  reserves?: unknown[];
+  reserves?: Reserve[];
 };
 
 export type ExportTables = { [T in TableName]: StaticTables[T][] };
@@ -38,26 +42,29 @@ export function stableId(...parts: string[]): string {
 }
 
 /** Timestamps as PostgREST returns them: ISO 8601 with a +00:00 offset (docs/MIGRATION.md, file contract). */
-export const pgTime = (t: string): string => t.replace(/Z$/, "+00:00");
+export const pgTime = (t: string): string => t.replace(/(\.0+)?Z$/, "+00:00");
 
 const byId = <T extends { id: string }>(a: T, b: T) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 /**
- * The app's tables after the model's requests were stored, computed without the database: for each request what
- * ingest_predictions does (drop the race's rows for that stage, store the base odds and factors), then for each
- * race touched what runPredict and replace_race_predictions do (news odds, placeholder odds and scores from
- * planRace). Ids and timestamps come from the inputs only, so the same inputs give the same files.
+ * The app's tables after the model's requests and the race weekends' files were stored, computed without the
+ * database: for each file what the app's endpoint does with it (ingest_predictions, ingest_results, the news and
+ * weather writes), then for every race with an input what runPredict and replace_race_predictions do (news odds,
+ * placeholder odds and scores from planRace). Everything is stored before any race is planned, so a corrected
+ * result also re-scores the later rounds. Ids and timestamps come from the inputs only, so the same inputs give
+ * the same files.
+ *
+ * `requests` is one publish run, the pre-season set: one model version. A weekend's requests have their own.
  */
 export function applyModelRequests(
   backup: ExportTables,
   odds: { race_id: string; driver_id: string; p_win: number; p_podium: number }[],
   requests: ModelRequest[],
+  weekends: Weekend[] = [],
 ): ExportTables {
   if (requests.length === 0) throw new Error("no model requests");
   const versions = new Set(requests.map((r) => r.model_version));
   if (versions.size !== 1) throw new Error(`mixed model versions: ${[...versions].join(", ")}`);
-  const [version] = versions;
-  if (!isModelVersion(version)) throw new Error(`not a pitwall-model version: ${version}`);
 
   const out: ExportTables = { ...backup };
   const raceByRound = new Map(out.races.map((r) => [`${r.season}-${r.round}`, r]));
@@ -71,24 +78,67 @@ export function applyModelRequests(
     factors = factors.filter((f) => !gone.has(f.prediction_id));
   };
 
-  const touched: string[] = [];
+  /** The time of the newest input of each race touched. */
+  const touched = new Map<string, string>();
+  const touch = (raceId: string, at: string) => {
+    if (at > (touched.get(raceId) ?? "")) touched.set(raceId, at);
+  };
+  const raceOf = (season: number, round: number) => {
+    const race = raceByRound.get(`${season}-${round}`);
+    if (!race) throw new Error(`no race for season ${season} round ${round}`);
+    return race;
+  };
+  const driverOf = (round: number, code: string) => {
+    const driver = driverByCode.get(code);
+    if (!driver) throw new Error(`round ${round}: unknown driver code ${code}`);
+    return driver;
+  };
+
+  // store_reserves: a new driver gets the column defaults, a known reserve only the number.
+  const storeReserves = (round: number, reserves: Reserve[] = []) => {
+    for (const r of reserves) {
+      const team = out.teams.find((t) => t.name === r.team);
+      if (!team)
+        throw new Error(`round ${round}: reserve ${r.driver_code}: no team named ${r.team}`);
+      const have = driverByCode.get(r.driver_code);
+      if (have && !have.is_reserve)
+        throw new Error(`round ${round}: reserve ${r.driver_code} is on the season line-up`);
+      driverByCode.set(
+        r.driver_code,
+        have
+          ? { ...have, number: r.driver_number }
+          : {
+              id: stableId("driver", r.driver_code),
+              code: r.driver_code,
+              name: r.full_name,
+              number: r.driver_number,
+              team_id: team.id,
+              driver_skill: 0.5,
+              experience: 0.5,
+              wet_skill: 0.5,
+              last_season_position: null,
+              is_reserve: true,
+            },
+      );
+    }
+  };
+
   const seen = new Set<string>();
-  for (const req of requests) {
-    const race = raceByRound.get(`${req.season}-${req.round}`);
-    if (!race) throw new Error(`no race for season ${req.season} round ${req.round}`);
+  const storeRequest = (req: ModelRequest) => {
+    if (!isModelVersion(req.model_version))
+      throw new Error(`not a pitwall-model version: ${req.model_version}`);
+    const race = raceOf(req.season, req.round);
     const key = `${race.id}|${req.stage}`;
     if (seen.has(key)) throw new Error(`two requests for round ${req.round} ${req.stage}`);
     seen.add(key);
-    // store_reserves would add drivers; the export has no way to and the 2027 pre-season requests have none.
-    if (req.reserves && req.reserves.length > 0)
-      throw new Error(`round ${req.round}: reserves are not supported by the export`);
+    storeReserves(req.round, req.reserves);
 
     // ingest_predictions: every prediction of this race and stage goes, whatever its variant.
     dropPredictions((p) => p.race_id === race.id && p.stage === req.stage);
     const at = pgTime(req.generated_at);
+    touch(race.id, at);
     for (const d of req.drivers) {
-      const driver = driverByCode.get(d.driver_code);
-      if (!driver) throw new Error(`round ${req.round}: unknown driver code ${d.driver_code}`);
+      const driver = driverOf(req.round, d.driver_code);
       const id = stableId(race.id, req.stage, "base", driver.id);
       predictions.push({
         id,
@@ -114,16 +164,87 @@ export function applyModelRequests(
           field_mean: f.field_mean,
         });
     }
-    if (!touched.includes(race.id)) touched.push(race.id);
-  }
+  };
 
-  // runPredict(race.id) for each race touched, as the ingest endpoint calls it after storing.
-  const now = pgTime(
-    requests
-      .map((r) => r.generated_at)
-      .sort()
-      .at(-1) ?? "",
-  );
+  // ingest_results: both sessions are replaced; no sprint list clears the sprint.
+  const storeResults = (w: Weekend) => {
+    if (!w.results) return;
+    const race = raceOf(w.season, w.round);
+    storeReserves(w.round, w.results.reserves);
+    const rows = (session: "race" | "sprint", entries: ResultEntry[]) =>
+      entries.map((e) => {
+        const driver = driverOf(w.round, e.driver_code);
+        return {
+          id: stableId(race.id, session, driver.id),
+          race_id: race.id,
+          driver_id: driver.id,
+          grid_position: e.grid,
+          finish_position: e.finish_position,
+          status: e.status,
+          points: e.points,
+          is_sample: false,
+        };
+      });
+    const others = <T extends { race_id: string }>(t: T[]) =>
+      t.filter((r) => r.race_id !== race.id);
+    out.results = [...others(out.results), ...rows("race", w.results.race)];
+    out.sprint_results = [...others(out.sprint_results), ...rows("sprint", w.results.sprint ?? [])];
+  };
+
+  // The news job: a story is stored once per team, whichever race found it first.
+  const storeNews = (w: Weekend) => {
+    if (!w.news) return;
+    const race = raceOf(w.season, w.round);
+    const at = pgTime(w.news.fetched_at);
+    touch(race.id, at);
+    const driverIds = new Set([...driverByCode.values()].map((d) => d.id));
+    for (const n of w.news.rows)
+      if (n.driver_id !== null && !driverIds.has(n.driver_id))
+        throw new Error(`round ${w.round}: ${n.source_url} names an unknown driver`);
+    const { fresh } = skipExistingNews(w.news.rows, out.news_events);
+    out.news_events = [
+      ...out.news_events,
+      ...fresh.map((n) => ({
+        ...n,
+        id: stableId("news", n.source_url, n.team_id),
+        impact: 0,
+        published_at: pgTime(n.published_at),
+      })),
+    ];
+    out.races = out.races.map((r) => (r.id === race.id ? { ...r, news_fetched_at: at } : r));
+  };
+
+  const storeWeather = (w: Weekend) => {
+    if (!w.weather) return;
+    const race = raceOf(w.season, w.round);
+    const at = pgTime(w.weather.fetched_at);
+    touch(race.id, at);
+    out.weather = [
+      ...out.weather.filter((r) => r.race_id !== race.id),
+      ...w.weather.sessions.map((s) => ({
+        ...s,
+        id: stableId(race.id, "weather", s.session),
+        race_id: race.id,
+        is_sample: false,
+        updated_at: at,
+      })),
+    ];
+  };
+
+  for (const req of requests) storeRequest(req);
+  // In round order, whatever order they come in: the first round to find a story keeps it.
+  for (const w of [...weekends].sort((a, b) => a.season - b.season || a.round - b.round)) {
+    for (const req of w.requests) storeRequest(req);
+    storeResults(w);
+    storeNews(w);
+    storeWeather(w);
+  }
+  out.drivers = [...driverByCode.values()];
+
+  // runPredict(race.id) for each race touched, as the endpoints call it after storing, and for each race with a
+  // result, whose championship score depends on the rounds before it.
+  for (const r of out.results) if (!touched.has(r.race_id)) touched.set(r.race_id, "");
+  const newest = [...touched.values()].sort().at(-1) ?? "";
   const teamById = new Map(out.teams.map((t) => [t.id, t]));
   const circuitById = new Map(out.circuits.map((c) => [c.id, c]));
   const inputs: DriverInput[] = [];
@@ -139,7 +260,8 @@ export function applyModelRequests(
     });
   }
   const teamOfDriver = new Map(out.drivers.map((d) => [d.id, d.team_id]));
-  for (const raceId of touched) {
+  for (const [raceId, at] of touched) {
+    const now = at || newest;
     const race = out.races.find((r) => r.id === raceId);
     const circuit = race && circuitById.get(race.circuit_id);
     if (!race || !circuit) continue;
@@ -213,6 +335,12 @@ export function applyModelRequests(
   out.predictions = predictions.sort(byId);
   out.prediction_factors = factors.sort(byId);
   out.scores = scores.sort(byId);
+  // The backup's tables are sorted by id already.
+  out.drivers = out.drivers.sort(byId);
+  out.results = [...out.results].sort(byId);
+  out.sprint_results = [...out.sprint_results].sort(byId);
+  out.news_events = [...out.news_events].sort(byId);
+  out.weather = [...out.weather].sort(byId);
   return out;
 }
 

@@ -12,12 +12,12 @@ The live site changes only when Pranav merges the branch and pushes.
 
 Export
 
-- [ ] AC-1: The export is a full rebuild from the backup, the pre-season requests and one folder per round, `data/weekends/<season>-<NN>/` (`race_week.json`, `post_quali.json`, `results.json`, `news.json`, `weather.json`, each optional). It never reads its own earlier output. The same inputs give the same files.
-- [ ] AC-2: With no weekend folder the output is byte for byte what `public/data/` holds today, and the command in `preseason.yml` works unchanged.
-- [ ] AC-3: A round's requests and results pass the same checks as the app's endpoints (`validateIngest`, `validateResults`). A bad file stops the export and names the file. Nothing is written.
-- [ ] AC-4: Results fill the race's page and score the model, last season's order and the uniform guess for every stage that has model odds. A corrected result of round N also re-scores the later rounds that have a result.
-- [ ] AC-5: Reserve drivers in a request or a result are added as the database does it (`store_reserves`).
-- [ ] AC-6: The model version may differ between stages and rounds, not within the pre-season set.
+- [x] AC-1: The export is a full rebuild from the backup, the pre-season requests and one folder per round, `data/weekends/<season>-<NN>/` (`race_week.json`, `post_quali.json`, `results.json`, `news.json`, `weather.json`, each optional). It never reads its own earlier output. The same inputs give the same files.
+- [x] AC-2: With no weekend folder the output is byte for byte what `public/data/` holds today, and the command in `preseason.yml` works unchanged.
+- [x] AC-3: A round's requests and results pass the same checks as the app's endpoints (`validateIngest`, `validateResults`). A bad file stops the export and names the file. Nothing is written.
+- [x] AC-4: Results fill the race's page and score the model, the news variant and the baseline (championship order before qualifying, the grid after it) for every stage that has model odds. A corrected result of round N also re-scores the later rounds that have a result.
+- [x] AC-5: Reserve drivers in a request or a result are added as the database does it (`store_reserves`).
+- [x] AC-6: The model version may differ between stages and rounds, not within the pre-season set.
 
 Weekend scripts
 
@@ -46,7 +46,7 @@ Out of scope: installing a cron job or a GitHub Actions workflow (documented, Pr
 
 Each step: failing test first, then code, then the checks. After steps 1, 2, 3 and 4 the `reviewer` agent reads the change and its findings are handled before the next step.
 
-- [ ] 1. Export: weekend folders, results, scores, reserves, news and weather input in `src/lib/data/export.ts` and `scripts/static/export-data.ts` (AC-1 to AC-6).
+- [x] 1. Export: weekend folders, results, scores, reserves, news and weather input in `src/lib/data/export.ts` and `scripts/static/export-data.ts` (AC-1 to AC-6).
 - [ ] 2. Weekend scripts: static target, no-change rule, freeze (AC-7 to AC-9).
 - [ ] 3. Weather and news commands (AC-10, AC-11).
 - [ ] 4. After-session script: what is due, checks, commit, push, tested against a local bare repo (AC-12, AC-13).
