@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DriverLink } from "@/components/entity-links";
 import { Button } from "@/components/ui/button";
 import type { DriverLite } from "@/lib/queries";
@@ -38,10 +38,14 @@ export function StrategyComparison({
   drivers: DriverLite[];
   disabled: boolean;
 }) {
+  // Reset and leaving the page both unmount this, which stops a running comparison.
+  const running = useRef<AbortController | null>(null);
+  useEffect(() => () => running.current?.abort(), []);
   const comparison = useMutation({
     mutationFn: async (asked: LabParams) => {
       if (!inputs) throw new Error("Simulator settings not loaded");
-      return compareInWorkers(inputs, asked);
+      running.current = new AbortController();
+      return compareInWorkers(inputs, asked, running.current.signal);
     },
   });
   // The last finished comparison stays on screen while the next one runs.
@@ -98,7 +102,12 @@ export function StrategyComparison({
       )}
       {shown && (
         <>
-          <div className="panel mt-3 overflow-x-auto">
+          <div
+            className="panel mt-3 overflow-x-auto"
+            role="region"
+            aria-label="Best strategy table, scrolls sideways"
+            tabIndex={0}
+          >
             <table className="w-full min-w-[36rem] text-sm" aria-labelledby="best-strategy-heading">
               <thead>
                 <tr className="border-b border-border text-left text-xs text-muted-foreground">
@@ -159,9 +168,9 @@ export function StrategyComparison({
           <p className="mt-2 px-1 text-xs text-muted-foreground">
             Places gained (+) or lost (−) in the average finish against the driver's standard
             strategy, which draws a plan from past races. A strategy is named best only when its
-            gain is larger than chance alone can make for that driver (at most about{" "}
-            {margin.toFixed(2)} places in this table, less for some drivers). Of those, the ones
-            that chance cannot tell apart are named together.
+            gain is larger than chance alone can make with four strategies tried for that driver (at
+            most about {margin.toFixed(2)} places in this table, less for some drivers). Of those,
+            the ones that chance cannot tell apart are named together.
           </p>
         </>
       )}

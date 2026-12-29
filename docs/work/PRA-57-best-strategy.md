@@ -1,6 +1,6 @@
 # PRA-57: Best strategy per driver in the strategy lab
 
-Linear: PRA-57 | Branch: feat/PRA-57-best-strategy | Status: In review
+Linear: PRA-57 | Branch: feat/PRA-57-best-strategy | Status: Done
 
 ## Intent
 
@@ -29,4 +29,5 @@ Out of scope: applying the best strategy to the controls, keeping the table in t
 - Measured before building, 1,000 races per plan on one thread (22 drivers, 89 runs): 16 to 21 s for Bahrain, Hungary, Monza and Monaco. The best plan beat standard by more than chance for 21 or 22 of the 22 drivers.
 - At Monaco one-stop and two-stop are within chance of each other, also with 2,000 races, which is why more than one plan can be named.
 - Only differences from standard are shown. The simulator ranks drivers in its own way, so its own win odds or average finishes would contradict the stored prediction.
+- PRA-58, after the review: the limit for chance went from 1.96 to 2.24 standard errors, because the best of four is picked (at most about 5% per driver instead of 10%). Leaving the lab, Reset or a failed worker now stops all workers of a comparison.
 - Measured after building, in the static build in headless Chromium with 4 workers: 5.9 to 6.4 s for 22 drivers.
