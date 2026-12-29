@@ -4,12 +4,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { LabParams, LabResult } from "@/lib/simulate-core";
+import type { LabParams, LabResult, StrategyGains } from "@/lib/simulate-core";
 
-const { simulate } = vi.hoisted(() => ({ simulate: vi.fn() }));
+const { simulate, compare } = vi.hoisted(() => ({ simulate: vi.fn(), compare: vi.fn() }));
 vi.mock("@/lib/use-simulate", async (original) => ({
   ...(await original<typeof import("@/lib/use-simulate")>()),
   simulateInWorker: simulate,
+  compareInWorkers: compare,
 }));
 vi.mock("@tanstack/react-router", async (original) => ({
   ...(await original<typeof import("@tanstack/react-router")>()),
@@ -222,5 +223,101 @@ describe("the lab's controls", () => {
     expect(lap).toHaveAttribute("aria-invalid", "true");
     expect(lap).toHaveAccessibleDescription(/^Choose a lap from 2 to \d+\.$/);
     expect(runButton()).toBeDisabled();
+  });
+});
+
+describe("the best strategy per driver", () => {
+  let finishCompare: (rows: StrategyGains[]) => void;
+  let failCompare: (error: Error) => void;
+  beforeEach(() => {
+    compare.mockReset();
+    compare.mockImplementation(
+      () =>
+        new Promise<StrategyGains[]>((resolve, reject) => {
+          finishCompare = resolve;
+          failCompare = reject;
+        }),
+    );
+  });
+  const button = () => screen.getByRole("button", { name: /^(Compare strategies|Comparing…)$/ });
+  const table = () => screen.getByRole("table", { name: /strategy per driver/i });
+  const rows = (): StrategyGains[] => {
+    const gains = [
+      { id: "one_stop" as const, gain: 0.8, margin: 0.1 },
+      { id: "two_stop" as const, gain: 0.76, margin: 0.1 },
+      { id: "undercut" as const, gain: -0.3, margin: 0.1 },
+      { id: "long_first" as const, gain: -0.01, margin: 0.1 },
+    ];
+    const [a, b, c] = stored().map((p) => codeOf(p.driver_id)) as [string, string, string];
+    return [
+      { code: c, gains, best: [] },
+      { code: b, gains, best: ["one_stop", "two_stop"] },
+      { code: a, gains, best: ["one_stop"] },
+    ];
+  };
+  async function compared() {
+    fireEvent.click(button());
+    await waitFor(() => expect(compare).toHaveBeenCalled());
+    await act(async () => finishCompare(rows()));
+  }
+
+  it("lists the drivers in the order of the prediction, with the best plan and every gain", async () => {
+    await open();
+    await compared();
+    const [, first, second, third] = within(table()).getAllByRole("row");
+    expect(first).toHaveTextContent(codeOf(stored()[0]!.driver_id));
+    expect(
+      within(first!)
+        .getAllByRole("cell")
+        .map((c) => c.textContent),
+    ).toEqual(["One-stop", "+0.8", "+0.8", "−0.3", "0.0"]);
+    expect(second).toHaveTextContent("One-stop or Two-stop");
+    expect(third).toHaveTextContent("No clear gain");
+  });
+
+  it("keeps the focus on the button while it runs, and starts one run only", async () => {
+    await open();
+    button().focus();
+    fireEvent.click(button());
+    await waitFor(() => expect(button()).toHaveTextContent("Comparing…"));
+    expect(button()).toHaveFocus();
+    fireEvent.click(button());
+    await act(async () => finishCompare(rows()));
+    expect(compare).toHaveBeenCalledTimes(1);
+    expect(simulate).not.toHaveBeenCalled();
+  });
+
+  it("is out of date once a setting changes, and not when it is set back", async () => {
+    await open();
+    await compared();
+    expect(screen.queryByText(/^Out of date/)).toBeNull();
+    setLap("Safety car on lap", "30");
+    expect(screen.getByText(/^Out of date/)).toBeInTheDocument();
+    setLap("Safety car on lap", "");
+    expect(screen.queryByText(/^Out of date/)).toBeNull();
+  });
+
+  it("is dropped by Reset, also while it runs", async () => {
+    await open();
+    await compared();
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    expect(screen.queryByRole("table", { name: /strategy per driver/i })).toBeNull();
+    fireEvent.click(button());
+    await waitFor(() => expect(compare).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    await act(async () => finishCompare(rows()));
+    expect(screen.queryByRole("table", { name: /strategy per driver/i })).toBeNull();
+    expect(button()).toHaveTextContent("Compare strategies");
+  });
+
+  it("cannot run with a lap outside the race, and reports a failed run", async () => {
+    await open();
+    setLap("Safety car on lap", "999");
+    expect(button()).toBeDisabled();
+    setLap("Safety car on lap", "20");
+    fireEvent.click(button());
+    await waitFor(() => expect(compare).toHaveBeenCalled());
+    await act(async () => failCompare(new Error("worker")));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The comparison didn't run");
   });
 });

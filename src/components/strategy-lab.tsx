@@ -7,6 +7,7 @@ import { LapChart, type ChartDriver } from "@/components/lap-chart";
 import { OddsRow } from "@/components/odds-row";
 import { PlanEditor } from "@/components/plan-editor";
 import { RunModelButton } from "@/components/run-model-button";
+import { StrategyComparison } from "@/components/strategy-comparison";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -189,6 +190,7 @@ export function StrategyLab({
   });
   // The last finished run with the settings it was for: it stays on screen while the next one runs.
   const [run, setRun] = useState<{ params: LabParams; result: LabResult } | null>(null);
+  const [resets, setResets] = useState(0);
   const resultsHeading = useRef<HTMLHeadingElement>(null);
   const noSimulator = settings.isSuccess && settings.data === null;
 
@@ -301,6 +303,7 @@ export function StrategyLab({
     setNSims(DEFAULT_SETUP.nSims);
     sim.reset();
     setRun(null);
+    setResets((n) => n + 1);
   };
   const setStrategy = (code: string, value: string) => {
     if (value === "custom") {
@@ -661,6 +664,13 @@ export function StrategyLab({
           differ from the stored odds: only the difference between the two runs is used. Simulated
           races run in your browser.
         </p>
+        <StrategyComparison
+          key={resets}
+          inputs={inputs}
+          params={params}
+          drivers={baseline.flatMap((b) => driverById.get(b.driver_id) ?? [])}
+          disabled={noSimulator || invalid}
+        />
       </section>
     </div>
   );
