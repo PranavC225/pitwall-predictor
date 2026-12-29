@@ -71,7 +71,7 @@ def test_post_quali_without_qualifying_stops(pre_race, tmp_path):
     out = tmp_path / 'collector'
     shutil.copytree(pre_race, out)
     (out / 'parquet' / 'jolpica' / 'qualifying' / '2026-03.parquet').unlink()
-    with pytest.raises(ValueError, match='no qualifying for 2026-03-beta'):
+    with pytest.raises(publish.NotOutYet, match='no qualifying for 2026-03-beta'):
         publish.live_grid(out, PRE_RACE, LINEUP)
 
 

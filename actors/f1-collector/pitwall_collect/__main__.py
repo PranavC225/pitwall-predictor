@@ -5,6 +5,9 @@
     python -m pitwall_collect collect --season 2023 --to-season 2026 --out data
     python -m pitwall_collect rebuild --season 2026 --round 3 --out data
     python -m pitwall_collect telemetry --season 2023 --to-season 2026 --out data [--dry-run]   # collected weekends
+
+collect exits 75 when Jolpica does not have the round or its session yet (try again later); any other failure is a
+traceback and exit 1.
 """
 
 import argparse
@@ -14,7 +17,10 @@ from pathlib import Path
 
 from . import collect, telemetry
 from .collect import WeekendReport
+from .jolpica import NotOutYet
 from .main import main
+
+NOT_OUT_YET = 75  # EX_TEMPFAIL in sysexits.h; scripts/weekend/ relies on it
 
 
 def _print(report: WeekendReport) -> None:
@@ -77,7 +83,11 @@ def cli(argv: list[str]) -> None:
     if args.command == 'collect' and args.before_race and args.round is None:
         parser.error('--before-race needs --round')
     if args.command == 'collect':
-        asyncio.run(_collect(args))
+        try:
+            asyncio.run(_collect(args))
+        except NotOutYet as error:
+            print(error, file=sys.stderr)
+            sys.exit(NOT_OUT_YET)
     elif args.round is None:
         parser.error('rebuild needs --round')
     else:

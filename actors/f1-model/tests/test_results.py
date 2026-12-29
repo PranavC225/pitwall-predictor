@@ -177,14 +177,14 @@ def test_an_unknown_position_text_stops_the_build():
 def test_no_result_yet_stops_and_writes_nothing(tmp_path, schema, capsys):
     out = write_weekend(tmp_path / 'collector')
     code = results.run(out, CALENDAR, LINEUP, schema, [1, 2], dry_run=True, out_dir=tmp_path / 'requests')
-    assert code == 1
+    assert code == publish.NOT_OUT_YET == 75  # the weekend scripts try again later; 1 is a failure
     assert not (tmp_path / 'requests').exists()
     assert 'no race result in the collector data for 2027 round 2 yet' in capsys.readouterr().out
 
 
 def test_a_sprint_weekend_without_its_sprint_result_stops(tmp_path, schema, capsys):
     out = write_weekend(tmp_path / 'collector', sprint=False)
-    assert results.run(out, CALENDAR, LINEUP, schema, [1], dry_run=True, out_dir=tmp_path / 'requests') == 1
+    assert results.run(out, CALENDAR, LINEUP, schema, [1], dry_run=True, out_dir=tmp_path / 'requests') == publish.NOT_OUT_YET
     assert 'no sprint result' in capsys.readouterr().out
 
 

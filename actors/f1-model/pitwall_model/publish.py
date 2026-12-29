@@ -32,9 +32,14 @@ TOP_FACTORS = 5
 SUM_TOLERANCE = 1e-6
 COVER_TOLERANCE = 1e-9
 RETRIES = 3
+NOT_OUT_YET = 75  # exit code: the collector does not have the session yet, try again later (scripts/weekend/)
 LOCAL_HOSTS = {'localhost', '127.0.0.1', '::1'}
 # Names this sender honestly; Cloudflare in front of the app refuses Python's default (error 1010).
 USER_AGENT = 'pitwall-model-publisher/1.0 (+https://github.com/PranavC225/pitwall-predictor)'
+
+
+class NotOutYet(ValueError):
+    """The collector's data has no row of a session this needs yet."""
 
 
 def load_schema(docs: Path) -> dict[str, Any]:
@@ -151,7 +156,7 @@ def live_grid(out: Path, race_id: str, lineup: pd.DataFrame) -> tuple[pd.DataFra
             return grid[['driver_id', 'position']].rename(columns={'position': 'grid'}), 'the OpenF1 starting grid'
     quali = features._weekend(out, 'jolpica', 'qualifying', race_id, ['driver_id', 'position'])
     if quali.empty:
-        raise ValueError(f'no qualifying for {race_id} in the collector data yet')
+        raise NotOutYet(f'no qualifying for {race_id} in the collector data yet')
     return (quali.rename(columns={'position': 'grid'}),
             "Jolpica's qualifying order (no OpenF1 starting grid yet, so grid penalties are not applied)")
 
@@ -331,7 +336,7 @@ def run(out: Path, calendar: pd.DataFrame, lineup: pd.DataFrame, schema: dict[st
             drivers = predict_race(out, tables, labels, history, race, entered, stage)
         except ValueError as error:
             print(f"round {race['round']} {row['name']}: {error}; nothing was written or sent.")
-            return 1
+            return NOT_OUT_YET if isinstance(error, NotOutYet) else 1
         request = build_request(race['season'], race['round'], stage, model_version, generated_at, drivers,
                                 reserves)
         errors = validate(json.loads(json.dumps(request)), schema, codes, known)

@@ -88,7 +88,7 @@ def build(out: Path, race: dict[str, Any], lineup: pd.DataFrame) -> dict[str, An
     for session in sessions:
         rows = _weekend(out, TABLES[session], season, round_number)
         if rows.empty:
-            raise ValueError(f'no {session} result in the collector data for {season} round {round_number} yet')
+            raise publish.NotOutYet(f'no {session} result in the collector data for {season} round {round_number} yet')
         found = set(rows['race_id'])
         if found != {race_id}:
             raise ValueError(f"the collector's {season} round {round_number} is {sorted(found)}, "
@@ -208,7 +208,7 @@ def run(out: Path, calendar: pd.DataFrame, lineup: pd.DataFrame, schema: dict[st
             request = build(out, race, lineup)
         except ValueError as error:
             print(f'{label}: {error}; nothing was written or sent.')
-            return 1
+            return publish.NOT_OUT_YET if isinstance(error, publish.NotOutYet) else 1
         errors = validate(json.loads(json.dumps(request)), schema, codes, sprint)
         if errors:
             print(f'{label}: fails local validation; nothing was written or sent.')
