@@ -253,6 +253,20 @@ await check("/lab#simulate", async (page) => {
   await page.getByLabel(/^Lap of stop 1 for /).fill("8");
   await run.click();
   await page.getByTestId("lap-chart").getByText("rain from lap 20").waitFor({ timeout: 15_000 });
+  // Every driver's strategies compared in several workers; the number of races in the controls is not part of it.
+  await page.getByRole("button", { name: "Compare strategies" }).click();
+  const best = page.getByRole("table", { name: "Best strategy per driver" });
+  await best.waitFor({ timeout: 60_000 });
+  const compared = await best.locator("tbody tr").count();
+  const listed = await page.getByTestId(/^odds-row-/).count();
+  if (compared !== listed) throw new Error(`${compared} of ${listed} drivers have a best strategy`);
+  const outOfDate = page.getByText("Out of date: the settings changed after this comparison.");
+  await page.getByLabel("Simulated races").click();
+  await page.getByRole("option", { name: "5,000" }).click();
+  if (await outOfDate.count())
+    throw new Error("the number of races puts the comparison out of date");
+  await page.getByLabel("Safety car on lap", { exact: true }).fill("13");
+  await outOfDate.waitFor();
 });
 // A linked past race opens on that race, names what happens at the chosen time, and is simulated in the browser.
 await check("/replay?race=2024-05", async (page) => {

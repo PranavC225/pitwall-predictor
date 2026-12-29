@@ -7,6 +7,7 @@ import {
   type LabParams,
   type LabResult,
   type SimulationInputs,
+  type StrategyGains,
 } from "./simulate-core";
 
 /** The lab's what-if inputs from the race page's data: what simulateRace reads for the public API. */
@@ -45,6 +46,25 @@ function inWorker<T>(job: SimulationJob): Promise<T> {
 
 export const simulateInWorker = (inputs: SimulationInputs, params: LabParams) =>
   inWorker<LabResult>({ inputs, params });
+
+/** Every driver's preset strategies compared, the drivers shared out over a few workers. */
+export async function compareInWorkers(
+  inputs: SimulationInputs,
+  params: LabParams,
+): Promise<StrategyGains[]> {
+  const codes = inputs.field.map((f) => f.code);
+  const workers = Math.min(4, navigator.hardwareConcurrency || 2, codes.length);
+  const parts = await Promise.all(
+    Array.from({ length: workers }, (_, w) =>
+      inWorker<StrategyGains[]>({
+        inputs,
+        params,
+        compare: codes.filter((_code, i) => i % workers === w),
+      }),
+    ),
+  );
+  return parts.flat();
+}
 
 export const simulatePastInWorker = (pastRace: ReplayRace) =>
   inWorker<SimulatedRace | null>({ pastRace });

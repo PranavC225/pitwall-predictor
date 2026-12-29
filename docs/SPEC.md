@@ -167,7 +167,8 @@ Decision: the simulator does not replace r3 at any stage. It is used for what-if
   - Intensity multiplies every wet effect (lost pace, `wet_skill`, extra safety cars) by 0.5, 1 or 1.5; 1 is the rain described above. These factors are assumed, not fitted.
   - The chosen safety car comes out in every simulated race, on top of the random ones. If one is already out on that lap, it stays out for a full period from there.
 - **Lap chart:** the lab draws one simulated race, the one whose finishing order is closest to the average finish over all of them, and labels it as an example. Beside each driver it shows the change in average finish against the baseline.
-- **Where it runs:** the lab runs it in a Web Worker in both builds, at most 5,000 races per side (about 3 seconds at Monaco). The public endpoint runs on the server, capped at 1,000.
+- **Best strategy per driver (29 December 2026):** the lab tries the four presets for each driver alone, under the lab's conditions and with rivals as set there, 1,000 races each on the same random draws. It shows the places gained in the average finish against that driver's standard strategy, not simulated odds. A best strategy is named only if its gain is beyond chance (1.96 standard errors of the paired differences), and strategies that chance cannot separate from it are named together.
+- **Where it runs:** the lab runs it in a Web Worker in both builds, at most 5,000 races per side (about 3 seconds at Monaco). The comparison of strategies is shared out over up to 4 workers. The public endpoint runs on the server, capped at 1,000.
 
 **Race replay (built 24 December 2026).** `/replay` plays the races since 2023 (92 of 93) from one file per race, `data/replay/<season>-<round>.json`, which `python -m pitwall_model replay-export` writes from the collected OpenF1 data. Miami 2025 is left out because its lap data is incomplete at the source.
 
@@ -244,7 +245,7 @@ Eight screens make up the prototype. The race page is the core one and should be
 | --- | --- | --- |
 | Season overview | 24-round calendar, sprint badges, venue map, favourite per race | races, circuits, predictions |
 | Race page | Track outline with corners; win and podium bars per driver; stage switcher; change since the last stage; top 3 reasons per driver; weather panel | predictions, prediction\_factors, weather |
-| Strategy lab | Strategy per driver or team, rain and safety-car sliders, odds updating live; the setup is kept in the address | `data/sim/` settings, race simulator in a Web Worker |
+| Strategy lab | Strategy per driver or team, rain and safety-car sliders, odds updating live, best strategy per driver; the setup is kept in the address | `data/sim/` settings, race simulator in a Web Worker |
 | Race replay | A race since 2023 moving on its track outline, with the running order, a timeline of safety cars, red flags and pit stops, and a switch to one simulated race | `data/replay/`, `data/tracks/`, `data/corners.json`, race simulator in a Web Worker |
 | Qualifying comparison | Two drivers' fastest qualifying laps of a 2023–2026 session: speed, throttle, brake and time gap over distance, lap and sector times, and both cars on the track outline | `public/data/quali/`, `data/tracks/`, `data/corners.json` |
 | News and upgrades | Per-team feed with extracted events and the odds each one moved; filter by team, type, and real or sample items | news\_events |

@@ -23,12 +23,16 @@ export const STRATEGIES = [
   { id: "long_first", label: "Long first stint" },
 ] as const;
 export type StrategyId = (typeof STRATEGIES)[number]["id"];
+/** The strategies that are one plan or one change of plan; standard is a draw from past races, their reference. */
+export const PRESETS = STRATEGIES.filter((s) => s.id !== "standard");
 
 /** The most simulated races a what-if runs, whatever n_sims asks for (it runs twice this many). In the lab's Web
  * Worker 5,000 takes about 3 seconds at Monaco, the longest race. */
 export const MAX_SIMS = 5000;
 /** The public API's cap: its work lands on the server, per request and without sign-in. */
 export const SERVER_MAX_SIMS = 1000;
+/** Simulated races behind each strategy of each driver in the lab's comparison (89 runs of this many for 22 cars). */
+export const BEST_SIMS = 1000;
 
 /** A driver's published odds for the race and stage, with the code and wet skill the simulator needs. */
 export interface StoredOdds {
@@ -256,29 +260,18 @@ function storedOdds(field: StoredOdds[]): SimResult[] {
   }));
 }
 
-/** Both sides of a what-if, on the same random draws; at the baseline they are one run. */
-function runBoth(inputs: SimulationInputs, settings: SimSettings, params: LabParams): Runs {
-  const { field, baseline } = inputs;
-  const n = Math.min(Math.max(1, params.n_sims), MAX_SIMS);
+const wetSkills = (field: StoredOdds[], settings: SimSettings): number[] => {
   const byCode = new Map(field.map((f) => [f.code, f]));
-  const wetSkill = settings.drivers.map(
-    (d) => byCode.get(d.driver_code)?.wet_skill ?? WET_SKILL_REF,
-  );
-  const seed = hashString(`${inputs.seedKey}|${n}`);
-  const hazard = settings.params.sc_hazard;
-  const baseRun: RunSettings = {
-    rainProb: baseline.rain_prob,
-    wetSkill,
-    scHazard: hazard,
-    strategies: [],
-  };
-  const base = runRaces(settings, baseRun, n, seed);
-  if (isBaseline(params, baseline)) return { n, seed, run: baseRun, base, changed: base };
-  const run: RunSettings = {
+  return settings.drivers.map((d) => byCode.get(d.driver_code)?.wet_skill ?? WET_SKILL_REF);
+};
+
+/** The user's side of a what-if: the lab's settings as the engine takes them. */
+function userRun(inputs: SimulationInputs, settings: SimSettings, params: LabParams): RunSettings {
+  return {
     rainProb: params.rain_prob,
-    wetSkill,
-    scHazard: same(params.sc_prob, baseline.sc_prob)
-      ? hazard
+    wetSkill: wetSkills(inputs.field, settings),
+    scHazard: same(params.sc_prob, inputs.baseline.sc_prob)
+      ? settings.params.sc_hazard
       : scHazard(params.sc_prob, settings.laps),
     strategies: settings.drivers.map((d) => params.strategies[d.driver_code]),
     stints: settings.drivers.map((d) => params.stints?.[d.driver_code]),
@@ -286,6 +279,22 @@ function runBoth(inputs: SimulationInputs, settings: SimSettings, params: LabPar
     rainIntensity: params.rain_intensity,
     scLap: params.sc_lap,
   };
+}
+
+/** Both sides of a what-if, on the same random draws; at the baseline they are one run. */
+function runBoth(inputs: SimulationInputs, settings: SimSettings, params: LabParams): Runs {
+  const { field, baseline } = inputs;
+  const n = Math.min(Math.max(1, params.n_sims), MAX_SIMS);
+  const seed = hashString(`${inputs.seedKey}|${n}`);
+  const baseRun: RunSettings = {
+    rainProb: baseline.rain_prob,
+    wetSkill: wetSkills(field, settings),
+    scHazard: settings.params.sc_hazard,
+    strategies: [],
+  };
+  const base = runRaces(settings, baseRun, n, seed);
+  if (isBaseline(params, baseline)) return { n, seed, run: baseRun, base, changed: base };
+  const run = userRun(inputs, settings, params);
   return { n, seed, run, base, changed: runRaces(settings, run, n, seed) };
 }
 
@@ -390,6 +399,87 @@ export function labRun(inputs: SimulationInputs, params: LabParams): LabResult {
         .sort((a, b) => a.finish - b.finish),
     },
   };
+}
+
+/** What each preset strategy does for one driver, against that driver's standard strategy. */
+export interface StrategyGains {
+  code: string;
+  gains: {
+    id: StrategyId;
+    gain: number; // places gained in the average finish: positive is further up
+    margin: number; // the gain that chance alone can make
+  }[];
+  best: StrategyId[]; // none when no gain is beyond chance, several when chance cannot tell them apart
+}
+
+/** The mean of before - after over races run on the same draws, and 1.96 standard errors of it. */
+function pairedGain(before: number[], after: number[]): { gain: number; margin: number } {
+  const n = before.length;
+  let [sum, squares] = [0, 0];
+  for (let s = 0; s < n; s++) {
+    const diff = before[s]! - after[s]!;
+    sum += diff;
+    squares += diff * diff;
+  }
+  const gain = sum / n;
+  return { gain, margin: 1.96 * Math.sqrt(Math.max(0, squares / n - gain * gain) / n) };
+}
+
+/** Which plans to name as best, given one driver's finish in every race under standard and under each plan. */
+export function namedBest(standard: number[], plans: number[][]): number[] {
+  const gains = plans.map((p) => pairedGain(standard, p));
+  const top = gains.reduce((best, g, i) => (g.gain > gains[best]!.gain ? i : best), 0);
+  if (!(gains[top]!.gain > gains[top]!.margin)) return [];
+  return plans.flatMap((plan, i) => {
+    const behind = pairedGain(plan, plans[top]!);
+    return i === top || behind.gain <= behind.margin ? [i] : [];
+  });
+}
+
+/** Every preset strategy tried by each of these drivers alone: rivals and conditions stay as the lab has them, and
+ * the driver's own strategy or plan there is left out. All runs share their draws, so any split of the drivers
+ * gives the same rows. */
+export function strategyGains(
+  inputs: SimulationInputs,
+  params: LabParams,
+  codes: string[],
+): StrategyGains[] {
+  const { settings } = inputs;
+  if (!settings) return [];
+  const seed = hashString(`${inputs.seedKey}|${BEST_SIMS}`);
+  const d = settings.drivers.length;
+  const run = userRun(inputs, settings, params);
+  let labStats: RunStats | null = null;
+  return codes.flatMap((code) => {
+    const car = settings.drivers.findIndex((x) => x.driver_code === code);
+    if (car < 0) return [];
+    const finishes = (strategy: StrategyId): number[] => {
+      // The lab's own settings are one of the cases for every driver without a custom plan: run once for all.
+      const asSet = !run.stints?.[car] && (run.strategies[car] ?? "standard") === strategy;
+      const stats = asSet
+        ? (labStats ??= runRaces(settings, run, BEST_SIMS, seed))
+        : runRaces(
+            settings,
+            {
+              ...run,
+              strategies: run.strategies.map((s, i) => (i === car ? strategy : s)),
+              stints: (run.stints ?? []).map((s, i) => (i === car ? undefined : s)),
+            },
+            BEST_SIMS,
+            seed,
+          );
+      return Array.from({ length: BEST_SIMS }, (_, s) => stats.finishes[s * d + car]!);
+    };
+    const standard = finishes("standard");
+    const plans = PRESETS.map((p) => finishes(p.id));
+    return [
+      {
+        code,
+        gains: PRESETS.map((p, i) => ({ id: p.id, ...pairedGain(standard, plans[i]!) })),
+        best: namedBest(standard, plans).map((i) => PRESETS[i]!.id),
+      },
+    ];
+  });
 }
 
 /** A typical race simulated from a past race's settings, for the replay to set beside the real one. Those settings
