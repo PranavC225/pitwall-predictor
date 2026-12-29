@@ -1,0 +1,60 @@
+# PRA-59: Race weekends on the static site
+
+Linear: PRA-59 | Branch: feat/PRA-59-race-weekend-static | Status: In Progress
+
+## Intent
+
+The live site is static and shows the pre-season export only. The race-weekend scripts still send to the Lovable app, whose hosting stops on 13 January 2027. This work makes a 2027 weekend possible without Lovable: odds, results, scores, reserves, news and weather reach `public/data/` from files in this repo, and one script can do that after every session and push the result.
+
+The live site changes only when Pranav merges the branch and pushes.
+
+## Spec
+
+Export
+
+- [ ] AC-1: The export is a full rebuild from the backup, the pre-season requests and one folder per round, `data/weekends/<season>-<NN>/` (`race_week.json`, `post_quali.json`, `results.json`, `news.json`, `weather.json`, each optional). It never reads its own earlier output. The same inputs give the same files.
+- [ ] AC-2: With no weekend folder the output is byte for byte what `public/data/` holds today, and the command in `preseason.yml` works unchanged.
+- [ ] AC-3: A round's requests and results pass the same checks as the app's endpoints (`validateIngest`, `validateResults`). A bad file stops the export and names the file. Nothing is written.
+- [ ] AC-4: Results fill the race's page and score the model, last season's order and the uniform guess for every stage that has model odds. A corrected result of round N also re-scores the later rounds that have a result.
+- [ ] AC-5: Reserve drivers in a request or a result are added as the database does it (`store_reserves`).
+- [ ] AC-6: The model version may differ between stages and rounds, not within the pre-season set.
+
+Weekend scripts
+
+- [ ] AC-7: `race-week.sh`, `after-quali.sh` and `after-race.sh` write to `data/weekends/`, `data/sim/` and `public/data/` by default and need no `.env`. `--lovable` keeps the old behaviour. `--dry-run` changes no tracked file.
+- [ ] AC-8: A run that gives the same odds or results changes no file.
+- [ ] AC-9: Once a race has started, its odds, news and weather are frozen. Only its results may change.
+
+Weather and news
+
+- [ ] AC-10: A command stores the forecast of a race's three days from Open-Meteo, without a key. Outside the forecast's reach, or with a value missing, it stores nothing and the page keeps its placeholder.
+- [ ] AC-11: A command reads free F1 news feeds, classifies the stories through an OpenAI-compatible endpoint set in `.env`, and stores them. A story whose URL is not in the feeds is dropped. Without a key it says so and stores nothing; odds and results still go out.
+
+After every session
+
+- [ ] AC-12: `scripts/weekend/auto.sh` works out from the calendar and the stored files what is due now, does it, and pushes only the named paths. Nothing due, or no change: no commit. Data not out yet has its own exit code.
+- [ ] AC-13: Before it pushes it needs the `main` branch, a clean tree, an up-to-date `main` and passing tests. `--no-push` stops before the push.
+
+Before round 1
+
+- [ ] AC-14: A command compares `calendar_2027.csv` and `lineup_2027.csv` with Jolpica and lists every difference. It says so when Jolpica has no 2027 data yet.
+- [ ] AC-15: A rehearsal of a whole weekend (race week, qualifying, results with a reserve and a sprint, export, static build, browser check) passes in a scratch copy. No rehearsal output is committed.
+
+Out of scope: installing a cron job or a GitHub Actions workflow (documented, Pranav installs one), pushing or merging this branch, `replay-export` and `quali-export` after each round, a newer backup of the Lovable app, live timing during sessions.
+
+## Plan
+
+Each step: failing test first, then code, then the checks. After steps 1, 2, 3 and 4 the `reviewer` agent reads the change and its findings are handled before the next step.
+
+- [ ] 1. Export: weekend folders, results, scores, reserves, news and weather input in `src/lib/data/export.ts` and `scripts/static/export-data.ts` (AC-1 to AC-6).
+- [ ] 2. Weekend scripts: static target, no-change rule, freeze (AC-7 to AC-9).
+- [ ] 3. Weather and news commands (AC-10, AC-11).
+- [ ] 4. After-session script: what is due, checks, commit, push, tested against a local bare repo (AC-12, AC-13).
+- [ ] 5. Calendar and line-up check (AC-14).
+- [ ] 6. Rehearsal in a scratch copy (AC-15).
+- [ ] 7. Docs: `RUNBOOK.md`, `MIGRATION.md`, `SPEC.md`, READMEs. Final review.
+
+## Notes
+
+- Backup: a fresh export of the Lovable app on 30 December 2026 equals `data/app-export/2026-12-18/` except for the ids of 528 derived news rows, so that backup stands.
+- On 30 December 2026 Jolpica returned no 2027 schedule and no 2027 drivers.
