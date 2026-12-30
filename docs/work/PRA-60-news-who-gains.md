@@ -16,13 +16,15 @@ the Ferraris or not. The news step should also say who gains, and the odds and t
       order.
 - [x] AC-2: Code decides what is kept of that list: only for bad news, only drivers and teams that exist, never the
       driver or team in trouble, nobody twice, at most three, never larger than the story itself. A list that cannot be
-      used is left out; the story stays.
+      used is left out; the story stays. A rival with good news of its own from the same article is left
+      off too.
 - [x] AC-3: The list is stored on the story it belongs to. It never makes a news row of its own, so a rival's own
       stories are still asked about and a story told by several outlets still counts once.
 - [x] AC-4: In the "With news" odds each driver or team who gains gets half the effect their size would have as a story
       of their own. The existing limits stay: ±0.10 per factor and driver, and win chances add up to one.
 - [x] AC-5: After qualifying, a story of type `penalty` no longer moves the odds, for the driver or for the rivals,
-      because the official grid already has the penalty in it. It stays on the pages, marked as not counted.
+      because the official grid brings the penalty in. It stays on the pages, and the race page marks it as not counted.
+      Until the official grid is out the odds have no grid penalties in them, and `auto.sh` keeps making them again.
 - [x] AC-6: The race page and the news page show who gains, and the race page how much.
 - [x] AC-7: The Lovable build's news job asks the same question as before and stores the same columns.
 - [x] AC-8: `news-check.ts` asks the language model about one made-up story and says whether the answer was usable.

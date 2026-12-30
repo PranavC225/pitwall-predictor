@@ -54,6 +54,30 @@ export function newsHelps(
   return helps;
 }
 
+/**
+ * Who gains from a row, without those the same article has good news for in a row of their own: both would count, so
+ * one article would help them twice.
+ */
+export function gainsNotTwice(
+  row: { source_url?: string | null | undefined; helps?: NewsHelp[] | undefined },
+  rows: {
+    source_url?: string | null | undefined;
+    team_id?: string | null | undefined;
+    driver_id?: string | null | undefined;
+    direction?: string | null | undefined;
+  }[],
+): NewsHelp[] {
+  const own = rows.filter((r) => r.source_url === row.source_url && r.direction === "up");
+  return (row.helps ?? []).filter(
+    (gain) =>
+      !own.some(
+        (r) =>
+          r.team_id === gain.team_id &&
+          (!r.driver_id || !gain.driver_id || r.driver_id === gain.driver_id),
+      ),
+  );
+}
+
 /** The good news for others inside one story, as items of their own: what the odds count and the pages show. */
 export function newsGains<
   T extends { id: string; confidence: number; helps?: NewsHelp[] | null | undefined },
@@ -68,6 +92,10 @@ export function newsGains<
   }));
 }
 
-/** After qualifying the odds start from the real grid, which has the grid penalties in it already. */
+/**
+ * After qualifying the odds start from the grid, and a grid penalty reaches them through it. Until the official grid is
+ * out they start from the qualifying order, without penalties; the news does not stand in for them, because the odds
+ * are made again as soon as that grid is there.
+ */
 export const newsInGrid = (item: { type: string }, stage: Stage): boolean =>
   stage === "post_quali" && item.type === "penalty";

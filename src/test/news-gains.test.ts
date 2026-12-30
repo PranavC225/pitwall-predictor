@@ -158,7 +158,7 @@ describe("the odds (AC-4, AC-5)", () => {
     expect(newsForRace([bare], "race-1", "race_week")).toEqual([bare]);
   });
 
-  it("no longer counts a penalty once the official grid is known", () => {
+  it("no longer counts a penalty after qualifying: the grid brings it in", () => {
     const penalty = { ...story, type: "penalty" };
     expect(effects([penalty])).toEqual(effects([story]));
     expect(newsForRace([penalty], "race-1", "post_quali")).toEqual([]);
@@ -287,6 +287,50 @@ describe("a round's news (AC-3)", () => {
       expect(rows).toHaveLength(1);
       expect(rows[0]).not.toHaveProperty("helps");
     }
+  });
+
+  describe("an article that is good news for the rival itself", () => {
+    const both = { ...found, title: "Ferrari engine trouble helps McLaren" };
+    const rows = async (own: object, helps: object[]) => {
+      const { rows } = await collectNews({
+        race: { id: "race-1", ...race },
+        teams: ["Ferrari", "McLaren"].map((name) => ({
+          id: `t-${name}`,
+          name,
+          drivers: field.filter((d) => d.team === name),
+        })),
+        stories: [both],
+        stored: [],
+        now: new Date("2027-03-11T12:00:00.000Z"),
+        ask: (team) =>
+          Promise.resolve([answer(team.name === "Ferrari" ? { helps } : { helps: [], ...own })]),
+        warn: () => {},
+        field,
+      });
+      return rows.map((r) => [r.driver_id ?? r.team_id, r.direction, r.helps]);
+    };
+    const NOR = { who: "NOR", size: "small" };
+    const RUS = { who: "RUS", size: "small" };
+    const russell = { team_id: "t-Mercedes", driver_id: "d-RUS", size: "small" };
+
+    it("does not count for that rival a second time as a gain", async () => {
+      expect(await rows({ driver_code: "NOR", direction: "up" }, [NOR, RUS])).toEqual([
+        ["d-LEC", "down", [russell]],
+        ["d-NOR", "up", undefined],
+      ]);
+      expect(await rows({ driver_code: null, direction: "up" }, [NOR])).toEqual([
+        ["d-LEC", "down", undefined],
+        ["t-McLaren", "up", undefined],
+      ]);
+    });
+
+    it("still counts as a gain for the teammate, and when the rival's own row is no good news", async () => {
+      const norris = [{ team_id: "t-McLaren", driver_id: "d-NOR", size: "small" }];
+      expect((await rows({ driver_code: "PIA", direction: "up" }, [NOR]))[0]?.[2]).toEqual(norris);
+      expect((await rows({ driver_code: "NOR", direction: "none" }, [NOR]))[0]?.[2]).toEqual(
+        norris,
+      );
+    });
   });
 
   it("stores no list when the field was not given", async () => {

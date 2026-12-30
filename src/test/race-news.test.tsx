@@ -91,14 +91,14 @@ describe("the news card of a race", () => {
     expect(screen.queryByTestId("news-gains")).toBeNull();
   });
 
-  it("shows a penalty that the grid already has, but not as counted", () => {
+  it("shows a penalty after qualifying, but not as counted: the grid brings it in", () => {
     const helps = [{ team_id: "t2", driver_id: "norris", size: "large" }];
     const penalty = item("a", { type: "penalty", direction: "down", size: "large", confidence: 1 });
     show({ stories: [{ lead: { ...penalty, helps }, repeats: [] }], stage: "post_quali" });
     expect(screen.getByText("−0.080").className).toContain("line-through");
     expect(screen.getByText("+0.040").className).toContain("line-through");
     expect(document.body.textContent).toContain(
-      "Not counted: the starting grid already has this penalty.",
+      "Not counted: grid penalties come into these odds with the official starting grid.",
     );
     expect(document.body.textContent).toContain("No real news counts at this stage");
     expect(document.body.textContent).not.toContain("These are applied");

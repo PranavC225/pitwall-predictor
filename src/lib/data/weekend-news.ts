@@ -10,7 +10,7 @@ import {
   type NewsEventInsert,
   type SearchResult,
 } from "@/lib/news-core";
-import { newsHelps, type NewsCar, type NewsHelp } from "@/lib/news-gains";
+import { gainsNotTwice, newsHelps, type NewsCar, type NewsHelp } from "@/lib/news-gains";
 import {
   NEWS_INSTRUCTIONS,
   NEWS_INSTRUCTIONS_WITH_GAINS,
@@ -158,7 +158,14 @@ export async function collectNews(input: {
   }
   if (asked > 0 && failed.length === asked)
     throw new Error(`no team's news could be labelled; the last: ${failed.at(-1)}`);
-  return { rows, left_out };
+  return {
+    rows: rows.map((made) => {
+      const { helps: _, ...row } = made;
+      const helps = gainsNotTwice(made, rows);
+      return helps.length > 0 ? { ...row, helps } : row;
+    }),
+    left_out,
+  };
 }
 
 /** The story an answer is about, also when the answer itself cannot be used. */

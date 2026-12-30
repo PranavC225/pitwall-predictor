@@ -46,7 +46,7 @@ const item = (
 
 const STORED = [
   item("New floor", FERRARI, "upgrade"),
-  item("Gearbox trouble", FERRARI, "reliability"),
+  { ...item("Gearbox trouble", FERRARI, "reliability"), gainers: ["Lando Norris", "Mercedes"] },
   item("New wing", RED_BULL, "upgrade"),
   item("Made-up wing", RED_BULL, "upgrade", true),
   item("Calendar changes", null, "other"),
@@ -92,6 +92,17 @@ beforeAll(() => {
   Element.prototype.scrollIntoView = () => {};
 });
 afterEach(cleanup);
+
+// docs/work/PRA-60-news-who-gains.md, AC-6.
+it("names those who gain from a story, only on a story that has them", async () => {
+  await openNews("/news");
+  const helps = screen.getAllByText("Helps");
+  expect(helps.map((term) => term.nextElementSibling?.textContent)).toEqual([
+    "Lando Norris, Mercedes",
+  ]);
+  const story = helps[0]?.closest<HTMLElement>('[data-testid="news-item"]');
+  expect(story?.textContent).toContain("Gearbox trouble");
+});
 
 describe("the news filter", () => {
   it("shows every item without a choice", async () => {

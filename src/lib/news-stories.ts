@@ -151,7 +151,7 @@ export function newsStoriesForRace<
 
 /**
  * The news items that move the odds of one race at one stage: one report per story, and after it one item for each of
- * those who gain from it. A story that the grid already has does not count again.
+ * those who gain from it. After qualifying a penalty does not count: the grid brings it in.
  */
 export function newsForRace<
   T extends StoryItem & {

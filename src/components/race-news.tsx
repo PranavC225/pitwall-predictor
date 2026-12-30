@@ -28,7 +28,7 @@ function Report({
 }: {
   item: NewsRow;
   target: (item: NewsTarget) => ReactNode;
-  /** The grid already has this penalty, so it does not count again. */
+  /** A penalty after qualifying: the starting grid brings it into the odds, so the story does not count. */
   inGrid?: boolean;
 }) {
   const struck = item.is_sample || inGrid;
@@ -57,7 +57,7 @@ function Report({
       )}
       {inGrid && (
         <p className="mt-1 text-xs text-muted-foreground">
-          Not counted: the starting grid already has this penalty.
+          Not counted: grid penalties come into these odds with the official starting grid.
         </p>
       )}
       <p className="mt-1 text-xs text-muted-foreground">
