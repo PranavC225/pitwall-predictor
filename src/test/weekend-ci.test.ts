@@ -17,13 +17,18 @@ import { beforeEach, describe, expect, it } from "vitest";
 // scripts/weekend/ci.sh, the steps of .github/workflows/race-weekend.yml (docs/work/PRA-59-static-race-weekends.md,
 // AC-20), with the real auto.sh in a clone of a repository made here and stand-ins for docker and gh. $STATE/due is
 // what due.ts says; weather and news that were fetched are not due any more. $STATE/gh-fails has a line for every
-// time that gh fails first.
+// time that gh fails first, and $STATE/install-fails one for every time that bun install does.
 const DOCKER = `#!/usr/bin/env bash
 [[ "$1 $2 $3 $4 $5 $6 $7 $8 $9" == "compose run --rm -T dev timeout -k 60 1h" ]] ||
   { echo "unexpected: docker $*" >&2; exit 99; }
 shift 9
 echo "$(printenv UID):$(printenv GID) $*" >> "$LOG"
 if [[ -n "\${FAIL_ON:-}" && "$*" == *"$FAIL_ON"* ]]; then exit "\${FAIL_WITH:-1}"; fi
+if [[ "$*" == "bun install"* && -s "$STATE/install-fails" ]]; then
+  sed -i 1d "$STATE/install-fails"
+  echo 'error: Fail extracting tarball for "some-package"' >&2
+  exit 1
+fi
 case "$*" in
   *weekend/due.ts*) cat "$STATE/due" ;;
   *weekend/weather.ts* | *weekend/news.ts*)
@@ -69,6 +74,8 @@ const git = (repo: string, ...args: string[]) =>
 const due = (...jobs: string[]) =>
   writeFileSync(at("state/due"), jobs.map((job) => `${job}\n`).join(""));
 const ghFails = (times: number) => writeFileSync(at("state/gh-fails"), "x\n".repeat(times));
+const installFails = (times: number) =>
+  writeFileSync(at("state/install-fails"), "x\n".repeat(times));
 
 const SCRIPT = "scripts/weekend/ci.sh";
 const ci = (step: string, more: Record<string, string> = {}) => {
@@ -136,6 +143,24 @@ describe("ci.sh due", () => {
   it("tells the containers who it is, so that they can write here", () => {
     const [first] = ci("due").log;
     expect(first).toMatch(new RegExp(`^${process.getuid!()}:${process.getgid!()} `));
+  });
+
+  it("installs the packages again when that breaks, which a download can do", () => {
+    installFails(2);
+    due("weather 1");
+    const { status, output, log } = ci("due");
+    expect(status).toBe(0);
+    expect(output).toEqual(["due=true"]);
+    expect(log.filter((line) => line.includes("bun install"))).toHaveLength(3);
+  });
+
+  it("fails when the packages cannot be installed", () => {
+    installFails(9);
+    const { status, output, log, text } = ci("due");
+    expect(status).toBe(1);
+    expect(output).toEqual([]);
+    expect(text).toContain("could not install the packages");
+    expect(log.some((line) => line.includes("due.ts"))).toBe(false);
   });
 
   it("fails when it cannot work out what is due", () => {
