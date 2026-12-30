@@ -1,0 +1,173 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import {
+  localTime,
+  parseCalendar,
+  parseSchedule,
+  roundTimes,
+  utcTime,
+  type CalendarRace,
+  type JolpicaRace,
+} from "@/lib/data/schedule";
+
+// When the sessions of a round run (docs/work/PRA-59-static-race-weekends.md, AC-9 and AC-12).
+const calendar = (round: number, slug: string, race_date: string): CalendarRace => ({
+  season: 2027,
+  round,
+  slug,
+  race_date,
+});
+const at = (utc: string) => {
+  const [date = "", time = ""] = utc.split("T");
+  return { date, time };
+};
+const reference = (
+  season: string,
+  race: string,
+  qualifying?: string,
+  practice?: string,
+  Location = { lat: "36.1147", long: "-115.173" },
+): JolpicaRace => ({
+  season,
+  round: "1",
+  Circuit: { circuitId: "x", Location },
+  ...at(race),
+  ...(qualifying ? { Qualifying: at(qualifying) } : {}),
+  ...(practice ? { FirstPractice: at(practice) } : {}),
+});
+
+describe("local and UTC time", () => {
+  it("convert both ways, on both sides of a clock change", () => {
+    expect(localTime("2026-11-22T04:00:00Z", "America/Los_Angeles")).toEqual({
+      date: "2026-11-21",
+      time: "20:00",
+    });
+    expect(utcTime("2027-03-27", "14:00", "Europe/Madrid")).toBe("2027-03-27T13:00:00Z");
+    expect(utcTime("2027-03-28", "14:00", "Europe/Madrid")).toBe("2027-03-28T12:00:00Z");
+    expect(utcTime("2027-04-04", "00:00", "Australia/Melbourne")).toBe("2027-04-03T13:00:00Z");
+  });
+});
+
+describe("a round's session times", () => {
+  it("are estimated at the same local clock time as the circuit's last race", () => {
+    const t = roundTimes(
+      calendar(3, "albert-park", "2027-04-04"),
+      reference("2026", "2026-03-08T04:00:00Z", "2026-03-07T05:00:00Z", "2026-03-06T01:30:00Z", {
+        lat: "-37.8497",
+        long: "144.968",
+      }),
+      "Australia/Melbourne",
+    );
+    // 15:00 in Melbourne both times: summer time in March 2026, and the day it ends in April 2027.
+    expect(t).toEqual({
+      round: 3,
+      slug: "albert-park",
+      lat: -37.8497,
+      lon: 144.968,
+      timezone: "Australia/Melbourne",
+      practice: "2027-04-02T01:30:00Z",
+      qualifying: "2027-04-03T05:00:00Z",
+      race: "2027-04-04T05:00:00Z",
+      source: "estimate 2026",
+    });
+  });
+
+  it("keep a Saturday night race, whose UTC date is the Sunday of the calendar", () => {
+    const t = roundTimes(
+      calendar(22, "las-vegas", "2027-11-21"),
+      reference("2026", "2026-11-22T04:00:00Z", "2026-11-21T04:00:00Z", "2026-11-20T00:30:00Z"),
+      "America/Los_Angeles",
+    );
+    expect(t.race).toBe("2027-11-21T04:00:00Z");
+    expect(t.qualifying).toBe("2027-11-20T04:00:00Z");
+    expect(t.practice).toBe("2027-11-19T00:30:00Z");
+  });
+
+  it("move to the calendar's weekday when the last race ran on another one", () => {
+    const t = roundTimes(
+      calendar(16, "baku", "2027-09-26"),
+      reference("2026", "2026-09-26T11:00:00Z", "2026-09-25T12:00:00Z", "2026-09-24T08:30:00Z"),
+      "Asia/Baku",
+    );
+    expect(t.race).toBe("2027-09-26T11:00:00Z");
+    expect(t.qualifying).toBe("2027-09-25T12:00:00Z");
+  });
+
+  it("put qualifying a day before the race where the last race's schedule has no session times", () => {
+    const t = roundTimes(
+      calendar(9, "portimao", "2027-06-20"),
+      { ...reference("2021", "2021-05-02T14:00:00Z"), Qualifying: { date: "2021-05-01" } },
+      "Europe/Lisbon",
+    );
+    expect(t.race).toBe("2027-06-20T14:00:00Z");
+    expect(t.qualifying).toBe("2027-06-19T14:00:00Z");
+    expect(t.practice).toBe("2027-06-18T12:30:00Z");
+    expect(t.source).toBe("estimate 2021");
+  });
+
+  it("are the published ones once the season's own schedule has them", () => {
+    const t = roundTimes(
+      calendar(1, "bahrain", "2027-03-14"),
+      reference("2027", "2027-03-13T15:30:00Z", "2027-03-12T16:00:00Z", "2027-03-11T11:30:00Z"),
+      "Asia/Bahrain",
+    );
+    expect(t.source).toBe("jolpica");
+    expect([t.practice, t.qualifying, t.race]).toEqual([
+      "2027-03-11T11:30:00Z",
+      "2027-03-12T16:00:00Z",
+      "2027-03-13T15:30:00Z",
+    ]);
+  });
+
+  it("are refused when the schedule has a date without a start time", () => {
+    const { time: _time, ...noTime } = reference("2027", "2027-03-14T15:00:00Z");
+    expect(() => roundTimes(calendar(1, "bahrain", "2027-03-14"), noTime, "Asia/Bahrain")).toThrow(
+      "no start time",
+    );
+  });
+});
+
+describe("the calendar", () => {
+  it("has the 24 rounds the app has", () => {
+    const rounds = parseCalendar(readFileSync("actors/f1-model/calendar_2027.csv", "utf8"));
+    expect(rounds.map((r) => r.round)).toEqual(Array.from({ length: 24 }, (_, i) => i + 1));
+    expect(rounds[21]).toEqual({
+      season: 2027,
+      round: 22,
+      slug: "las-vegas",
+      race_date: "2027-11-21",
+      circuit_id: "vegas",
+    });
+  });
+  it("refuses a line with a column missing", () => {
+    expect(() => parseCalendar("season,round,app_slug,race_date,circuit_id\n2027,1,x")).toThrow(
+      "line 2",
+    );
+  });
+});
+
+describe("the schedule file", () => {
+  const round = {
+    round: 1,
+    slug: "bahrain",
+    lat: 26.03,
+    lon: 50.51,
+    timezone: "Asia/Bahrain",
+    practice: "2027-03-12T11:30:00Z",
+    qualifying: "2027-03-13T16:00:00Z",
+    race: "2027-03-14T15:00:00Z",
+    source: "estimate 2025",
+  };
+  it("is read back as it was written", () => {
+    expect(parseSchedule({ season: 2027, rounds: [round] }).rounds).toEqual([round]);
+  });
+  it("refuses sessions out of order, a round twice and an unknown time zone", () => {
+    const bad =
+      (...rounds: unknown[]) =>
+      () =>
+        parseSchedule({ season: 2027, rounds });
+    expect(bad({ ...round, qualifying: "2027-03-15T16:00:00Z" })).toThrow("round 1");
+    expect(bad(round, round)).toThrow("round 1");
+    expect(bad({ ...round, timezone: "Asia/Nowhere" })).toThrow("time zone");
+  });
+});

@@ -150,11 +150,14 @@ export function checkWeekend(
   return weekend;
 }
 
+/** The files of one weekend folder by name without .json, not checked yet. */
+export type WeekendFolder = { dir: string; files: Record<string, unknown> };
+
 /**
- * The weekend folders under `root`, checked, in round order. No folder at all is a season not started yet; a file
- * the reader would otherwise pass over (results.JSON, or one outside a round's folder) is an error.
+ * The weekend folders under `root` in round order. No folder at all is a season not started yet; a file the reader
+ * would otherwise pass over (results.JSON, or one outside a round's folder) is an error.
  */
-export function readWeekends(root: string, tables: ExportTables): Weekend[] {
+export function readWeekendFolders(root: string): WeekendFolder[] {
   if (!existsSync(root)) return [];
   const names = (dir: string) =>
     readdirSync(dir)
@@ -172,6 +175,10 @@ export function readWeekends(root: string, tables: ExportTables): Weekend[] {
         throw new Error(`${dir}/${name}: ${e instanceof Error ? e.message : String(e)}`);
       }
     }
-    return checkWeekend(dir, files, tables);
+    return { dir, files };
   });
 }
+
+/** The weekend folders under `root`, read and checked, in round order. */
+export const readWeekends = (root: string, tables: ExportTables): Weekend[] =>
+  readWeekendFolders(root).map(({ dir, files }) => checkWeekend(dir, files, tables));

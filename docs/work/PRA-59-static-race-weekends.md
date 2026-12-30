@@ -21,9 +21,9 @@ Export
 
 Weekend scripts
 
-- [ ] AC-7: `race-week.sh`, `after-quali.sh` and `after-race.sh` write to `data/weekends/`, `data/sim/` and `public/data/` by default and need no `.env`. `--lovable` keeps the old behaviour. `--dry-run` changes no tracked file.
-- [ ] AC-8: A run that gives the same odds or results changes no file.
-- [ ] AC-9: Once a race has started, its odds, news and weather are frozen. Only its results may change.
+- [x] AC-7: `race-week.sh`, `after-quali.sh` and `after-race.sh` write to `data/weekends/`, `data/sim/` and `public/data/` by default and need no `.env`. `--lovable` keeps the old behaviour. `--dry-run` changes no tracked file.
+- [x] AC-8: A run that gives the same odds or results changes no file.
+- [x] AC-9: Once a race has started, its odds, news and weather are frozen. Only its results may change.
 
 Weather and news
 
@@ -47,7 +47,7 @@ Out of scope: installing a cron job or a GitHub Actions workflow (documented, Pr
 Each step: failing test first, then code, then the checks. After steps 1, 2, 3 and 4 the `reviewer` agent reads the change and its findings are handled before the next step.
 
 - [x] 1. Export: weekend folders, results, scores, reserves, news and weather input in `src/lib/data/export.ts` and `scripts/static/export-data.ts` (AC-1 to AC-6).
-- [ ] 2. Weekend scripts: static target, no-change rule, freeze (AC-7 to AC-9).
+- [x] 2. Weekend scripts: static target, no-change rule, freeze (AC-7 to AC-9).
 - [ ] 3. Weather and news commands (AC-10, AC-11).
 - [ ] 4. After-session script: what is due, checks, commit, push, tested against a local bare repo (AC-12, AC-13).
 - [ ] 5. Calendar and line-up check (AC-14).

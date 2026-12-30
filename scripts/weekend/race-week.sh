@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Race week (Monday): collect up to the previous race, then send race_week odds for round N.
+# Race week (Monday): collect up to the previous race, then make the race_week odds for round N.
 #   scripts/weekend/race-week.sh --round N [--dry-run]
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
@@ -10,15 +10,12 @@ if (( ROUND > 1 )); then
   step "collect round $PREVIOUS again, for any change the stewards made after Sunday"
   collect --round "$PREVIOUS" --refresh
   if ! has_result "$PREVIOUS"; then
-    echo "round $PREVIOUS has no result in the collector data: run after-race.sh --round $PREVIOUS first" >&2
-    exit 1
+    echo "round $PREVIOUS has no result in the collector data yet: run after-race.sh --round $PREVIOUS first" >&2
+    exit "$NOT_OUT_YET"
   fi
 else
   step "round 1: no $SEASON race to collect before it"
 fi
 
-step "send race_week odds for round $ROUND"
-model publish --season "$SEASON" --stage race_week --round "$ROUND" "${DRY_RUN[@]}"
-step "write the strategy lab's race_week simulator settings for round $ROUND (commit data/sim/ to deploy them)"
-model sim-export --season "$SEASON" --stage race_week --round "$ROUND" "${SIM_OUT[@]}"
+odds race_week
 done_line "race_week odds for round $ROUND"

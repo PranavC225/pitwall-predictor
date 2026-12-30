@@ -1,0 +1,158 @@
+import { spawnSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
+
+// The commands the race-weekend scripts run, with a stand-in for docker that only writes them down
+// (docs/work/PRA-59-static-race-weekends.md, AC-7). What the commands do is tested where they live.
+const DOCKER = `#!/usr/bin/env bash
+[[ "$1 $2 $3 $4 $5" == "compose run --rm -T dev" ]] || { echo "unexpected: docker $*" >&2; exit 99; }
+shift 5
+printf '%s: %s\\n' "$(basename "$PWD")" "$*" >> "$LOG"
+if [[ -n "\${FAIL_ON:-}" && "$*" == *"$FAIL_ON"* ]]; then exit "$FAIL_WITH"; fi
+`;
+
+let root: string;
+beforeEach(() => {
+  root = path.join(mkdtempSync(path.join(tmpdir(), "scripts-")), "app");
+  for (const dir of ["bin", "actors/f1-model", "actors/f1-collector"])
+    mkdirSync(path.join(root, dir), { recursive: true });
+  cpSync("scripts/weekend", path.join(root, "scripts/weekend"), { recursive: true });
+  writeFileSync(path.join(root, "bin/docker"), DOCKER, { mode: 0o755 });
+});
+/** The collector holds round N's result. */
+const collected = (round: string) => {
+  const dir = path.join(root, "actors/f1-collector/data/parquet/jolpica/results");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, `2027-${round}.parquet`), "");
+};
+const withEnv = () => writeFileSync(path.join(root, "actors/f1-model/.env"), "INGEST_URL=x\n");
+const run = (script: string, args: string[], env: Record<string, string> = {}) => {
+  const log = path.join(root, "log");
+  const { status, stderr, stdout } = spawnSync(
+    "bash",
+    [path.join(root, "scripts/weekend", script), ...args],
+    {
+      encoding: "utf8",
+      env: { PATH: `${path.join(root, "bin")}:${process.env["PATH"]}`, LOG: log, ...env },
+    },
+  );
+  const commands = existsSync(log) ? readFileSync(log, "utf8").trimEnd().split("\n") : [];
+  return { status, stderr, stdout, commands };
+};
+
+const COLLECT = "f1-collector: python -m pitwall_collect collect --season 2027";
+const MODEL = "f1-model: python -m pitwall_model";
+const STORE = "app: bun scripts/weekend/store.ts";
+const OUT = "actors/f1-model/out";
+
+describe("race-week.sh", () => {
+  it("collects up to the race before, then stores the odds and the simulator's settings", () => {
+    collected("01");
+    const { status, commands } = run("race-week.sh", ["--round", "2"]);
+    expect(commands).toEqual([
+      COLLECT,
+      `${COLLECT} --round 1 --refresh`,
+      `${MODEL} publish --season 2027 --stage race_week --round 2 --dry-run`,
+      `${MODEL} sim-export --season 2027 --stage race_week --round 2 --out out/sim`,
+      `${STORE} --round 2 race_week=${OUT}/requests/2027-2-race_week.json ` +
+        `sim=${OUT}/sim/2027-2-race_week.json`,
+    ]);
+    expect(status).toBe(0);
+  });
+
+  it("collects nothing before round 1", () => {
+    const { commands } = run("race-week.sh", ["--round", "1"]);
+    expect(commands.map((c) => c.split(" ")[0])).toEqual(["f1-model:", "f1-model:", "app:"]);
+  });
+
+  it("exits 75 while the race before has no result", () => {
+    const { status, stderr, commands } = run("race-week.sh", ["--round", "2"]);
+    expect(status).toBe(75);
+    expect(stderr).toMatch(/round 1 has no result/);
+    expect(commands).toHaveLength(2);
+  });
+});
+
+describe("after-quali.sh and after-race.sh", () => {
+  it("collects the round before its race and stores the post_quali odds", () => {
+    const { status, commands } = run("after-quali.sh", ["--round", "2"]);
+    expect(commands).toEqual([
+      `${COLLECT} --round 2 --before-race --refresh`,
+      `${MODEL} publish --season 2027 --stage post_quali --round 2 --dry-run`,
+      `${MODEL} sim-export --season 2027 --stage post_quali --round 2 --out out/sim`,
+      `${STORE} --round 2 post_quali=${OUT}/requests/2027-2-post_quali.json ` +
+        `sim=${OUT}/sim/2027-2-post_quali.json`,
+    ]);
+    expect(status).toBe(0);
+  });
+
+  it("collects the round and stores its results", () => {
+    const { status, commands } = run("after-race.sh", ["--round", "2"]);
+    expect(commands).toEqual([
+      `${COLLECT} --round 2 --refresh`,
+      `${MODEL} publish-results --season 2027 --round 2 --dry-run`,
+      `${STORE} --round 2 results=${OUT}/results/2027-2.json`,
+    ]);
+    expect(status).toBe(0);
+  });
+
+  it.each([
+    ["the collector", "pitwall_collect", 1],
+    ["the model", "publish", 2],
+  ])("passes on that the data is not out yet, from %s", (_, failing, ran) => {
+    const env = { FAIL_ON: failing, FAIL_WITH: "75" };
+    const { status, commands } = run("after-quali.sh", ["--round", "2"], env);
+    expect(status).toBe(75);
+    expect(commands).toHaveLength(ran);
+  });
+
+  it("stops at a failure", () => {
+    const { status } = run("after-race.sh", ["--round", "2"], { FAIL_ON: "store", FAIL_WITH: "1" });
+    expect(status).toBe(1);
+  });
+});
+
+describe("options", () => {
+  it("--dry-run and --now go on to the store", () => {
+    const now = "2027-03-20T19:00:00Z";
+    const { commands } = run("after-race.sh", ["--round", "2", "--dry-run", "--now", now]);
+    expect(commands.at(-1)).toBe(
+      `${STORE} --round 2 --dry-run --now ${now} results=${OUT}/results/2027-2.json`,
+    );
+  });
+
+  it("--lovable sends to the app instead, and needs the .env", () => {
+    const missing = run("after-quali.sh", ["--round", "2", "--lovable"]);
+    expect(missing.status).toBe(1);
+    expect(missing.stderr).toMatch(/\.env is missing/);
+    withEnv();
+    const { status, commands } = run("after-quali.sh", ["--round", "2", "--lovable"]);
+    expect(commands).toEqual([
+      `${COLLECT} --round 2 --before-race --refresh`,
+      `${MODEL} publish --season 2027 --stage post_quali --round 2`,
+      `${MODEL} sim-export --season 2027 --stage post_quali --round 2`,
+    ]);
+    expect(status).toBe(0);
+  });
+
+  it("--lovable --dry-run sends nothing, stores nothing and needs no .env", () => {
+    const { status, commands } = run("after-quali.sh", ["--round", "2", "--lovable", "--dry-run"]);
+    expect(commands).toEqual([
+      `${COLLECT} --round 2 --before-race --refresh`,
+      `${MODEL} publish --season 2027 --stage post_quali --round 2 --dry-run`,
+      `${MODEL} sim-export --season 2027 --stage post_quali --round 2 --out out/sim`,
+    ]);
+    expect(status).toBe(0);
+  });
+
+  it.each([[[]], [["--round", "25"]], [["--round"]], [["--round", "2", "--what"]]])(
+    "refuses %j",
+    (args) => {
+      const { status, commands } = run("race-week.sh", args);
+      expect(status).toBe(2);
+      expect(commands).toEqual([]);
+    },
+  );
+});
