@@ -37,7 +37,7 @@ After every session
 
 Before round 1
 
-- [ ] AC-14: A command compares `calendar_2027.csv` and `lineup_2027.csv` with Jolpica and lists every difference. It says so when Jolpica has no 2027 data yet.
+- [x] AC-14: A command compares `calendar_2027.csv` and `lineup_2027.csv` with Jolpica and lists every difference. It says so when Jolpica has no 2027 data yet.
 - [ ] AC-15: A rehearsal of a whole weekend (race week, qualifying, results with a reserve and a sprint, export, static build, browser check) passes in a scratch copy. No rehearsal output is committed.
 
 Out of scope: installing a cron job or a GitHub Actions workflow (documented, Pranav installs one), pushing or merging this branch, `replay-export` and `quali-export` after each round, a newer backup of the Lovable app, live timing during sessions.
@@ -50,7 +50,7 @@ Each step: failing test first, then code, then the checks. After steps 1, 2, 3 a
 - [x] 2. Weekend scripts: static target, no-change rule, freeze (AC-7 to AC-9).
 - [x] 3. Weather and news commands (AC-10, AC-11).
 - [x] 4. After-session script: what is due, checks, commit, push, tested against a local bare repo (AC-12, AC-13).
-- [ ] 5. Calendar and line-up check (AC-14).
+- [x] 5. Calendar and line-up check (AC-14).
 - [ ] 6. Rehearsal in a scratch copy (AC-15).
 - [ ] 7. Docs: `RUNBOOK.md`, `MIGRATION.md`, `SPEC.md`, READMEs. Final review.
 

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { csvRows } from "@/lib/data/csv";
 import {
   localTime,
   newestRaces,
@@ -31,6 +32,7 @@ const reference = (
 ): JolpicaRace => ({
   season,
   round: "1",
+  raceName: "X Grand Prix",
   Circuit: { circuitId: "x", Location },
   ...at(race),
   ...(qualifying ? { Qualifying: at(qualifying) } : {}),
@@ -143,6 +145,7 @@ describe("the races the times are taken from", () => {
   const race = (circuitId: string, season: number, time?: string): JolpicaRace => ({
     season: String(season),
     round: "1",
+    raceName: "X Grand Prix",
     date: `${season}-05-02`,
     ...(time ? { time } : {}),
     Circuit: { circuitId, Location: { lat: "1", long: "1" } },
@@ -181,10 +184,22 @@ describe("the calendar", () => {
     expect(rounds[21]).toEqual({
       season: 2027,
       round: 22,
+      name: "Las Vegas Grand Prix",
       slug: "las-vegas",
+      start_date: "2027-11-19",
       race_date: "2027-11-21",
+      is_sprint: false,
       circuit_id: "vegas",
     });
+  });
+  it("reads a cell in quotes, commas and all", () => {
+    const [row] = csvRows('a,b,c\n1,"two, ""2""",3', "file");
+    expect([row?.("a"), row?.("b"), row?.("c")]).toEqual(["1", 'two, "2"', "3"]);
+    expect(() => row?.("d")).toThrow("file line 2: no d");
+  });
+  it("refuses a sprint that is neither true nor false", () => {
+    const csv = readFileSync("actors/f1-model/calendar_2027.csv", "utf8");
+    expect(() => parseCalendar(csv.replace(",true,", ",yes,"))).toThrow("line 2: is_sprint yes");
   });
   it("refuses a line with a column missing", () => {
     expect(() => parseCalendar("season,round,app_slug,race_date,circuit_id\n2027,1,x")).toThrow(

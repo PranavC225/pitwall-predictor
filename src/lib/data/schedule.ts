@@ -1,30 +1,28 @@
 import { z } from "zod";
+import { csvRows } from "./csv";
 
 // When each round's sessions run: data/schedule/<season>.json, written by scripts/weekend/schedule.ts and read by
 // the weekend scripts, which must know when a race has started (docs/work/PRA-59-static-race-weekends.md). The
 // app's tables hold dates only. Until Jolpica publishes a season's schedule the times are estimates.
 
-/** A round as calendar_<season>.csv has it. */
+/** What the times of a round are worked out for. */
 export type CalendarRace = { season: number; round: number; slug: string; race_date: string };
 
 /** actors/f1-model/calendar_<season>.csv; `circuit_id` is Jolpica's name for the circuit. */
-export function parseCalendar(csv: string): (CalendarRace & { circuit_id: string })[] {
-  const [head = "", ...rows] = csv.trim().split(/\r?\n/);
-  const columns = head.split(",");
-  return rows.map((row, i) => {
-    const cells = row.split(",");
-    const get = (name: string) => {
-      const value = cells[columns.indexOf(name)];
-      if (!value || cells.length !== columns.length)
-        throw new Error(`calendar line ${i + 2}: no ${name}, or not ${columns.length} columns`);
-      return value;
-    };
+export function parseCalendar(csv: string) {
+  return csvRows(csv, "calendar").map((cell) => {
+    const sprint = cell("is_sprint");
+    if (sprint !== "true" && sprint !== "false")
+      throw new Error(`calendar ${cell.line}: is_sprint ${sprint}`);
     return {
-      season: Number(get("season")),
-      round: Number(get("round")),
-      slug: get("app_slug"),
-      race_date: get("race_date"),
-      circuit_id: get("circuit_id"),
+      season: Number(cell("season")),
+      round: Number(cell("round")),
+      name: cell("name"),
+      slug: cell("app_slug"),
+      start_date: cell("start_date"),
+      race_date: cell("race_date"),
+      is_sprint: sprint === "true",
+      circuit_id: cell("circuit_id"),
     };
   });
 }
@@ -34,9 +32,12 @@ type When = { date: string; time?: string };
 export type JolpicaRace = When & {
   season: string;
   round: string;
+  raceName: string;
   Circuit: { circuitId: string; Location: { lat: string; long: string } };
   FirstPractice?: When;
   Qualifying?: When;
+  /** Only there on a sprint weekend. */
+  Sprint?: When;
 };
 
 const utc = z.iso.datetime({ offset: false });
