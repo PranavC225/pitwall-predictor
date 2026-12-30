@@ -42,7 +42,13 @@ const STORY = {
 /** What the model made of the story, in a few words. Throws when a race weekend could not use its answer. */
 export async function checkAsk(ask: ReturnType<typeof classifier>): Promise<string> {
   const { rows } = await collectNews({
-    race: { id: "check", name: "Test race", circuit: "Test circuit", race_date: "2027-03-07" },
+    race: {
+      id: "check",
+      name: "Test race",
+      circuit: "Test circuit",
+      race_date: "2027-03-07",
+      qualifying: "2027-03-06T16:00:00Z",
+    },
     teams: TEAMS.slice(0, 1).map(([name]) => ({
       id: name,
       name,

@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { validateIngest, type IngestBody } from "@/lib/ingest-core";
-import { FACTORS, NEWS_DIRECTIONS, NEWS_SIZES, NEWS_TYPES } from "@/lib/model";
+import { FACTORS, NEWS_DIRECTIONS, NEWS_SIZES, NEWS_STAGES, NEWS_TYPES } from "@/lib/model";
 import { NEWS_HELPS_MAX } from "@/lib/news-gains";
 import type { WeekendNewsRow } from "./weekend-news";
 import { validateResults, type ResultsBody } from "@/lib/results-core";
@@ -58,7 +58,7 @@ const newsFile = z.strictObject({
       source_name: z.string(),
       source_url: z.url({ protocol: /^https?$/ }),
       published_at: time,
-      stage: z.literal("race_week"),
+      stage: z.enum(NEWS_STAGES),
       is_sample: z.literal(false),
       /** Who gains from it, when it is bad news and the model named somebody. */
       helps: z

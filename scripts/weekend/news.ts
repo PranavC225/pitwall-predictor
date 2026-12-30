@@ -24,7 +24,7 @@ await main(async () => {
     );
     process.exit(NOT_SET_UP);
   }
-  timesBeforeRace(run, "news");
+  const { qualifying } = timesBeforeRace(run, "news");
 
   // The site's tables as the stored files make them, this round's news and that of all others included.
   const { tables } = exportFiles(STORE_PATHS);
@@ -37,7 +37,13 @@ await main(async () => {
     ({ files }) => (files["news"] as NewsFile | undefined)?.left_out ?? [],
   );
   const { rows, left_out } = await collectNews({
-    race: { id: race.id, name: race.name, circuit: circuit.name, race_date: race.race_date },
+    race: {
+      id: race.id,
+      name: race.name,
+      circuit: circuit.name,
+      race_date: race.race_date,
+      qualifying,
+    },
     teams: tables.teams.map(({ id, name }) => ({
       id,
       name,

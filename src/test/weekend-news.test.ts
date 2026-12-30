@@ -9,6 +9,7 @@ const race = {
   name: "Bahrain Grand Prix",
   circuit: "Bahrain",
   race_date: "2027-03-14",
+  qualifying: "2027-03-13T16:00:00Z",
 };
 const teams = [
   {
@@ -81,6 +82,15 @@ describe("a round's news", () => {
       confidence: 0.6,
       stage: "race_week",
     });
+  });
+
+  it("keeps news found after qualifying started out of the race-week odds", async () => {
+    const stages = async (at: string) => {
+      const { rows } = await collect({ now: new Date(at) });
+      return [...new Set(rows.map((r) => r.stage))];
+    };
+    expect(await stages("2027-03-13T15:59:59.000Z")).toEqual(["race_week"]);
+    expect(await stages("2027-03-13T16:00:00.000Z")).toEqual(["post_quali"]);
   });
 
   it("drops a story whose address was not in the feeds", async () => {

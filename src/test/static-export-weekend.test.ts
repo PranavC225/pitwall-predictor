@@ -326,6 +326,22 @@ describe.skipIf(!existsSync(BACKUP) || !existsSync(REQUESTS))("weekend folders",
     expect(row?.published_at).toBe("2027-03-18T08:00:00+00:00");
   });
 
+  it("leave the race-week odds alone when the news came after qualifying started", () => {
+    const t = backup();
+    const files = { race_week: request(2, "race_week"), post_quali: request(2, "post_quali") };
+    const late = [story(t, 2, { stage: "post_quali" })];
+    const news = { fetched_at: "2027-03-20T18:00:00Z", rows: late, left_out: [] };
+    const odds = (x: ExportTables, stage: string) =>
+      x.predictions
+        .filter((p) => p.race_id === raceId(x, 2) && p.stage === stage && p.variant === "news")
+        .map((p) => p.p_win);
+    const without = run(weekend(2, files));
+    const out = run(weekend(2, { ...files, news }));
+    expect(odds(without, "race_week").length).toBeGreaterThan(0);
+    expect(odds(out, "race_week")).toEqual(odds(without, "race_week"));
+    expect(odds(out, "post_quali")).not.toEqual(odds(without, "post_quali"));
+  });
+
   it("let a rival's penalty help those the story names, in the odds with news only", () => {
     const t = backup();
     const files = { race_week: request(2, "race_week") };

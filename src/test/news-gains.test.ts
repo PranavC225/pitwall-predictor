@@ -258,7 +258,7 @@ describe("a round's news (AC-3)", () => {
   });
   const collect = (item: object, cars?: NewsCar[]) =>
     collectNews({
-      race: { id: "race-1", ...race },
+      race: { id: "race-1", qualifying: "2027-03-13T16:00:00Z", ...race },
       teams: [
         {
           id: "t-Ferrari",
@@ -293,7 +293,7 @@ describe("a round's news (AC-3)", () => {
     const both = { ...found, title: "Ferrari engine trouble helps McLaren" };
     const rows = async (own: object, helps: object[]) => {
       const { rows } = await collectNews({
-        race: { id: "race-1", ...race },
+        race: { id: "race-1", qualifying: "2027-03-13T16:00:00Z", ...race },
         teams: ["Ferrari", "McLaren"].map((name) => ({
           id: `t-${name}`,
           name,

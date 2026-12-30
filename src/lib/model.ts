@@ -120,6 +120,10 @@ export function weatherFit(wetSkill: number, rainProb: number): number {
 
 export const NEWS_TYPES = ["upgrade", "penalty", "reliability", "driver_change", "other"] as const;
 export type NewsType = (typeof NEWS_TYPES)[number];
+/** The stages news is stored for: before qualifying, or after it started. */
+export const NEWS_STAGES = ["race_week", "post_quali"] as const;
+export type NewsStage = (typeof NEWS_STAGES)[number];
+
 export const NEWS_SIZES = ["small", "medium", "large"] as const;
 export type NewsSize = (typeof NEWS_SIZES)[number];
 

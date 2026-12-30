@@ -96,7 +96,7 @@ function parts(stories: SearchResult[]): SearchResult[][] {
  * about again next time; when all fail it is an error, so nothing is stored.
  */
 export async function collectNews(input: {
-  race: NewsRace & { id: string };
+  race: NewsRace & { id: string; qualifying: string };
   teams: { id: string; name: string; drivers: { id: string; code: string; name: string }[] }[];
   stories: SearchResult[];
   stored: { team_id: string | null; source_url: string | null }[];
@@ -111,6 +111,9 @@ export async function collectNews(input: {
     circuit: input.race.circuit,
     race_date: input.race.race_date,
   };
+  // The race-week odds are scored too, so nothing that came out later may change them.
+  const stage =
+    input.now.getTime() < Date.parse(input.race.qualifying) ? "race_week" : "post_quali";
   const rows: WeekendNewsRow[] = [];
   const left_out: LeftOut[] = [];
   const failed: string[] = [];
@@ -137,6 +140,7 @@ export async function collectNews(input: {
           results,
           items,
           now: input.now.toISOString(),
+          stage,
         });
         const dropped = answers.length - items.length + made.dropped;
         if (dropped > 0) input.warn(`${name}: ${dropped} unusable answers dropped`);

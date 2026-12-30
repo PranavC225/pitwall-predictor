@@ -1,6 +1,6 @@
 // Pure rules for turning searched news into news_events rows. Shared by the fetch job and the tests.
 import { z } from "zod";
-import { FACTORS, NEWS_DIRECTIONS, NEWS_SIZES, NEWS_TYPES } from "./model";
+import { FACTORS, NEWS_DIRECTIONS, NEWS_SIZES, NEWS_TYPES, type NewsStage } from "./model";
 
 /** The AI only picks a label; these fixed values are what gets stored. */
 export const NEWS_CONFIDENCE = { rumour: 0.3, reported: 0.6, confirmed: 0.9 } as const;
@@ -41,7 +41,7 @@ export interface NewsEventInsert {
   source_name: string;
   source_url: string;
   published_at: string;
-  stage: "race_week";
+  stage: NewsStage;
   is_sample: false;
 }
 
@@ -77,6 +77,7 @@ export function buildNewsRows(input: {
   results: SearchResult[];
   items: unknown[];
   now: string;
+  stage?: NewsStage;
 }): { rows: NewsEventInsert[]; dropped: number } {
   const cited = new Map<string, SearchResult>();
   for (const r of input.results) {
@@ -115,7 +116,7 @@ export function buildNewsRows(input: {
       source_name: clip(item.source_name, 80) || new URL(url).hostname.replace(/^www\./, ""),
       source_url: url,
       published_at: publishedAt(source.date, input.now),
-      stage: "race_week",
+      stage: input.stage ?? "race_week",
       is_sample: false,
     });
   }
