@@ -15,7 +15,7 @@ Export
 - [x] AC-1: The export is a full rebuild from the backup, the pre-season requests and one folder per round, `data/weekends/<season>-<NN>/` (`race_week.json`, `post_quali.json`, `results.json`, `news.json`, `weather.json`, each optional). It never reads its own earlier output. The same inputs give the same files.
 - [x] AC-2: With no weekend folder the output is byte for byte what `public/data/` holds today, and the command in `preseason.yml` works unchanged.
 - [x] AC-3: A round's requests and results pass the same checks as the app's endpoints (`validateIngest`, `validateResults`). A bad file stops the export and names the file. Nothing is written.
-- [x] AC-4: Results fill the race's page and score the model, the news variant and the baseline (championship order before qualifying, the grid after it) for every stage that has model odds. A corrected result of round N also re-scores the later rounds that have a result.
+- [x] AC-4: Results score the model, the news variant and the baseline (championship order before qualifying, the grid after it) for every stage that has model odds. A corrected result of round N also re-scores the later rounds that have a result.
 - [x] AC-5: Reserve drivers in a request or a result are added as the database does it (`store_reserves`).
 - [x] AC-6: The model version may differ between stages and rounds, not within the pre-season set.
 
@@ -38,7 +38,7 @@ After every session
 Before round 1
 
 - [x] AC-14: A command compares `calendar_2027.csv` and `lineup_2027.csv` with Jolpica and lists every difference. It says so when Jolpica has no 2027 data yet.
-- [ ] AC-15: A rehearsal of a whole weekend (race week, qualifying, results with a reserve and a sprint, export, static build, browser check) passes in a scratch copy. No rehearsal output is committed.
+- [x] AC-15: A rehearsal of a whole weekend (race week, qualifying, results with a reserve and a sprint, export, static build, browser check) passes in a scratch copy. No rehearsal output is committed.
 - [x] AC-16 (added after the first rehearsal stopped on it): A line-up driver who drives for another team that weekend is sent and stored with the team he drove for. His season line-up entry does not change. Team names the sender cannot match to one line-up team stop it.
 
 Out of scope: installing a cron job or a GitHub Actions workflow (documented, Pranav installs one), pushing or merging this branch, `replay-export` and `quali-export` after each round, a newer backup of the Lovable app, live timing during sessions.
@@ -52,7 +52,7 @@ Each step: failing test first, then code, then the checks. After steps 1, 2, 3 a
 - [x] 3. Weather and news commands (AC-10, AC-11).
 - [x] 4. After-session script: what is due, checks, commit, push, tested against a local bare repo (AC-12, AC-13).
 - [x] 5. Calendar and line-up check (AC-14).
-- [ ] 6. Rehearsal in a scratch copy (AC-15).
+- [x] 6. Rehearsal in a scratch copy (AC-15).
 - [ ] 7. Docs: `RUNBOOK.md`, `MIGRATION.md`, `SPEC.md`, READMEs. Final review.
 
 ## Notes

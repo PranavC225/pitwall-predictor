@@ -39,7 +39,7 @@ A weekend that already has a finished snapshot is not fetched again unless `--re
 ```bash
 cd actors/f1-collector
 docker compose build dev
-docker compose run --rm dev pytest                                    # 66 tests, no network
+docker compose run --rm dev pytest                                    # 70 tests, no network
 docker compose run --rm dev python -m pitwall_collect collect --season 2026 --round 3
 docker compose run --rm dev python -m pitwall_collect collect --season 2018 --to-season 2026   # full history
 docker compose run --rm dev python -m pitwall_collect rebuild --season 2026 --round 3          # tables from snapshots, no network
@@ -54,6 +54,8 @@ Requests are spaced to respect free-tier limits:
 - 2 s between OpenF1 calls, for its unofficial free limit of 30 a minute.
 
 HTTP 429 and server errors are retried up to 4 times, honouring `Retry-After`.
+
+`collect` exits with 75 when Jolpica does not have the round or its session yet; the same command works once the data is out. Any other failure exits with 1.
 
 Telemetry makes one request per lap and endpoint (4,728 for 2023–2026), so it is spaced more widely: 2.5 s apart, 24 a minute. A 429 without `Retry-After` waits 65 s, a whole minute window, rather than 1, 2 and 4 s. A weekend takes 2–4 minutes and the full backfill about 3.3 hours. A weekend that fails part-way leaves no files and is fetched again on the next run; finished weekends are skipped.
 

@@ -1,112 +1,220 @@
 # Race-weekend runbook
 
-A 2027 race weekend takes three commands, run from the repo root. Each collects data, builds the requests, checks every one locally against its contract, sends them, and prints what the app stored. Each stops at the first error and sends nothing after it.
+The site is static: it shows the files in `public/data/`, and it is rebuilt by every push to `main`. A 2027 race weekend adds odds, results, news and weather to those files. One script does all of it:
 
-| When | Command | Sends |
-| --- | --- | --- |
-| Race week (Monday) | `scripts/weekend/race-week.sh --round N` | `race_week` odds for round N |
-| After qualifying (Saturday evening) | `scripts/weekend/after-quali.sh --round N` | `post_quali` odds for round N |
-| After the race (Sunday evening or Monday) | `scripts/weekend/after-race.sh --round N` | Round N's race result, and its sprint result on a sprint weekend |
+```bash
+scripts/weekend/auto.sh
+```
 
-Pre-season odds for all 24 rounds are already live (18 December 2026, `pitwall-model/r3@7d38484`). The contracts are `docs/predictions-ingest.md` and `docs/results-ingest.md`.
+It works out what is due from the calendar and the stored files, does that, runs the tests, commits the new files and pushes them to `main`. Run it by hand after each session, or let a timer run it (below). Every step can also be run on its own.
 
-Add `--dry-run` to any script to rehearse it. It still collects, then writes the requests to `actors/f1-model/out/` (`requests/` for odds, `results/` for results) and sends nothing. Open the file and check it before running without `--dry-run`.
+| When                                                               | What is due                            | Command for this step alone                                            |
+| ------------------------------------------------------------------ | -------------------------------------- | ---------------------------------------------------------------------- |
+| From 6 days before the race until qualifying, once a day           | `race_week` odds                       | `scripts/weekend/race-week.sh --round N`                               |
+| From 6 days before the race until its start, twice a day           | Weather                                | `docker compose run --rm dev bun scripts/weekend/weather.ts --round N` |
+| The same                                                           | News, if there is a key for it         | `docker compose run --rm dev bun scripts/weekend/news.ts --round N`    |
+| From 2 hours after qualifying starts until the race, every 3 hours | `post_quali` odds                      | `scripts/weekend/after-quali.sh --round N`                             |
+| From 3 hours after the race starts, then twice a day for 3 days    | Race and sprint result, and the scores | `scripts/weekend/after-race.sh --round N`                              |
+
+Odds for a stage are not made once the race has started. Pre-season odds for all 24 rounds are already live (18 December 2026, `pitwall-model/r3@7d38484`).
+
+Where the files go:
+
+| File                           | What it holds                                                                                      |
+| ------------------------------ | -------------------------------------------------------------------------------------------------- |
+| `data/weekends/2027-NN/`       | What each step stored for the round: `race_week`, `post_quali`, `results`, `news` and `weather`    |
+| `data/sim/2027-N-<stage>.json` | The strategy lab's settings for that stage                                                         |
+| `data/schedule/2027.json`      | When each round's sessions run; an estimate until Jolpica publishes the times                      |
+| `public/data/*.json`           | The site's tables, made again from the files above and the backup in `data/app-export/2026-12-18/` |
+
+The odds and results have the same form as the requests the Lovable app took (`docs/predictions-ingest.md`, `docs/results-ingest.md`), and are checked against the same rules.
 
 ## Before the season
 
-- `actors/f1-model/.env` holds `INGEST_URL` (the published app plus `/api/admin/predictions`) and `INGEST_TOKEN`. The results endpoint is derived from it (`/api/admin/results`); set `INGEST_RESULTS_URL` only if it lives elsewhere. Never print or paste the `.env`.
-- Docker is running, and both images are built: `docker compose build dev` in `actors/f1-collector` and in `actors/f1-model`.
-- The raw snapshots of the 2018–2026 backfill (`actors/f1-collector/data`) live in the private repo PranavC225/pitwall-data, release `data-2026-12-17` (restore steps in its notes); they are not in this repo.
-- **Jolpica has the 2027 schedule.** On 18 December 2026 it does not (`Jolpica has no round 1 in 2027.`), so the Saturday and Sunday steps cannot run yet; the race-week step for round 1 needs no 2027 data and works. Check before the first race weekend: `curl -s https://api.jolpi.ca/ergast/f1/2027.json | head -c 300`. Its round numbers and circuits must match `actors/f1-model/calendar_2027.csv`; the scripts refuse a round whose circuit differs.
-- The results endpoint exists in the app (`docs/results-ingest.md`). Opening an endpoint in a browser tells you nothing: a GET to any path, real or not, gets the app's own 404 page. Instead, POST an empty body without a token; this sends nothing real and prints only the status:
+1. **Images.** Docker is running and the images are built: `docker compose build dev` in the repo root, in `actors/f1-collector` and in `actors/f1-model`. Build them again when a Dockerfile or a requirements file changes.
+2. **Collected history.** `actors/f1-collector/data` holds the 2018–2026 backfill. It is not in this repo. It is in the private repo PranavC225/pitwall-data, release `data-2026-12-17`, with restore steps in its notes.
+3. **News key (optional).** Copy `.env.example` to `.env.local` and fill in the key. `.env.local` is ignored by git; `.env` is not, so the key must not go there. Without a key everything else works and no news is added. Try it with `news.ts --round 1 --dry-run`, which asks the model and stores nothing. The nine news feeds are listed in `src/lib/data/news-feeds.ts`; their terms of use have not been checked.
+4. **Calendar and line-up.** Run this when Jolpica has the 2027 season. On 30 December 2026 it did not (exit code 75):
 
-  ```sh
-  base=$(grep -m1 '^INGEST_URL=' actors/f1-model/.env | cut -d= -f2- | sed 's#/api/.*##')
-  curl -s -o /dev/null -w '%{http_code}\n' -X POST -H 'Content-Type: application/json' \
-    -H 'User-Agent: pitwall-model-publisher/1.0 (+https://github.com/PranavC225/pitwall-predictor)' \
-    --data '{}' "$base/api/admin/results"
-  ```
+   ```bash
+   docker compose run --rm dev bun scripts/weekend/check-season.ts
+   ```
 
-  `401` means the endpoint is live (checked 18 December 2026). `404` means the app with it is not published yet. The same check works for `/api/admin/predictions`.
+   It compares `actors/f1-model/calendar_2027.csv` and `lineup_2027.csv` with Jolpica and lists every difference. A race's name may differ ("Sao Paulo" or "Brazilian Grand Prix"); that is only text. Correct anything else. The site's own race and driver tables come from the backup, so correct the same thing in `data/app-export/2026-12-18/races.json` or `drivers.json`. Then make the tables and the session times again, look at the changes with `git diff`, and commit:
 
-## Monday: race week
+   ```bash
+   docker compose run --rm dev bun scripts/static/export-data.ts \
+     --backup data/app-export/2026-12-18 --requests data/model-requests/pre_season --stage pre_season
+   docker compose run --rm dev bun scripts/weekend/schedule.ts
+   docker compose run --rm dev bun run test
+   ```
+
+   Do this before round 1. Changing the line-up later would make the stored files of earlier rounds invalid. It is not needed either: a driver who joins or changes team during the season is handled each weekend (see "Special cases").
+
+5. **A rehearsal.** `scripts/weekend/race-week.sh --round 1 --dry-run` collects, makes the odds and checks them, and stores nothing.
+
+## The timer
+
+`auto.sh` needs a clean `main` branch, so give the timer its own clone. Then it is never in the way of other work:
 
 ```bash
-scripts/weekend/race-week.sh --round N
+git clone https://github.com/PranavC225/pitwall-predictor ~/pitwall-weekends
+cp -r actors/f1-collector/data ~/pitwall-weekends/actors/f1-collector/
+cp -r actors/f1-model/data ~/pitwall-weekends/actors/f1-model/
+cp .env.local ~/pitwall-weekends/        # only if there is a news key
+cd ~/pitwall-weekends
+docker compose run --rm dev bun install --frozen-lockfile
+scripts/weekend/auto.sh --dry-run        # says what is due
+env -i HOME="$HOME" PATH=/usr/bin:/bin GIT_TERMINAL_PROMPT=0 git push --dry-run origin main
 ```
 
-1. Collects every finished 2027 race not collected yet, then collects round N−1 again (`--refresh`), so any change the stewards made after Sunday is in. Round 1 skips this.
-2. Stops if round N−1 has no result in the collector data.
-3. Sends `race_week` odds for round N. When the collector has a result the feature cache lacks, the model first rebuilds its training features (about 3 minutes; it prints `rebuilding`).
-4. Writes the strategy lab's settings for the stage, `data/sim/2027-N-race_week.json` (`sim-export`). The lab reads them from the repo, not the database: commit the file and push to `main`, and both sites pick it up on their next build. Until then the lab shows that the race simulator has no settings for this stage.
+The last line checks that git can push without asking for a password, as it must from a timer. It pushes nothing and should print `Everything up-to-date`.
 
-It prints one line for the race (top 3 win odds, win and podium sums) and then `round N: stored 22 predictions, 110 factors`.
+Then add this line with `crontab -e`:
 
-**Check on the live site:**
+```text
+*/30 * * * * $HOME/pitwall-weekends/scripts/weekend/auto.sh >> $HOME/pitwall-weekends/weekend.log 2>&1
+```
 
-- `/race/N`: the race-week stage shows the model's odds, with the model version `pitwall-model/r3@7d38484`. Win odds add to 100%. The top 3 match the printed line. Each driver shows reasons.
-- `/lab?round=N`, once the settings file is deployed: the race-week stage opens with Run enabled, and a run at the starting controls leaves every driver's odds unchanged.
-- `/`: the favourite for round N matches the printed top 1.
-- If round N−1 was re-collected and its result changed after Sunday (a penalty), run `after-race.sh --round N−1` again: it replaces the stored result.
+- **It runs only while the computer and WSL are on.** A missed run is made up by the next one, with one exception: without a run between qualifying and the race, that round has no `post_quali` odds.
+- **Only one run at a time.** A second one says `another run is going` and stops.
+- **Exit codes:** 0 when all is done or nothing is due, 75 when a session's data is not published yet, 1 when something failed. After 75 or 1 the next run tries again.
+- **It commits only** `data/weekends/`, `data/schedule/`, `data/sim/` and `public/data/`. It pushes only after the tests pass, and rebases on `origin/main` first.
+- **It keeps notes** in `.weekend-*.local` files in the clone's root, which git ignores.
+- **GitHub Actions instead of a computer at home** has not been built or tried. It would need the collected history (92 MB, in the private release), the news key as a secret and a commit step like the one in `.github/workflows/preseason.yml`.
 
-## Saturday: after qualifying
+`auto.sh --dry-run` only says what is due. `auto.sh --no-push` does the work and the tests but leaves the files uncommitted, on any branch. Look at them with `git diff`, then commit them by hand.
+
+## One step by hand
+
+Run the command from the first table in the repo root, then look, commit and push:
 
 ```bash
 scripts/weekend/after-quali.sh --round N
+git status --short && git diff --stat
+docker compose run --rm dev bun run test
+git add data/weekends data/schedule data/sim public/data
+git commit -m "chore(data): round N post_quali"
+git push origin main
 ```
 
-Run it once qualifying is over and Jolpica shows it (usually within an hour or two). On a sprint weekend, this is after Saturday's Grand Prix qualifying; the sprint is already run and is collected too.
+Every command stops at its first error and stores nothing after it. Each can be run again: the same odds or results change no file, and new ones replace the old. Add `--dry-run` to rehearse it; the model's files are then only in `actors/f1-model/out/` (`requests/`, `results/` and `sim/`).
 
-1. Collects round N before its race (`--before-race`): practice, qualifying, the sprint if run, and OpenF1's starting grid. It stops if Jolpica has no qualifying for round N yet.
-2. Sends `post_quali` odds for round N. It prints where the grid came from:
-   - `grid from the OpenF1 starting grid`: the published grid with penalties. This matched the race grid exactly for 96.8% of 2025–26 drivers.
-   - `grid from Jolpica's qualifying order (…)`: OpenF1 had no starting grid yet, so grid penalties are not applied (73.1% exact). If penalties are known, wait for OpenF1 and run the script again; sending again replaces the odds.
-3. Writes the strategy lab's settings, `data/sim/2027-N-post_quali.json`, with the same grid. Commit it and push to `main`, as on Monday.
+**`race-week.sh`** collects every finished 2027 race not collected yet and collects round N−1 again, so any change the stewards made after Sunday is in. It then makes the odds and the strategy lab's settings. When the collector has a result the model's features lack, the model first rebuilds them (about 3 minutes; it prints `rebuilding`). When round N−1's result changed after Sunday, run `after-race.sh --round N−1` again: it replaces the stored result and scores that race again. `auto.sh` does this by itself for 3 days after the race.
 
-**Check on the live site:**
+**`after-quali.sh`** needs Jolpica to show qualifying, usually within an hour or two. On a sprint weekend it is for the Grand Prix qualifying; the sprint has been run by then and is collected too. It prints where the grid came from:
 
-- `/race/N`: the post-qualifying stage shows the model's odds and version. The pole sitter's reasons include the grid factors (`front_row`, `pole_x_track_pole_win`). Win odds add to 100%.
-- The change since race week looks plausible: big movers should match the qualifying result.
+- `grid from the OpenF1 starting grid`: the published grid with penalties. It matched the race grid exactly for 96.8% of 2025–26 drivers.
+- `grid from Jolpica's qualifying order (…)`: OpenF1 had no starting grid yet, so grid penalties are not applied (73.1% exact). Run it again later, before the race. `auto.sh` does so every 3 hours.
 
-## Sunday or Monday: after the race
+**`after-race.sh`** needs Jolpica to have the result, usually a few hours after the flag. It prints the winner, the classified count and the points total of the race, and of the sprint if there was one.
 
-```bash
-scripts/weekend/after-race.sh --round N
-```
+## Checks on the live site
 
-Run it once Jolpica has the result (usually a few hours after the flag; the next morning is safe).
+The site follows a push once the `pages` workflow is done. If its tests or its browser check fail, the old site stays.
 
-1. Collects round N's result (`--refresh`, so Saturday's pre-race collection is replaced).
-2. Sends the race result and, on a sprint weekend, the sprint result. It prints the winner, the classified count and the points total per session, then `round N: stored 22 race results, 22 sprint results` (0 sprint results on a normal weekend).
+After `race_week` or `post_quali` odds:
 
-**Check on the live site:**
+- `/race/N` offers the new stage, with the model version `pitwall-model/r3@7d38484`. Win odds add to 100%, and the top 3 match the printed line. Each driver shows reasons. After qualifying, the pole sitter's include the grid factors (`front_row`, `pole_x_track_pole_win`).
+- `/lab?round=N` opens that stage with Run enabled. A run at the starting controls leaves every driver's odds unchanged.
+- `/` shows the printed favourite for round N.
 
-- `/race/N`: the result is shown, and the winner and podium match the official result.
-- `/scoreboard`: round N is scored for every stage the model sent (pre-season, race week, post-qualifying), for base and news odds.
-- Driver and team pages show round N in their form.
+After the results:
+
+- `/scoreboard` scores round N for every stage that has odds, with and without news.
+- No page shows the finishing order. Check the winner in the line the command printed.
 
 ## If a step fails
 
-The script stops at the first error, and nothing after it is sent. A request that fails local validation is never sent. Every step can be run again: collecting again adds a new snapshot, and sending again replaces what the app stored for that race and stage.
+`auto.sh` and the timer's log show both kinds of message. After any failure, read the lines above the message first.
 
-| What it prints | What it means | What to do |
-| --- | --- | --- |
-| `Jolpica has no round N in 2027.` | Jolpica has no 2027 schedule, or no round N. | Wait until Jolpica publishes it; check its round numbers against `calendar_2027.csv`. |
-| `Jolpica has no qualifying yet for …` | Saturday step run too early. | Wait and run it again. |
-| `Jolpica has no results yet for …` | Sunday step run too early. | Wait and run it again, or run it on Monday. |
-| `round N−1 has no result in the collector data` | Monday step before the previous Sunday step. | Run `after-race.sh --round N−1`, then this again. |
-| `no qualifying for … in the collector data yet` | The post-qualifying odds have no qualifying to read. | Run `after-quali.sh` again once Jolpica has qualifying. |
-| `the collector's 2027 round N is …, the calendar says …` | Jolpica's round N is a different circuit from the app's. | Stop. The calendars disagree (a cancelled or moved race); fix `calendar_2027.csv` and the app's `races` together before sending anything. |
-| `reserve … OpenF1 has no entry list naming him` | A driver off the season line-up started, but OpenF1 has not published the weekend's drivers yet. | Nothing was sent. Wait for OpenF1, then run the step again. Reserves need no manual step: the sender names them in `reserves` and the app stores them (`docs/results-ingest.md`). |
-| `warning: OpenF1 has no entry list for … yet; using the season line-up` | `race-week.sh` ran before OpenF1 published the weekend's drivers. | Not an error; the odds were sent for the season line-up. If a reserve is announced, run `race-week.sh` again once OpenF1 has Practice 2 or later. `after-quali.sh` always uses the qualifying entry list. |
-| `OpenF1 has no Qualifying entry list for … yet` | `after-quali.sh` ran before OpenF1 published the qualifying drivers. | Nothing was sent. Wait for OpenF1, then run the step again. |
-| `reserve … is on the season line-up` | A line-up driver's `driver_id` in `lineup_2027.csv` differs from Jolpica's (a rookie's id, for example), so his result looks like a reserve's. | Nothing was sent. Correct `driver_id` in `lineup_2027.csv` to Jolpica's, then run the step again. |
-| `fails local validation` with `rule 7: … points` | Points differ from the table: a race with reduced points (stopped early, as in 2021 Belgium). | Stop and fix by hand: nothing was sent, and nothing is to be sent for this race. Enter its result in the app by hand. The contract has no reduced-points scale (decided 18 December 2026). |
-| `unknown Jolpica positionText` | Jolpica used a code not seen in 2018–2026. | Nothing was sent. Add it to `status_for` in `actors/f1-model/pitwall_model/results.py`, with a test. |
-| `the app answered 401` | The app refused the token. | Check `INGEST_TOKEN` in `.env` against the app's secret, then run the step again. |
-| `the app answered 422` and its errors | The app's checks disagree with the local ones. | Read the errors; usually the app's `drivers` or `races` differ from `lineup_2027.csv` or `calendar_2027.csv`. Fix the data, then run the step again. |
-| `the app answered 5xx` after 3 retries, or `no answer` | The app or its database is down. | Wait and run the step again. |
-| `the app answered 403` with `error code: 1010` | Cloudflare blocked the request. | Do not work around it. Report it: the fallback is the pull design (the job stores requests in Apify; the app imports them). |
-| A Docker error | Docker is not running, or an image is missing. | Start Docker; `docker compose build dev` in the actor folder. |
+**Messages of `auto.sh`:**
 
-After any failure, read the step's printed lines before running it again, and run with `--dry-run` first if anything was changed by hand.
+| What it prints                                                                                                                    | What to do                                                                                                                                                                               |
+| --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `nothing is due`, `another run is going`, `no file changed`                                                                       | Nothing.                                                                                                                                                                                 |
+| `… the data is not out yet`                                                                                                       | Nothing. The next run tries again.                                                                                                                                                       |
+| `… failed (exit 1)`                                                                                                               | The step's own message is above it; see the next table. Other steps still run, and what they made is pushed.                                                                             |
+| `news for round N failed (exit 1)`                                                                                                | The feeds or the language model did not answer. A failed step is tried again at every run, which can use up a free key's daily limit. If that goes on, take the key out of `.env.local`. |
+| `could not work out what is due`                                                                                                  | Usually Docker is not running.                                                                                                                                                           |
+| `could not reach the remote repository`, `the push failed`                                                                        | Check the network and the login (`gh auth status`). The files are committed locally, and the next run pushes them.                                                                       |
+| `the tests fail with the new files, so they are not pushed`                                                                       | Run `docker compose run --rm dev bun run test` and read the failure. The commit stays on the local `main` until the tests pass or it is thrown away (below).                             |
+| `this needs the main branch checked out`, `there are other changes here`, `main has commits with other files that are not pushed` | Somebody worked in this clone. Put that work on a branch, or use a clone of its own for the timer.                                                                                       |
+| `these race-weekend files were not made by this script`                                                                           | A step was run by hand, or `--no-push` was used. Commit the files, or put them away with `git stash -u`.                                                                                 |
+| `a run was stopped before it could commit these files`                                                                            | Run `auto.sh` without `--no-push`. It commits them. Edits made by hand in between are committed with them.                                                                               |
+| `a rebase is in progress here`                                                                                                    | Finish it, or `git rebase --abort`. A rebase that `auto.sh` itself left half done is undone by its next run.                                                                             |
+| `main and the commits made here change the same lines`                                                                            | Both this clone and somebody else changed the race-weekend files. Throw this clone's commits away (below), so that the files are made again.                                             |
+
+To throw away what `auto.sh` committed but did not push, first look at it with `git log origin/main..main`. Then, in the timer's clone:
+
+```bash
+git reset --hard origin/main
+rm -f .weekend-unfinished.local .weekend-unpushed.local .weekend-rebase.local
+```
+
+The next run makes race-week odds and results again at once, and the rest when it is due again (the first table). To have everything made at once, delete `.weekend-runs.local` too. Odds that were not pushed before the race started cannot be made again.
+
+**Messages of the steps:**
+
+| What it prints                                                                                                             | What it means                                                                            | What to do                                                                                                                          |
+| -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `Jolpica has no round N in 2027.`                                                                                          | Jolpica has no 2027 schedule, or no round N.                                             | Wait until it does, then run `check-season.ts`.                                                                                     |
+| `Jolpica has no qualifying yet for …`, `no qualifying for … in the collector data yet`, `Jolpica has no results yet for …` | Run too early (exit code 75).                                                            | Wait and run it again.                                                                                                              |
+| `round N−1 has no result in the collector data yet`                                                                        | The odds need the previous race's result (exit code 75).                                 | Run `after-race.sh --round N−1`, then this again. If that race was cancelled, see "Special cases".                                  |
+| `the collector's 2027 round N is …, the calendar says …`                                                                   | Jolpica's round N is at another circuit.                                                 | Stop. A race was moved or cancelled; see "Special cases".                                                                           |
+| `… has started (…): its … can no longer change`                                                                            | Only results can be stored once a race has started.                                      | Nothing.                                                                                                                            |
+| `round N's start, …, is an estimate`                                                                                       | Jolpica has not published the time.                                                      | Check it. The odds can change up to that time. If the race starts earlier than the estimate, do not run the odds after its start.   |
+| `warning: OpenF1 has no entry list for … yet; using the season line-up`                                                    | `race-week.sh` ran before OpenF1 named the weekend's drivers.                            | Not an error. If a reserve is announced, run it again once OpenF1 has Practice 2.                                                   |
+| `OpenF1 has no Qualifying entry list for … yet`, `reserve …: OpenF1 has no entry list naming him`                          | OpenF1 is later than Jolpica.                                                            | Wait and run it again.                                                                                                              |
+| `reserve … is on the season line-up`                                                                                       | His `driver_id` in `lineup_2027.csv` differs from Jolpica's, so he looks like a reserve. | Before round 1, correct the line-up ("Before the season", step 4). Later, ask for a code change: the stored rounds hold the old id. |
+| `OpenF1's team … is not a line-up team, and its drivers … do not tell which one it is`                                     | A team has a new name, and none or both of its season drivers are in it.                 | Add the name to the team matching in `actors/f1-model/pitwall_model/entries.py`, with a test.                                       |
+| `… drove for … in the race and … in the sprint`                                                                            | A driver changed team between the two.                                                   | The contract has one team per driver, so the result cannot be stored. Treat it as a race with reduced points ("Special cases").     |
+| `fails local validation` with `rule 7: … points`                                                                           | The points differ from the table: a race with reduced points.                            | See "Special cases".                                                                                                                |
+| `unknown Jolpica positionText`                                                                                             | Jolpica used a code not seen in 2018–2026.                                               | Add it to `status_for` in `actors/f1-model/pitwall_model/results.py`, with a test.                                                  |
+| `no news: …`                                                                                                               | There is no news key (exit code 78), or a setting is incomplete.                         | Fill in `.env.local`, or leave it: `auto.sh` skips news without a key.                                                              |
+| A Docker error                                                                                                             | Docker is not running, or an image is missing.                                           | Start Docker; build the image again ("Before the season", step 1).                                                                  |
+
+## Special cases
+
+**A reserve, or a driver in another team's car.** Nothing to do. The weekend's drivers come from OpenF1, and a reserve is added to the site by himself. A season driver who drives for another team is sent with that team, and his odds use it. The site still lists him, and that team's news, under his season team.
+
+**A line-up change during the season.** The same. Do not edit `lineup_2027.csv` after round 1: it has to match the site's own driver table, and the stored files of earlier rounds are checked against that table.
+
+**A cancelled race.** `auto.sh` keeps waiting for its result, so it never makes the next race's `race_week` odds. Make those by hand, with M as the next round:
+
+```bash
+cd actors/f1-model
+docker compose run --rm dev python -m pitwall_model publish --season 2027 --stage race_week --round M --dry-run
+docker compose run --rm dev python -m pitwall_model sim-export --season 2027 --stage race_week --round M --out out/sim
+cd ../..
+docker compose run --rm dev bun scripts/weekend/store.ts --round M \
+  race_week=actors/f1-model/out/requests/2027-M-race_week.json sim=actors/f1-model/out/sim/2027-M-race_week.json
+```
+
+Then commit and push as in "One step by hand". The other steps of round M are not affected. If Jolpica gives the later races new round numbers, the collector refuses them, because their circuits no longer match `calendar_2027.csv`. That needs a code change: the stored files and the site's calendar use the old numbers.
+
+**Reduced points** (a race stopped early, as in Belgium in 2021). The contract has no reduced-points scale (decided 18 December 2026), so the result cannot be stored and the race is not scored. `auto.sh` reports the failure at every run for the rest of the season. It also makes no `race_week` odds for the next race; run `race-week.sh --round N+1` by hand.
+
+**Odds pushed late.** `auto.sh` makes odds only before the race starts. When the push fails and succeeds only after the start, they go public late. `generated_at` in the round's file and the commit's time still show when they were made.
+
+**The pre-season workflow** (`preseason.yml`). Do not run it once the season has begun: it would replace the pre-season odds of races already run.
+
+## The Lovable app
+
+Until its hosting stops, the old app can still be sent to: add `--lovable` to `race-week.sh`, `after-quali.sh` or `after-race.sh`. It then stores nothing for the static site except the lab's settings in `data/sim/`. `auto.sh` never sends to the app.
+
+It needs `actors/f1-model/.env` with `INGEST_URL` (the published app plus `/api/admin/predictions`) and `INGEST_TOKEN`. The results endpoint is derived from it; set `INGEST_RESULTS_URL` only if it lives elsewhere. Never print or paste the `.env`. To see whether an endpoint is live, POST an empty body without a token; `401` means yes, `404` no:
+
+```sh
+base=$(grep -m1 '^INGEST_URL=' actors/f1-model/.env | cut -d= -f2- | sed 's#/api/.*##')
+curl -s -o /dev/null -w '%{http_code}\n' -X POST -H 'Content-Type: application/json' \
+  -H 'User-Agent: pitwall-model-publisher/1.0 (+https://github.com/PranavC225/pitwall-predictor)' \
+  --data '{}' "$base/api/admin/results"
+```
+
+| What it prints                                         | What to do                                                                                                                      |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| `the app answered 401`                                 | Check `INGEST_TOKEN` in `.env` against the app's secret.                                                                        |
+| `the app answered 422` and its errors                  | The app's `drivers` or `races` differ from `lineup_2027.csv` or `calendar_2027.csv`. Correct the data, then run the step again. |
+| `the app answered 5xx` after 3 retries, or `no answer` | The app or its database is down. Wait and run the step again.                                                                   |
+| `the app answered 403` with `error code: 1010`         | Cloudflare blocked the request. Do not work around it.                                                                          |

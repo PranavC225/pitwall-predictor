@@ -160,5 +160,7 @@ The workflows are safe for a public repository. Neither runs on `pull_request`, 
 
 ## Open points
 
-- **The weekend senders.** `publish` and `publish-results` post to the app's ingest endpoints, which stop with the plan. After the switch they need a static target: write into `public/data/` and commit, as the manual workflow of step 6 does for pre-season odds. To be settled before the first 2027 race week.
-- **News and weather** come from server calls (Perplexity, Google Maps) that stop with the plan. The static site shows the last export.
+Both points below were settled in PRA-59 (`docs/work/PRA-59-static-race-weekends.md`); `docs/RUNBOOK.md` describes the use.
+
+- **The weekend senders.** `publish` and `publish-results` post to the app's ingest endpoints, which stop with the plan. The scripts in `scripts/weekend/` run them with `--dry-run`, store what they would send in `data/weekends/` and rebuild `public/data/` from there. `scripts/weekend/auto.sh` works out which step is due, and commits and pushes the files when the tests pass.
+- **News and weather** came from server calls (Perplexity, Google Maps) that stop with the plan. The static site takes the forecast from Open-Meteo and the news from public F1 news feeds, labelled by an LLM. The news needs an API key in `.env.local` (`.env.example`); without it the site shows no new stories, and everything else works.
