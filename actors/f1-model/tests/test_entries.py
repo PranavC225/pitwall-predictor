@@ -2,6 +2,7 @@
 The real-data test replays 2026 round 19 (Mexico City), where Ryo Hirakawa drove for Haas in place of Ocon."""
 
 import copy
+import io
 import json
 import os
 from pathlib import Path
@@ -180,11 +181,36 @@ real_data = pytest.mark.skipif(not (DATA / 'parquet' / 'jolpica' / 'results').ex
                                reason='needs the real collector output')
 
 
+# The line-up that entries.py matches 2026 round 19 with: the 2027 seats, with Ocon still at Haas. Written out here,
+# so that a correction of lineup_2027.csv does not change what these two replays test.
+LINEUP_2026 = """driver_id,driver_code,full_name,driver_number,constructor_id,team
+colapinto,COL,Franco Colapinto,43,alpine,Alpine
+gasly,GAS,Pierre Gasly,10,alpine,Alpine
+alonso,ALO,Fernando Alonso,14,aston_martin,Aston Martin
+stroll,STR,Lance Stroll,18,aston_martin,Aston Martin
+bortoleto,BOR,Gabriel Bortoleto,5,audi,Audi
+hulkenberg,HUL,Nico Hulkenberg,27,audi,Audi
+bottas,BOT,Valtteri Bottas,77,cadillac,Cadillac
+perez,PER,Sergio Perez,11,cadillac,Cadillac
+hamilton,HAM,Lewis Hamilton,44,ferrari,Ferrari
+leclerc,LEC,Charles Leclerc,16,ferrari,Ferrari
+bearman,BEA,Oliver Bearman,87,haas,Haas F1 Team
+ocon,OCO,Esteban Ocon,31,haas,Haas F1 Team
+norris,NOR,Lando Norris,1,mclaren,McLaren
+piastri,PIA,Oscar Piastri,81,mclaren,McLaren
+antonelli,ANT,Kimi Antonelli,12,mercedes,Mercedes
+russell,RUS,George Russell,63,mercedes,Mercedes
+lawson,LAW,Liam Lawson,30,rb,Racing Bulls
+arvid_lindblad,LIN,Arvid Lindblad,41,rb,Racing Bulls
+hadjar,HAD,Isack Hadjar,6,red_bull,Red Bull Racing
+max_verstappen,VER,Max Verstappen,3,red_bull,Red Bull Racing
+albon,ALB,Alexander Albon,23,williams,Williams
+sainz,SAI,Carlos Sainz,55,williams,Williams
+"""
+
+
 def lineup_2026() -> pd.DataFrame:
-    """The 2027 line-up with Ocon back in Camara's Haas seat: who held the seats at 2026 round 19."""
-    lineup = publish.load_lineup(Path('lineup_2027.csv'))
-    lineup.loc[lineup['driver_code'] == 'CAM', ['driver_id', 'driver_code', 'driver_number']] = ['ocon', 'OCO', 31]
-    return lineup
+    return pd.read_csv(io.StringIO(LINEUP_2026))
 
 
 def relaxed(schema: dict) -> dict:
