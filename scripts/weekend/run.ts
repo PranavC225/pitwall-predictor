@@ -1,10 +1,21 @@
 // What the commands that store one round's files share: store.ts, weather.ts and news.ts.
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { STORE_PATHS, storeWeekend, type StoreInput } from "../../src/lib/data/weekend-store";
-import type { NewsFile, WeatherFile } from "../../src/lib/data/weekends";
+import { parseSchedule, timesOf, type RoundTimes } from "../../src/lib/data/schedule";
+import {
+  hasStarted,
+  STORE_PATHS,
+  storeWeekend,
+  type StoreInput,
+} from "../../src/lib/data/weekend-store";
+import {
+  readWeekendFolders,
+  weekendDir,
+  type NewsFile,
+  type WeatherFile,
+} from "../../src/lib/data/weekends";
 
 export const SEASON = 2027;
 /** "The data is not published yet: try again later", as the race-weekend scripts and the Python jobs say it. */
@@ -23,14 +34,22 @@ export function readRun(usage: string): Run & { refuse: (why: string) => never }
     console.error(`${why}\nusage: ${usage}`);
     process.exit(2);
   };
-  const { values, positionals } = parseArgs({
-    allowPositionals: true,
-    options: {
-      round: { type: "string" },
-      now: { type: "string" },
-      "dry-run": { type: "boolean", default: false },
-    },
-  });
+  const parse = () =>
+    parseArgs({
+      allowPositionals: true,
+      options: {
+        round: { type: "string" },
+        now: { type: "string" },
+        "dry-run": { type: "boolean", default: false },
+      },
+    });
+  let line: ReturnType<typeof parse>;
+  try {
+    line = parse();
+  } catch (e) {
+    return refuse(e instanceof Error ? e.message : String(e));
+  }
+  const { values, positionals } = line;
   const round = Number(values.round);
   if (!Number.isInteger(round) || round < 1) refuse("--round needs a round number");
   const now = values.now ? new Date(values.now) : new Date();
@@ -41,6 +60,22 @@ export function readRun(usage: string): Run & { refuse: (why: string) => never }
   return { round, now, dryRun, files: positionals, refuse };
 }
 
+/** What the round has stored: its folder's files as they are now. */
+export const storedFiles = (round: number): Record<string, unknown> =>
+  readWeekendFolders(STORE_PATHS.weekends).find((f) => f.dir === weekendDir(SEASON, round))
+    ?.files ?? {};
+
+/** The round's times, for a command that asks others first: storeWeekend refuses a race that has started only later. */
+export function timesBeforeRace(run: Run, what: string): RoundTimes {
+  const schedule = parseSchedule(JSON.parse(readFileSync(STORE_PATHS.schedule, "utf8")));
+  const times = timesOf(schedule, SEASON, run.round);
+  if (hasStarted(storedFiles(run.round), times, run.now))
+    throw new Error(
+      `round ${run.round} has started (${times.race}): its ${what} can no longer change`,
+    );
+  return times;
+}
+
 /** Stores the files and says what changed. */
 export function storeFiles(run: Run, files: StoreInput["files"], sim?: string): void {
   const { changed, times } = storeWeekend({
@@ -48,7 +83,8 @@ export function storeFiles(run: Run, files: StoreInput["files"], sim?: string): 
     round: run.round,
     files,
     ...(sim ? { sim } : {}),
-    now: run.now,
+    // Asking can take long enough for the race to start.
+    now: run.dryRun ? run.now : new Date(Math.max(run.now.getTime(), Date.now())),
     dryRun: run.dryRun,
     paths: STORE_PATHS,
   });

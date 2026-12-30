@@ -293,7 +293,7 @@ describe.skipIf(!existsSync(BACKUP) || !existsSync(REQUESTS))("weekend folders",
   it("store news, which moves the news odds from race week on and stamps the race", () => {
     const t = backup();
     const files = { race_week: request(2, "race_week") };
-    const news = { fetched_at: "2027-03-18T09:00:00Z", rows: [story(t, 2)] };
+    const news = { fetched_at: "2027-03-18T09:00:00Z", rows: [story(t, 2)], left_out: [] };
     const without = run(weekend(2, files));
     const out = run(weekend(2, { ...files, news }));
     const id = raceId(out, 2);
@@ -316,7 +316,7 @@ describe.skipIf(!existsSync(BACKUP) || !existsSync(REQUESTS))("weekend folders",
     const t = backup();
     const at = (round: number) =>
       weekend(round, {
-        news: { fetched_at: `2027-03-1${round}T09:00:00Z`, rows: [story(t, round)] },
+        news: { fetched_at: `2027-03-1${round}T09:00:00Z`, rows: [story(t, round)], left_out: [] },
       });
     const rows = run(at(1), at(2)).news_events.filter(
       (n) => n.source_url === "https://example.com/floor",
@@ -381,13 +381,19 @@ describe.skipIf(!existsSync(BACKUP) || !existsSync(REQUESTS))("weekend folders",
       [
         "a story belongs to another race",
         "2027-01",
-        { news: { fetched_at: "2027-03-11T09:00:00Z", rows: [story(t, 2)] } },
+        { news: { fetched_at: "2027-03-11T09:00:00Z", rows: [story(t, 2)], left_out: [] } },
         /2027-01\/news\.json: .*another race/,
       ],
       [
         "a story names a team the app does not know",
         "2027-01",
-        { news: { fetched_at: "2027-03-11T09:00:00Z", rows: [story(t, 1, { team_id: "x" })] } },
+        {
+          news: {
+            fetched_at: "2027-03-11T09:00:00Z",
+            rows: [story(t, 1, { team_id: "x" })],
+            left_out: [],
+          },
+        },
         /2027-01\/news\.json: .*unknown team/,
       ],
       [
@@ -396,6 +402,7 @@ describe.skipIf(!existsSync(BACKUP) || !existsSync(REQUESTS))("weekend folders",
         {
           news: {
             fetched_at: "2027-03-11T09:00:00Z",
+            left_out: [],
             rows: [
               story(t, 1, {
                 driver_id: t.drivers.find((d) => d.team_id !== story(t, 1).team_id)?.id ?? null,

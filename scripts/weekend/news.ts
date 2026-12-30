@@ -4,35 +4,26 @@
 // The model is any service that speaks the OpenAI chat API, set in .env.local (.env.example says how); bun reads that
 // file by itself. Without it this stores nothing and exits 78. New stories are added to those the round has, and a
 // story another round has stays there. A --dry-run asks the model too.
-import { readFileSync } from "node:fs";
 import { exportFiles } from "../../src/lib/data/export-files";
 import { fetchStories, recentStories } from "../../src/lib/data/news-feeds";
-import { parseSchedule, timesOf } from "../../src/lib/data/schedule";
 import { classifier, collectNews, newsConfig } from "../../src/lib/data/weekend-news";
-import { hasStarted, STORE_PATHS } from "../../src/lib/data/weekend-store";
-import { readWeekendFolders, weekendDir, type NewsFile } from "../../src/lib/data/weekends";
-import { main, NOT_SET_UP, readRun, SEASON, storeMade } from "./run";
+import { STORE_PATHS } from "../../src/lib/data/weekend-store";
+import { readWeekendFolders, type NewsFile } from "../../src/lib/data/weekends";
+import { skipExistingNews } from "../../src/lib/news-core";
+import { main, NOT_SET_UP, readRun, SEASON, storedFiles, storeMade, timesBeforeRace } from "./run";
 
 const { refuse, ...run } = readRun("news.ts --round N [--dry-run] [--now TIME]");
 if (run.files.length > 0) refuse(`${run.files.join(" ")}: takes no files`);
 
 await main(async () => {
   const config = newsConfig(process.env);
-  if ("missing" in config) {
+  if ("problem" in config) {
     console.error(
-      `no news: ${config.missing.join(", ")} not set; copy .env.example to .env.local and fill it in`,
+      `no news: ${config.problem}; it belongs in .env.local, and .env.example says how`,
     );
     process.exit(NOT_SET_UP);
   }
-  const schedule = parseSchedule(JSON.parse(readFileSync(STORE_PATHS.schedule, "utf8")));
-  const times = timesOf(schedule, SEASON, run.round);
-  const dir = weekendDir(SEASON, run.round);
-  const files = readWeekendFolders(STORE_PATHS.weekends).find((f) => f.dir === dir)?.files ?? {};
-  // storeWeekend refuses it too, but only after all the questions.
-  if (hasStarted(files, times, run.now))
-    throw new Error(
-      `round ${run.round} has started (${times.race}): its news can no longer change`,
-    );
+  timesBeforeRace(run, "news");
 
   // The site's tables as the stored files make them, this round's news and that of all others included.
   const { tables } = exportFiles(STORE_PATHS);
@@ -41,7 +32,10 @@ await main(async () => {
   if (!race || !circuit) throw new Error(`no race for ${SEASON} round ${run.round}`);
 
   const warn = (message: string) => console.error(`warning: ${message}`);
-  const rows = await collectNews({
+  const leftOut = readWeekendFolders(STORE_PATHS.weekends).flatMap(
+    ({ files }) => (files["news"] as NewsFile | undefined)?.left_out ?? [],
+  );
+  const { rows, left_out } = await collectNews({
     race: { id: race.id, name: race.name, circuit: circuit.name, race_date: race.race_date },
     teams: tables.teams.map(({ id, name }) => ({
       id,
@@ -49,7 +43,7 @@ await main(async () => {
       drivers: tables.drivers.filter((d) => d.team_id === id && !d.is_reserve),
     })),
     stories: recentStories(await fetchStories(fetch, warn), run.now),
-    stored: tables.news_events,
+    stored: [...tables.news_events, ...leftOut],
     now: run.now,
     ask: classifier(config),
     warn,
@@ -60,6 +54,17 @@ await main(async () => {
       `${tables.teams.find((t) => t.id === row.team_id)?.name}: ` +
         `${row.type}, ${row.size}, ${row.direction}: ${row.headline}`,
     );
-  const before = (files["news"] as NewsFile | undefined)?.rows ?? [];
-  storeMade(run, { news: { fetched_at: run.now.toISOString(), rows: [...before, ...rows] } });
+  // Read only now: another run may have stored some while the model was answering.
+  const before = storedFiles(run.round)["news"] as NewsFile | undefined;
+  const add = <T extends { team_id: string; source_url: string }>(old: T[] = [], made: T[]) => [
+    ...old,
+    ...skipExistingNews(made, old).fresh,
+  ];
+  storeMade(run, {
+    news: {
+      fetched_at: run.now.toISOString(),
+      left_out: add(before?.left_out, left_out),
+      rows: add(before?.rows, rows),
+    },
+  });
 });

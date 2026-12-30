@@ -96,6 +96,45 @@ describe("a news feed", () => {
     expect(stories.map((s) => s.title)).toEqual(["C"]);
   });
 
+  it("takes what is inside CDATA as text, even when it looks like the feed's own markup", () => {
+    const [first, ...rest] = parseFeed(
+      rss(
+        `<item><title>One</title><description><![CDATA[a </item><item><title>Fake</title>` +
+          `<link>https://made.up/</link></item> z]]></description><link>https://a.example/1</link></item>`,
+      ),
+    );
+    expect(first?.url).toBe("https://a.example/1");
+    expect(rest).toEqual([]);
+  });
+
+  it("leaves an entity it does not know, whatever JavaScript has under that name", () => {
+    const [story] = parseFeed(
+      rss(
+        `<item><title>A &constructor; &toString; B</title><link>https://a.example/1</link></item>`,
+      ),
+    );
+    expect(story?.title).toBe("A &constructor; &toString; B");
+  });
+
+  it.each([
+    ["title", "<title>"],
+    ["item", "<item>"],
+    ["CDATA", "<![CDATA["],
+    ["script", "&lt;script&gt;"],
+    ["tag", "&lt;a "],
+    ["link", "<link "],
+    ["bracket", "<"],
+    ["entity", "&amp;"],
+  ])("reads a feed full of an unclosed %s without hanging", (_what, piece) => {
+    const junk = piece.repeat(Math.ceil(1_000_000 / piece.length));
+    const start = Date.now();
+    parseFeed(rss(`<item><description>${junk}</description></item>`));
+    parseFeed(rss(`<item>${junk}</item>`));
+    parseFeed(junk);
+    // A second at most; reading each stretch again for every piece took minutes.
+    expect(Date.now() - start).toBeLessThan(10_000);
+  });
+
   it("finds nothing in a page that is no feed", () => {
     expect(parseFeed("<!doctype html><html><title>Not found</title></html>")).toEqual([]);
   });
@@ -181,6 +220,27 @@ describe("fetching the feeds", () => {
       `${NEWS_FEEDS[1]}: timed out`,
       `${NEWS_FEEDS[2]}: no stories in it`,
     ]);
+  });
+
+  it("stops reading a feed that does not end", async () => {
+    const warn = vi.fn();
+    let sent = 0;
+    const endless = () =>
+      new Response(
+        new ReadableStream({
+          pull(to) {
+            sent += 1;
+            if (sent > 1000) throw new Error("read all of it");
+            to.enqueue(new TextEncoder().encode("<item>".repeat(20_000)));
+          },
+        }),
+      );
+    const stories = await fetchStories(
+      (url) => Promise.resolve(url === NEWS_FEEDS[0] ? endless() : feed(1)),
+      warn,
+    );
+    expect(stories).toHaveLength(NEWS_FEEDS.length - 1);
+    expect(warn.mock.calls).toEqual([[`${NEWS_FEEDS[0]}: more than 5 MB`]]);
   });
 
   it("fails when none can be read", async () => {

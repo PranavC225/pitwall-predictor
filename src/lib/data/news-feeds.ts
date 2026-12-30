@@ -17,6 +17,8 @@ export const NEWS_FEEDS = [
 /** As much of a story as the app's own news search returns. */
 const SNIPPET = 1500;
 const DAYS = 7;
+/** Eight times the largest feed's size. */
+const LARGEST_MB = 5;
 
 const ENTITIES: Record<string, string> = {
   amp: "&",
@@ -36,21 +38,41 @@ const ENTITIES: Record<string, string> = {
 
 const decode = (text: string): string =>
   text.replace(/&(?:#(\d+)|#x([\da-f]+)|([a-z]+));/gi, (all, dec, hex, name) => {
-    if (name) return ENTITIES[String(name)] ?? all;
+    if (name) return Object.hasOwn(ENTITIES, name) ? (ENTITIES[String(name)] ?? all) : all;
     const code = dec ? Number(dec) : parseInt(String(hex), 16);
     return code <= 0x10ffff ? String.fromCodePoint(code) : all;
   });
 
+/** CDATA as the escaped text it stands for, so that no tag in it is taken for one of the feed's own. */
+const escapeCdata = (xml: string): string =>
+  xml.replace(/<!\[CDATA\[([\s\S]*?)(?:\]\]>|$)/g, (_, text) =>
+    String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"),
+  );
+
+/**
+ * What is inside each element of that name. Anyone can put anything in a feed, so this and the patterns here read a
+ * stretch of text once: an unclosed tag ends the search, and no tag has a `<` in it.
+ */
+function* elements(xml: string, name: string): Generator<string> {
+  const open = new RegExp(`<${name}(?:\\s[^<>]*)?(?<!/)>`, "g");
+  while (open.exec(xml)) {
+    const end = xml.indexOf(`</${name}>`, open.lastIndex);
+    if (end < 0) return;
+    yield xml.slice(open.lastIndex, end);
+    open.lastIndex = end;
+  }
+}
+
 /** What an element holds, as the feed's author wrote it: text, or HTML. Null when the item has no such element. */
 function element(item: string, name: string): string | null {
-  const body = new RegExp(`<${name}(?:\\s[^>]*)?(?<!/)>([\\s\\S]*?)</${name}>`).exec(item)?.[1];
-  if (body === undefined) return null;
-  const cdata = [...body.matchAll(/<!\[CDATA\[([\s\S]*?)\]\]>/g)];
-  return cdata.length > 0 ? cdata.map((m) => m[1]).join("") : decode(body);
+  const [body] = elements(item, name);
+  return body === undefined ? null : decode(body);
 }
 
 const plain = (html: string): string =>
-  decode(html.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]*>/g, " "))
+  decode(
+    html.replace(/<(script|style)\b(?:(?!<\1\b)[\s\S])*?<\/\1>/gi, " ").replace(/<[^<>]*>/g, " "),
+  )
     .replace(/\s+/g, " ")
     .trim();
 
@@ -73,7 +95,7 @@ function pageUrl(raw: string): string | null {
 function link(item: string): string {
   const text = element(item, "link");
   if (text) return text;
-  const links = [...item.matchAll(/<link\s[^>]*>/g)].map((m) => m[0]);
+  const links = [...item.matchAll(/<link\s[^<>]*>/g)].map((m) => m[0]);
   const page =
     links.find((l) => /\srel="alternate"/.test(l)) ?? links.find((l) => !/\srel=/.test(l));
   return decode(/\shref="([^"]*)"/.exec(page ?? "")?.[1] ?? "");
@@ -92,7 +114,8 @@ function date(item: string): string | null {
 /** The stories of one feed. Something that is no feed has none. */
 export function parseFeed(xml: string): SearchResult[] {
   const stories = new Map<string, SearchResult>();
-  for (const [, , item = ""] of xml.matchAll(/<(item|entry)(?:\s[^>]*)?>([\s\S]*?)<\/\1>/g)) {
+  const feed = escapeCdata(xml);
+  for (const item of [...elements(feed, "item"), ...elements(feed, "entry")]) {
     const title = plain(element(item, "title") ?? "");
     const url = pageUrl(link(item));
     if (!title || !url || stories.has(url)) continue;
@@ -129,6 +152,24 @@ export function storiesAbout(team: NewsTeam, stories: SearchResult[]): SearchRes
   return stories.filter((s) => named.test(unaccented(`${s.title}\n${s.snippet}`)));
 }
 
+/** The answer's text; one that goes on past any feed's size is given up. */
+async function readText(res: Response): Promise<string> {
+  const reader = res.body?.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  let size = 0;
+  for (;;) {
+    const { done, value } = (await reader?.read()) ?? { done: true };
+    if (done || !value) return text + decoder.decode();
+    size += value.length;
+    if (size > LARGEST_MB * 1e6) {
+      await reader?.cancel();
+      throw new Error(`more than ${LARGEST_MB} MB`);
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+}
+
 /** All feeds' stories. A feed that cannot be read, or has none, is a warning; when that is all of them, an error. */
 export async function fetchStories(
   http: (url: string, init: RequestInit) => Promise<Response>,
@@ -141,7 +182,7 @@ export async function fetchStories(
         signal: AbortSignal.timeout(30_000),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const stories = parseFeed(await res.text());
+      const stories = parseFeed(await readText(res));
       if (stories.length === 0) throw new Error("no stories in it");
       return stories;
     } catch (e) {

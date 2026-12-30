@@ -40,6 +40,8 @@ export type WeatherFile = z.infer<typeof weatherFile>;
 
 const newsFile = z.strictObject({
   fetched_at: time,
+  /** The stories the model did not keep, so that it is not asked about them again. The site has no use for them. */
+  left_out: z.array(z.strictObject({ team_id: z.string(), source_url: z.string() })),
   rows: z.array(
     z.strictObject({
       race_id: z.string(),
@@ -60,7 +62,11 @@ const newsFile = z.strictObject({
     }),
   ),
 });
-export type NewsFile = { fetched_at: string; rows: NewsEventInsert[] };
+export type NewsFile = {
+  fetched_at: string;
+  left_out: { team_id: string; source_url: string }[];
+  rows: NewsEventInsert[];
+};
 
 export type Weekend = {
   season: number;

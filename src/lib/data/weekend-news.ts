@@ -16,6 +16,8 @@ import {
 } from "@/lib/news-prompt";
 import { storiesAbout } from "./news-feeds";
 
+/** A story the model was asked about and did not keep. */
+type LeftOut = { team_id: string; source_url: string };
 type Ask = (team: NewsTeam, race: NewsRace, stories: SearchResult[]) => Promise<unknown[]>;
 
 /** Free plans take some 8,000 tokens a minute, and refuse a longer question however long one waits. */
@@ -36,9 +38,9 @@ function parts(stories: SearchResult[]): SearchResult[][] {
 }
 
 /**
- * Asks about each team's stories, some at a time, and makes rows of the answers. A story is stored once per team:
- * `stored` is what all rounds have. One question that fails is a warning; when all fail it is an error, so nothing is
- * stored.
+ * Asks about each team's stories, some at a time, and makes rows of the answers. A story is asked about once per team:
+ * `stored` is what all rounds have, kept or left out. One question that fails is a warning, and its stories are asked
+ * about again next time; when all fail it is an error, so nothing is stored.
  */
 export async function collectNews(input: {
   race: NewsRace & { id: string };
@@ -48,13 +50,14 @@ export async function collectNews(input: {
   now: Date;
   ask: Ask;
   warn: (message: string) => void;
-}): Promise<NewsEventInsert[]> {
+}): Promise<{ rows: NewsEventInsert[]; left_out: LeftOut[] }> {
   const race = {
     name: input.race.name,
     circuit: input.race.circuit,
     race_date: input.race.race_date,
   };
   const rows: NewsEventInsert[] = [];
+  const left_out: LeftOut[] = [];
   const failed: string[] = [];
   let asked = 0;
   for (const { id, name, drivers } of input.teams) {
@@ -70,7 +73,8 @@ export async function collectNews(input: {
     for (const results of parts(fresh)) {
       asked += 1;
       try {
-        const items = await input.ask(team, race, results);
+        const answers = await input.ask(team, race, results);
+        const items = answers.filter((item) => !namesStranger(item, drivers));
         const made = buildNewsRows({
           raceId: input.race.id,
           teamId: id,
@@ -79,8 +83,12 @@ export async function collectNews(input: {
           items,
           now: input.now.toISOString(),
         });
-        if (made.dropped > 0) input.warn(`${name}: ${made.dropped} unusable answers dropped`);
+        const dropped = answers.length - items.length + made.dropped;
+        if (dropped > 0) input.warn(`${name}: ${dropped} unusable answers dropped`);
         rows.push(...made.rows);
+        for (const { url } of results)
+          if (!made.rows.some((r) => r.source_url === url))
+            left_out.push({ team_id: id, source_url: url });
       } catch (e) {
         failed.push(`${name}: ${e instanceof Error ? e.message : String(e)}`);
         input.warn(failed.at(-1) ?? name);
@@ -89,7 +97,14 @@ export async function collectNews(input: {
   }
   if (asked > 0 && failed.length === asked)
     throw new Error(`no team's news could be labelled; the last: ${failed.at(-1)}`);
-  return rows;
+  return { rows, left_out };
+}
+
+/** buildNewsRows takes a driver it does not know for none, which makes the story one about the whole team. */
+function namesStranger(item: unknown, drivers: { code: string }[]): boolean {
+  const code =
+    typeof item === "object" && item !== null && "driver_code" in item ? item.driver_code : null;
+  return typeof code === "string" && !drivers.some((d) => d.code === code);
 }
 
 export type NewsConfig = { url: string; model: string; key: string };
@@ -102,10 +117,15 @@ const SETTINGS = {
 
 export function newsConfig(
   env: Record<string, string | undefined>,
-): NewsConfig | { missing: string[] } {
+): NewsConfig | { problem: string } {
   const value = (name: string) => env[name]?.trim() ?? "";
   const missing = Object.values(SETTINGS).filter((name) => !value(name));
-  if (missing.length > 0) return { missing };
+  if (missing.length > 0) return { problem: `${missing.join(", ")} not set` };
+  // fetch refuses such a key with a message that has the key in it.
+  if (!/^[\x21-\x7e]+$/.test(value(SETTINGS.key)))
+    return {
+      problem: `${SETTINGS.key} has a space in it, or a character that is not plain ASCII`,
+    };
   return {
     url: value(SETTINGS.url).replace(/\/+$/, ""),
     model: value(SETTINGS.model),
@@ -131,6 +151,8 @@ export function classifier(
   http: (url: string, init: RequestInit) => Promise<Response> = fetch,
   wait: (seconds: number) => Promise<void> = sleep,
 ): Ask {
+  // Some services, and fetch itself, repeat the key in what they say about it.
+  const hideKey = (text: string) => text.replaceAll(config.key, "***");
   return async (team, race, stories) => {
     const body = JSON.stringify({
       model: config.model,
@@ -149,6 +171,8 @@ export function classifier(
         headers: { Authorization: `Bearer ${config.key}`, "Content-Type": "application/json" },
         body,
         signal: AbortSignal.timeout(120_000),
+      }).catch((e: unknown) => {
+        throw new Error(hideKey(e instanceof Error ? e.message : String(e)));
       });
       if (res.ok) return items(await res.text());
       if ((res.status === 429 || res.status >= 500) && attempt < TRIES) {
@@ -156,8 +180,7 @@ export function classifier(
         await wait(Math.min(asked > 0 ? asked : 5 * 2 ** (attempt - 1), LONGEST_WAIT_S));
         continue;
       }
-      // Some services repeat the key in what they say about it.
-      const why = (await res.text()).replaceAll(config.key, "***").replace(/\s+/g, " ");
+      const why = hideKey(await res.text()).replace(/\s+/g, " ");
       throw new Error(`HTTP ${res.status} from the language model: ${why.slice(0, 200)}`);
     }
   };

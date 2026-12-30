@@ -38,7 +38,7 @@ const sameContent = (a: unknown, b: unknown): boolean => {
 };
 const readText = (file: string) => (existsSync(file) ? readFileSync(file, "utf8") : undefined);
 /** Replaces a file in one step, so that a run killed here leaves the old file or the new one, never half of one. */
-const replaceFile = (file: string, text: string) => {
+export const replaceFile = (file: string, text: string) => {
   const dir = path.dirname(file);
   mkdirSync(dir, { recursive: true });
   // A dotfile: readWeekendFolders ignores one that a killed run left behind.

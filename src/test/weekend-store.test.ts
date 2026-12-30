@@ -232,7 +232,7 @@ describe("once the race has started", () => {
     ["post_quali", request("post_quali")],
     ["race_week", request("race_week")],
     ["weather", weather(0.9)],
-    ["news", { fetched_at: "2027-03-21T18:00:00Z", rows: [] }],
+    ["news", { fetched_at: "2027-03-21T18:00:00Z", rows: [], left_out: [] }],
   ])("%s is refused and nothing is written", (name, body) => {
     const before = snapshot();
     expect(() => store({ [name]: body }, { now: STARTED })).toThrow(/round 2 .*started/);

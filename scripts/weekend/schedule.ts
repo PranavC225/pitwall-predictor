@@ -3,8 +3,7 @@
 // the last race at their circuit (src/lib/data/schedule.ts). race-week.sh and after-quali.sh run it, so that published
 // times replace the estimates. Time zones come from Open-Meteo. Runs in the dev container:
 //   docker compose run --rm dev bun scripts/weekend/schedule.ts
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import path from "node:path";
+import { existsSync, readFileSync } from "node:fs";
 import {
   newestRaces,
   parseCalendar,
@@ -12,13 +11,17 @@ import {
   roundTimes,
   type JolpicaRace,
 } from "../../src/lib/data/schedule";
+import { replaceFile } from "../../src/lib/data/weekend-store";
 
 const SEASON = 2027;
 const OLDEST = 2018;
 const FILE = `data/schedule/${SEASON}.json`;
 
 const getJson = async <T>(url: string): Promise<T> => {
-  const res = await fetch(url, { headers: { "User-Agent": "f1-schedule/1.0" } });
+  const res = await fetch(url, {
+    headers: { "User-Agent": "f1-schedule/1.0" },
+    signal: AbortSignal.timeout(30_000),
+  });
   if (!res.ok) throw new Error(`${url} -> HTTP ${res.status}`);
   return (await res.json()) as T;
 };
@@ -48,10 +51,7 @@ const schedule = parseSchedule({
 
 const text = JSON.stringify(schedule, null, 2) + "\n";
 const changed = !existsSync(FILE) || readFileSync(FILE, "utf8") !== text;
-if (changed) {
-  mkdirSync(path.dirname(FILE), { recursive: true });
-  writeFileSync(FILE, text);
-}
+if (changed) replaceFile(FILE, text);
 const estimates = schedule.rounds.filter((r) => r.source !== "jolpica").length;
 console.log(
   `${FILE} ${changed ? "written" : "unchanged"}: ${schedule.rounds.length} rounds, ` +

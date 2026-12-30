@@ -66,7 +66,7 @@ describe("a round's news", () => {
         stories.map((s) => item(s.url, { driver_code: team.name === "Ferrari" ? "LEC" : null })),
       ),
     );
-    const rows = await collect({ ask });
+    const { rows } = await collect({ ask });
     expect(ask.mock.calls.map(([t, r, s]) => [t.name, r.name, s.map((x) => x.title)])).toEqual([
       ["Ferrari", "Bahrain Grand Prix", [FLOOR.title, LECLERC.title]],
       ["Haas F1 Team", "Bahrain Grand Prix", [HAAS.title]],
@@ -85,7 +85,7 @@ describe("a round's news", () => {
 
   it("drops a story whose address was not in the feeds", async () => {
     const warn = vi.fn();
-    const rows = await collect({
+    const { rows } = await collect({
       ask: () => Promise.resolve([item("https://made.up/story")]),
       warn,
     });
@@ -95,7 +95,7 @@ describe("a round's news", () => {
 
   it("does not ask again about a story it has for that team, whichever round found it", async () => {
     const ask = vi.fn(all);
-    const rows = await collect({
+    const { rows } = await collect({
       ask,
       stored: [
         { team_id: "team-fer", source_url: FLOOR.url },
@@ -106,9 +106,46 @@ describe("a round's news", () => {
     expect(rows.map((r) => r.source_url)).toEqual([LECLERC.url]);
   });
 
+  it("tells which stories the model left out, so that they are not asked about again", async () => {
+    const { rows, left_out } = await collect({
+      ask: (team, r, stories) =>
+        team.name === "Ferrari" ? all(team, r, stories.slice(0, 1)) : Promise.resolve([]),
+    });
+    expect(rows.map((r) => r.source_url)).toEqual([FLOOR.url]);
+    expect(left_out).toEqual([
+      { team_id: "team-fer", source_url: LECLERC.url },
+      { team_id: "team-haa", source_url: HAAS.url },
+    ]);
+  });
+
+  it("but not those of a question that failed", async () => {
+    const { left_out } = await collect({
+      ask: (team) =>
+        team.name === "Ferrari" ? Promise.reject(new Error("HTTP 500")) : Promise.resolve([]),
+    });
+    expect(left_out).toEqual([{ team_id: "team-haa", source_url: HAAS.url }]);
+  });
+
+  it("drops a label for a driver the team does not have, which would count for the whole team", async () => {
+    const warn = vi.fn();
+    const { rows } = await collect({
+      warn,
+      ask: (team, _race, stories) =>
+        Promise.resolve(
+          stories.map((s) =>
+            item(s.url, {
+              driver_code: team.name === "Ferrari" && s === stories[0] ? "BEA" : null,
+            }),
+          ),
+        ),
+    });
+    expect(rows.map((r) => r.source_url)).toEqual([LECLERC.url, HAAS.url]);
+    expect(warn.mock.calls).toEqual([["Ferrari: 1 unusable answers dropped"]]);
+  });
+
   it("goes on when one team fails, and says so", async () => {
     const warn = vi.fn();
-    const rows = await collect({
+    const { rows } = await collect({
       warn,
       ask: (team, r, stories) =>
         team.name === "Ferrari" ? Promise.reject(new Error("HTTP 500")) : all(team, r, stories),
@@ -122,7 +159,7 @@ describe("a round's news", () => {
     const stories = Array.from({ length: 20 }, (_, n) => long(n));
     const parts: string[][] = [];
     const warn = vi.fn();
-    const rows = await collect({
+    const { rows } = await collect({
       stories,
       warn,
       ask: (team, r, part) => {
@@ -146,7 +183,10 @@ describe("a round's news", () => {
 
   it("asks nothing when no story names a team", async () => {
     const ask = vi.fn(all);
-    expect(await collect({ ask, stories: [story("Calendar news")] })).toEqual([]);
+    expect(await collect({ ask, stories: [story("Calendar news")] })).toEqual({
+      rows: [],
+      left_out: [],
+    });
     expect(ask).not.toHaveBeenCalled();
   });
 });
@@ -240,6 +280,27 @@ describe("the language model", () => {
     expect(await say(new Response("{}"))).toMatch(/could not be read/);
   });
 
+  it("never shows the key when the request itself fails", async () => {
+    const failed = await classifier(config, () =>
+      Promise.reject(
+        new TypeError("Header 'Authorization' has invalid value: 'Bearer secret-key'"),
+      ),
+    )(team, about, [FLOOR]).catch((e: unknown) => String(e));
+    expect(failed).toMatch(/invalid value: 'Bearer \*\*\*'/);
+  });
+
+  it("refuses a key with a character no key has, without showing it", () => {
+    for (const key of ["secret\u200bkey", "“secret-key”", "secret\nkey", "secret key"]) {
+      const config = newsConfig({
+        NEWS_LLM_BASE_URL: "https://llm.example/v1",
+        NEWS_LLM_MODEL: "some-model",
+        NEWS_LLM_API_KEY: key,
+      });
+      expect(config).toEqual({ problem: expect.stringMatching(/^NEWS_LLM_API_KEY /) as string });
+      expect(JSON.stringify(config)).not.toContain("secret");
+    }
+  });
+
   it("needs its three settings, and says which are missing", () => {
     const env = {
       NEWS_LLM_BASE_URL: "https://llm.example/v1/",
@@ -248,10 +309,10 @@ describe("the language model", () => {
     };
     expect(newsConfig(env)).toEqual(config);
     expect(newsConfig({ ...env, NEWS_LLM_API_KEY: " " })).toEqual({
-      missing: ["NEWS_LLM_API_KEY"],
+      problem: "NEWS_LLM_API_KEY not set",
     });
     expect(newsConfig({})).toEqual({
-      missing: ["NEWS_LLM_BASE_URL", "NEWS_LLM_MODEL", "NEWS_LLM_API_KEY"],
+      problem: "NEWS_LLM_BASE_URL, NEWS_LLM_MODEL, NEWS_LLM_API_KEY not set",
     });
   });
 });
