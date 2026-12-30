@@ -1,0 +1,50 @@
+# PRA-60: News: work out who gains when a rival is in trouble
+
+Linear: PRA-60 | Branch: feat/PRA-60-news-who-gains | Status: In Progress
+
+## Intent
+
+A news story moves the odds of the driver or team it is about. When that driver is in trouble, somebody else gains: a
+Ferrari penalty helps the cars that race the Ferraris for the same places. Today the rivals only gain the little that
+is left when all win chances are made to add up to one again, which gives everybody the same share whether they race
+the Ferraris or not. The news step should also say who gains, and the odds and the pages should show it.
+
+## Spec
+
+- [ ] AC-1: For a story that is bad news, the static site's language model also names up to three drivers or teams who
+      gain, each with a size (small, medium, large). To do so it is told every team, its drivers and their current
+      order.
+- [ ] AC-2: Code decides what is kept of that list: only for bad news, only drivers and teams that exist, never the
+      driver or team in trouble, nobody twice, at most three, never larger than the story itself. A list that cannot be
+      used is left out; the story stays.
+- [ ] AC-3: The list is stored on the story it belongs to. It never makes a news row of its own, so a rival's own
+      stories are still asked about and a story told by several outlets still counts once.
+- [ ] AC-4: In the "With news" odds each driver or team who gains gets half the effect their size would have as a story
+      of their own. The existing limits stay: ±0.10 per factor and driver, and win chances add up to one.
+- [ ] AC-5: After qualifying, a story of type `penalty` no longer moves the odds, for the driver or for the rivals,
+      because the official grid already has the penalty in it. It stays on the pages, marked as not counted.
+- [ ] AC-6: The race page and the news page show who gains, and the race page how much.
+- [ ] AC-7: The Lovable build's news job asks the same question as before and stores the same columns.
+- [ ] AC-8: `news.ts --check` asks the language model about one made-up story and says whether the answer was usable.
+      The workflow's setup check runs it, so a wrong key or model name shows on the day it is entered.
+
+Out of scope: the Lovable app's own news job (its table has no column for this), fitting the share on past races, news
+in the Python model.
+
+Constraints: files stored before this change stay valid. The share of one half is assumed, not fitted. No server call
+in the static build.
+
+## Plan
+
+1. Rules and the share: `src/lib/model.ts`, `src/lib/news-core.ts`.
+2. The question: `src/lib/news-prompt.ts`, `src/lib/data/weekend-news.ts`, `scripts/weekend/news.ts`.
+3. The odds: `newsForRace` in `src/lib/news-stories.ts`, which every reader of the odds goes through.
+4. The stored file: `src/lib/data/weekends.ts`, and the table types in `static.ts` and `queries.ts`.
+5. The pages: `src/routes/race.$round.tsx`, `src/components/race-news.tsx`, `src/routes/news.tsx`.
+6. The check: `news.ts --check`, `scripts/weekend/ci.sh`, `.github/workflows/race-weekend.yml`.
+7. `docs/SPEC.md` and `docs/RUNBOOK.md`.
+
+Risks: the model may name rivals badly; the code can only check that they exist and limit the effect. Several outlets
+may name different rivals; the report that counts for the story decides.
+
+## Notes
