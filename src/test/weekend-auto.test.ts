@@ -24,6 +24,9 @@ const DOCKER = `#!/usr/bin/env bash
 shift 9
 printf '%s: %s\\n' "$(basename "$PWD")" "$*" >> "$LOG"
 if [[ -n "\${FAIL_ON:-}" && "$*" == *"$FAIL_ON"* ]]; then exit "\${FAIL_WITH:-1}"; fi
+if [[ -n "\${NO_GRID:-}" && "$*" == *"publish --season 2027 --stage post_quali"* ]]; then
+  mkdir -p out/requests && touch out/requests/2027-1-post_quali.provisional
+fi
 change() {
   [[ -n "\${UNCHANGED:-}" ]] && return
   if [[ -z "\${ONLY_TABLES:-}" ]]; then
@@ -231,6 +234,33 @@ describe("auto.sh: what it does", () => {
     expect(ran(commands, "pitwall_model")).toBe(0);
     expect(published()[0]).toBe("chore(data): round 1 news");
     expect(runs().map((line) => line.replace(/^\S+/, "at"))).toEqual(["at news 1"]);
+  });
+
+  it("publishes odds made without the official grid, exits 75, and will make them again", () => {
+    jobs("due", ["post_quali 1"]);
+    write("app", ".gitignore", "actors/f1-model/out/\n.weekend-*.local\n");
+    git("app", "add", "-A");
+    git("app", "commit", "-q", "-m", "ignore out");
+    git("app", "push", "-q", "origin", "main");
+    const { status, commands } = auto([], { NO_GRID: "1" });
+    expect(status).toBe(75);
+    expect(ran(commands, TESTS)).toBe(1);
+    expect(published()[0]).toBe("chore(data): round 1 post_quali");
+    expect(runs()).toEqual([]);
+    // The same odds an hour later make no commit.
+    expect(auto([], { NO_GRID: "1", UNCHANGED: "1" }).status).toBe(75);
+    expect(published()).toHaveLength(3);
+    // The official grid ends it.
+    execFileSync("rm", [at("app/actors/f1-model/out/requests/2027-1-post_quali.provisional")]);
+    expect(auto().status).toBe(0);
+    expect(runs()).toHaveLength(1);
+  });
+
+  it("--no-push runs the tests on odds made without the official grid", () => {
+    jobs("due", ["post_quali 1"]);
+    const { status, commands } = auto(["--no-push"], { NO_GRID: "1" });
+    expect(status).toBe(75);
+    expect(ran(commands, TESTS)).toBe(1);
   });
 
   it("exits 1 when a race is about to start and its odds still wait for data", () => {

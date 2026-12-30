@@ -2,7 +2,7 @@
 # After any session, by hand or from a timer: does what the race weekend needs now (due.ts works that out from the
 # calendar and the stored files), then tests, commits and pushes the files it made. docs/RUNBOOK.md has the rest.
 #   scripts/weekend/auto.sh [--dry-run | --no-push] [--now TIME]
-# Exits 0 when all is done or nothing is due, 75 when a session's data is not published yet, 1 when something failed.
+# Exits 0 when all is done or nothing is due, 75 when a session's data is not all published yet, 1 when something failed.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -57,7 +57,7 @@ run_job() {  # run_job JOB ROUND
 
 # Does every job in the list once, then those that became due on the way: a result makes the next race's odds due.
 do_jobs() {  # do_jobs LIST
-  local list="$1" line job round code started todo tried=("")
+  local list="$1" line job round code started before todo tried=("")
   while true; do
     mapfile -t todo < <(grep -vxF -f <(printf '%s\n' "${tried[@]}") <<<"$list")
     (( ${#todo[@]} )) || return 0
@@ -68,6 +68,7 @@ do_jobs() {  # do_jobs LIST
       code=0
       # The start, not the end: a session that ends while the job runs is not in what the job made.
       started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+      before="$(made_files)"
       run_job "$job" "$round" || code=$?
       # Before anything else: files that a run left without this note are not published.
       if $PUSH; then made_files >"$MADE"; fi
@@ -77,7 +78,15 @@ do_jobs() {  # do_jobs LIST
           (( ${#NOW[@]} )) || echo "$started $line" >>"$RUNS"
           if $PUSH; then echo "$line" >>"$UNFINISHED"; fi
           ;;
-        "$NOT_OUT_YET") complain "$job for round $round: the data is not out yet"; WAITING=true ;;
+        "$NOT_OUT_YET")
+          complain "$job for round $round: the data is not all out yet"
+          WAITING=true
+          # Odds made without the official grid are published too. Without a note in RUNS, the job stays due.
+          if [[ "$(made_files)" != "$before" ]]; then
+            DONE=true
+            if $PUSH; then echo "$line" >>"$UNFINISHED"; fi
+          fi
+          ;;
         *) complain "$job for round $round failed (exit $code)"; FAILED=true ;;
       esac
     done
