@@ -2,6 +2,8 @@
 # from bun.lock. Nothing is installed on the host: node_modules lives in a named volume.
 FROM node:24.15.0-bookworm-slim
 COPY --from=oven/bun:1.3.13 /usr/local/bin/bun /usr/local/bin/bun
+# Git is for the tests of scripts/weekend/auto.sh, which push to a repository the test makes.
+RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
 RUN ln -s /usr/local/bin/bun /usr/local/bin/bunx \
     && mkdir -p /app/node_modules && chown -R node:node /app
 USER node

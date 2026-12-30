@@ -1,0 +1,428 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import {
+  appendFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
+
+// scripts/weekend/auto.sh in a clone of a repository made here (docs/work/PRA-59-static-race-weekends.md, AC-12 and
+// AC-13), with a stand-in for docker. That one writes the commands down. $STATE/due is what due.ts says; storing
+// odds or results changes the files and makes $STATE/then what is due next.
+const DOCKER = `#!/usr/bin/env bash
+[[ "$1 $2 $3 $4 $5 $6 $7 $8 $9" == "compose run --rm -T dev timeout -k 60 1h" ]] ||
+  { echo "unexpected: docker $*" >&2; exit 99; }
+shift 9
+printf '%s: %s\\n' "$(basename "$PWD")" "$*" >> "$LOG"
+if [[ -n "\${FAIL_ON:-}" && "$*" == *"$FAIL_ON"* ]]; then exit "\${FAIL_WITH:-1}"; fi
+change() {
+  [[ -n "\${UNCHANGED:-}" ]] && return
+  mkdir -p "data/weekends/2027-0$1"
+  echo "$2" >> "data/weekends/2027-0$1/$2.json"
+  echo "$1 $2" >> public/data/races.json
+}
+case "$*" in
+  *weekend/due.ts*) cat "$STATE/due" ;;
+  *weekend/store.ts*)
+    job="\${*: -1}"; [[ "$job" == sim=* ]] && job="\${*: -2:1}"
+    change "$4" "\${job%%=*}"
+    [[ ! -f "$STATE/then" ]] || mv "$STATE/then" "$STATE/due" ;;
+  *weekend/weather.ts*) change "$4" weather ;;
+  *weekend/news.ts*) change "$4" news ;;
+  *"run test"*) [[ -z "\${DURING_TESTS:-}" ]] || bash -c "$DURING_TESTS" ;;
+esac
+`;
+
+let dir: string;
+const at = (...parts: string[]) => path.join(dir, ...parts);
+const env = () => ({
+  PATH: `${at("bin")}:${process.env["PATH"]}`,
+  HOME: dir,
+  GIT_CONFIG_NOSYSTEM: "1",
+  LOG: at("log"),
+  STATE: at("state"),
+});
+const git = (repo: string, ...args: string[]) =>
+  execFileSync("git", ["-C", at(repo), ...args], {
+    encoding: "utf8",
+    env: env(),
+    stdio: ["ignore", "pipe", "ignore"],
+  }).trim();
+const write = (repo: string, file: string, body: string) => {
+  mkdirSync(path.dirname(at(repo, file)), { recursive: true });
+  writeFileSync(at(repo, file), body);
+};
+const commit = (repo: string, file: string, body: string, message: string) => {
+  write(repo, file, body);
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", message);
+};
+/** Someone else's push. */
+const pushed = (file: string, body: string, message: string) => {
+  if (!existsSync(at("other"))) git(".", "clone", "-q", at("origin.git"), at("other"));
+  commit("other", file, body, message);
+  git("other", "push", "-q", "origin", "main");
+};
+const jobs = (name: "due" | "then", list: string[]) =>
+  writeFileSync(at("state", name), list.map((job) => `${job}\n`).join(""));
+
+beforeEach(() => {
+  dir = mkdtempSync(path.join(tmpdir(), "auto-"));
+  for (const d of ["bin", "state", "app"]) mkdirSync(at(d));
+  writeFileSync(at("bin/docker"), DOCKER, { mode: 0o755 });
+  writeFileSync(at(".gitconfig"), "[user]\n\tname = Someone\n\temail = someone@example.com\n");
+  git(".", "init", "-q", "--bare", "-b", "main", at("origin.git"));
+  git("app", "init", "-q", "-b", "main");
+  git("app", "remote", "add", "origin", at("origin.git"));
+  for (const d of ["actors/f1-model", "actors/f1-collector"]) write("app", `${d}/README.md`, "");
+  cpSync("scripts/weekend", at("app/scripts/weekend"), { recursive: true });
+  cpSync(".gitignore", at("app/.gitignore"));
+  commit("app", "public/data/races.json", "races\n", "start");
+  git("app", "push", "-q", "-u", "origin", "main");
+});
+
+const SCRIPT = "scripts/weekend/auto.sh";
+const spawn = (command: string[], more: Record<string, string>) => {
+  const read = () => (existsSync(at("log")) ? readFileSync(at("log"), "utf8") : "");
+  const before = read().length;
+  const { status, stdout, stderr } = spawnSync(command[0]!, command.slice(1), {
+    encoding: "utf8",
+    env: { ...env(), ...more },
+  });
+  const commands = read().slice(before).split("\n").filter(Boolean);
+  return { status, stdout, stderr, commands };
+};
+const auto = (args: string[] = [], more: Record<string, string> = {}) =>
+  spawn(["bash", at("app", SCRIPT), ...args], more);
+
+/** The subjects of the commits on the remote's main, newest first. */
+const published = () => git("origin.git", "log", "--format=%s", "main").split("\n");
+const publishedFiles = () =>
+  git("origin.git", "show", "--name-only", "--format=", "main").split("\n").filter(Boolean);
+const changes = () => git("app", "status", "--porcelain", "--untracked-files=all");
+const runs = () =>
+  existsSync(at("app/.weekend-runs.local"))
+    ? readFileSync(at("app/.weekend-runs.local"), "utf8").split("\n").filter(Boolean)
+    : [];
+const ran = (commands: string[], part: string) => commands.filter((c) => c.includes(part)).length;
+
+const DUE = "app: bun scripts/weekend/due.ts";
+const WEATHER = "app: bun scripts/weekend/weather.ts --round 1";
+const NEWS = "app: bun scripts/weekend/news.ts --round 1";
+const TESTS = "app: bun run test";
+const INSTALL = "app: bun install --frozen-lockfile";
+
+describe("auto.sh: what it does", () => {
+  it("does what is due, runs the tests, and pushes the new files in one commit", () => {
+    jobs("due", ["post_quali 1", "weather 1"]);
+    const { status, commands, stderr } = auto();
+    expect(stderr).toBe("");
+    expect(status).toBe(0);
+    expect(ran(commands, "collect --season 2027 --round 1 --before-race --refresh")).toBe(1);
+    expect(ran(commands, "publish --season 2027 --stage post_quali --round 1")).toBe(1);
+    expect(ran(commands, WEATHER)).toBe(1);
+    expect(commands.at(-1)).toBe(TESTS);
+    expect(commands.lastIndexOf(INSTALL)).toBe(commands.length - 2);
+    expect(published()).toEqual(["chore(data): round 1 post_quali, weather", "start"]);
+    expect(publishedFiles()).toEqual([
+      "data/weekends/2027-01/post_quali.json",
+      "data/weekends/2027-01/weather.json",
+      "public/data/races.json",
+    ]);
+    expect(git("origin.git", "log", "-1", "--format=%an <%ae>%n%b", "main")).toBe(
+      "Someone <someone@example.com>",
+    );
+    expect(changes()).toBe("");
+    expect(runs().map((line) => line.replace(/^\S+/, "at"))).toEqual([
+      "at post_quali 1",
+      "at weather 1",
+    ]);
+    expect(Math.abs(Date.parse(runs()[0]!.split(" ")[0]!) - Date.now())).toBeLessThan(60_000);
+  });
+
+  it("asks only what is due when nothing is, without the network", () => {
+    jobs("due", []);
+    renameSync(at("origin.git"), at("gone.git"));
+    const { status, commands, stdout } = auto();
+    expect(commands).toEqual([DUE]);
+    expect(stdout.trim()).toBe("nothing is due");
+    expect(status).toBe(0);
+  });
+
+  it("makes no commit when the files stay the same", () => {
+    jobs("due", ["weather 1"]);
+    const { status, commands } = auto([], { UNCHANGED: "1" });
+    expect(status).toBe(0);
+    expect(ran(commands, WEATHER)).toBe(1);
+    expect(ran(commands, TESTS)).toBe(0);
+    expect(published()).toEqual(["start"]);
+    expect(runs()).toHaveLength(1);
+    // Nothing is left to push, so the next run stops at once.
+    jobs("due", []);
+    expect(auto().commands).toEqual([DUE]);
+  });
+
+  it("goes on with what became due, and does no job twice", () => {
+    jobs("due", ["results 1"]);
+    jobs("then", ["results 1", "race_week 2"]);
+    mkdirSync(at("app/actors/f1-collector/data/parquet/jolpica/results"), { recursive: true });
+    write("app", "actors/f1-collector/.gitignore", "data\n");
+    git("app", "add", "-A");
+    git("app", "commit", "-q", "-m", "ignore data");
+    git("app", "push", "-q", "origin", "main");
+    write("app", "actors/f1-collector/data/parquet/jolpica/results/2027-01.parquet", "");
+    const { status, commands } = auto();
+    expect(status).toBe(0);
+    expect(ran(commands, "publish-results --season 2027 --round 1")).toBe(1);
+    expect(ran(commands, "publish --season 2027 --stage race_week --round 2")).toBe(1);
+    expect(published()[0]).toBe("chore(data): round 1 results; round 2 race_week");
+  });
+
+  it("is done when its jobs leave nothing due", () => {
+    jobs("due", ["race_week 1"]);
+    jobs("then", []);
+    const { status, stdout, stderr } = auto();
+    expect(stderr).toBe("");
+    expect(status).toBe(0);
+    expect(stdout.match(/^== .*$/gm)).toEqual(
+      expect.arrayContaining(["== race_week for round 1", "== publish"]),
+    );
+    expect(published()[0]).toBe("chore(data): round 1 race_week");
+  });
+
+  it("publishes the rest when data is not out yet, exits 75, and will ask again", () => {
+    jobs("due", ["post_quali 1", "news 1"]);
+    const { status, commands } = auto([], { FAIL_ON: "pitwall_collect", FAIL_WITH: "75" });
+    expect(status).toBe(75);
+    expect(ran(commands, "pitwall_model")).toBe(0);
+    expect(published()[0]).toBe("chore(data): round 1 news");
+    expect(runs().map((line) => line.replace(/^\S+/, "at"))).toEqual(["at news 1"]);
+  });
+
+  it("does the other jobs when one fails, publishes them, and exits 1", () => {
+    jobs("due", ["weather 1", "news 1"]);
+    const { status, stderr } = auto([], { FAIL_ON: "weather.ts" });
+    expect(status).toBe(1);
+    expect(stderr).toContain("weather for round 1 failed");
+    expect(published()[0]).toBe("chore(data): round 1 news");
+    expect(runs()).toHaveLength(1);
+  });
+
+  it("does nothing when due.ts fails", () => {
+    jobs("due", ["weather 1"]);
+    const { status, commands } = auto([], { FAIL_ON: "due.ts" });
+    expect(status).toBe(1);
+    expect(commands).toEqual([DUE]);
+  });
+});
+
+describe("auto.sh: what it pushes", () => {
+  it("pushes nothing when the tests fail, and tries again at the next run", () => {
+    jobs("due", ["weather 1"]);
+    const first = auto([], { FAIL_ON: "run test" });
+    expect(first.status).toBe(1);
+    expect(first.stderr).toContain("the tests fail");
+    expect(published()).toEqual(["start"]);
+    expect(changes()).toBe("");
+
+    jobs("due", []);
+    const second = auto();
+    expect(second.status).toBe(0);
+    expect(ran(second.commands, "weather.ts")).toBe(0);
+    expect(ran(second.commands, TESTS)).toBe(1);
+    expect(published()).toEqual(["chore(data): round 1 weather", "start"]);
+    expect(auto().commands).toEqual([DUE]);
+  });
+
+  it("names in a second commit only what that one holds", () => {
+    jobs("due", ["weather 1"]);
+    auto([], { FAIL_ON: "run test" });
+    jobs("due", ["news 1"]);
+    expect(auto().status).toBe(0);
+    expect(published()).toEqual([
+      "chore(data): round 1 news",
+      "chore(data): round 1 weather",
+      "start",
+    ]);
+  });
+
+  it("puts its commit on top of what others pushed", () => {
+    jobs("due", ["weather 1"]);
+    pushed("README.md", "new\n", "docs: readme");
+    expect(auto().status).toBe(0);
+    expect(published()).toEqual(["chore(data): round 1 weather", "docs: readme", "start"]);
+  });
+
+  it("pushes later when someone else pushes during the tests", () => {
+    jobs("due", ["weather 1"]);
+    pushed("README.md", "1\n", "docs: one");
+    const other = `cd "${at("other")}" && git commit -q --allow-empty -m "docs: two" && git push -q origin main`;
+    const first = auto([], { DURING_TESTS: other });
+    expect(first.status).toBe(1);
+    expect(published()[0]).toBe("docs: two");
+
+    jobs("due", []);
+    expect(auto().status).toBe(0);
+    expect(published().slice(0, 2)).toEqual(["chore(data): round 1 weather", "docs: two"]);
+  });
+
+  it("leaves both sides alone when they changed the same lines", () => {
+    jobs("due", ["weather 1"]);
+    auto([], { FAIL_ON: "run test" });
+    pushed("public/data/races.json", "other races\n", "chore(data): other");
+    jobs("due", []);
+    const { status, stderr } = auto();
+    expect(status).toBe(1);
+    expect(stderr).toContain("the same lines");
+    expect(published()).toEqual(["chore(data): other", "start"]);
+    expect(git("app", "log", "-1", "--format=%s")).toBe("chore(data): round 1 weather");
+    expect(git("app", "symbolic-ref", "--short", "HEAD")).toBe("main");
+  });
+
+  it("finishes what a stopped run left behind", () => {
+    jobs("due", ["weather 1"]);
+    write("app", "data/weekends/2027-01/post_quali.json", "left\n");
+    writeFileSync(at("app/.weekend-unfinished.local"), "post_quali 1\n");
+    expect(auto().status).toBe(0);
+    expect(published()[0]).toBe("chore(data): round 1 post_quali, weather");
+    expect(publishedFiles()).toContain("data/weekends/2027-01/post_quali.json");
+  });
+
+  it("does not start when it cannot reach the remote", () => {
+    jobs("due", ["weather 1"]);
+    renameSync(at("origin.git"), at("gone.git"));
+    const { status, commands } = auto();
+    expect(status).toBe(1);
+    expect(commands).toEqual([DUE]);
+    renameSync(at("gone.git"), at("origin.git"));
+    expect(auto().status).toBe(0);
+  });
+
+  it("commits no half-written file", () => {
+    jobs("due", ["weather 1"]);
+    write("app", "public/data/.races.json.tmp", "half");
+    expect(auto().status).toBe(0);
+    expect(publishedFiles()).not.toContain("public/data/.races.json.tmp");
+  });
+});
+
+describe("auto.sh: when it refuses", () => {
+  const refused = (why: string) => {
+    jobs("due", ["weather 1"]);
+    const { status, commands, stderr } = auto();
+    expect(stderr).toContain(why);
+    expect(status).toBe(1);
+    expect(commands.filter((c) => c !== DUE)).toEqual([]);
+    expect(published()).toEqual(["start"]);
+  };
+
+  it("needs the main branch", () => {
+    git("app", "checkout", "-q", "-b", "feat/x");
+    refused("feat/x");
+  });
+
+  it("needs a branch at all", () => {
+    git("app", "checkout", "-q", "--detach");
+    refused("no branch");
+  });
+
+  it("does not mix with work in progress, changed or new", () => {
+    write("app", "notes.txt", "mine");
+    refused("notes.txt");
+  });
+
+  it("does not publish race-weekend files that it did not make", () => {
+    write("app", "public/data/races.json", "by hand\n");
+    refused("public/data/races.json");
+  });
+
+  it("does not publish other commits", () => {
+    commit("app", "src/x.ts", "x\n", "feat: x");
+    refused("src/x.ts");
+  });
+
+  it("stops before the commit when the branch changed under it", () => {
+    jobs("due", ["weather 1"]);
+    write("app", "scripts/weekend/x", "");
+    commit("app", ".gitignore", `${readFileSync(".gitignore", "utf8")}`, "x");
+    git("app", "push", "-q", "origin", "main");
+    const docker = `${DOCKER}[[ "$*" != *weather.ts* ]] || git checkout -q -b mine\n`;
+    writeFileSync(at("bin/docker"), docker);
+    const { status, stderr } = auto();
+    expect(status).toBe(1);
+    expect(stderr).toContain("mine");
+    expect(changes()).toContain("data/weekends/2027-01/weather.json");
+    expect(published()).toEqual(["x", "start"]);
+  });
+});
+
+describe("auto.sh: options", () => {
+  it("--dry-run only says what is due", () => {
+    jobs("due", ["post_quali 1", "weather 1"]);
+    git("app", "checkout", "-q", "-b", "feat/x");
+    const { status, commands, stdout } = auto(["--dry-run", "--now", "2027-03-13T18:00:00Z"]);
+    expect(status).toBe(0);
+    expect(commands).toEqual([`${DUE} --now 2027-03-13T18:00:00Z`]);
+    expect(stdout).toContain("post_quali 1\nweather 1\n");
+    expect(runs()).toEqual([]);
+  });
+
+  it("--no-push does the jobs and the tests, and leaves git alone", () => {
+    jobs("due", ["weather 1"]);
+    git("app", "checkout", "-q", "-b", "feat/x");
+    write("app", "notes.txt", "mine");
+    renameSync(at("origin.git"), at("gone.git"));
+    const now = "2027-03-13T18:00:00Z";
+    const { status, commands } = auto(["--no-push", "--now", now]);
+    expect(status).toBe(0);
+    expect(commands).toEqual([
+      `${DUE} --now ${now}`,
+      `${WEATHER} --now ${now}`,
+      `${DUE} --now ${now}`,
+      TESTS,
+    ]);
+    expect(changes().split("\n")).toHaveLength(3);
+    expect(git("app", "log", "--format=%s")).toBe("start");
+    expect(runs()).toEqual([`${now} weather 1`]);
+    // What it left is for the user to commit: a run that pushes refuses it.
+    renameSync(at("gone.git"), at("origin.git"));
+    git("app", "checkout", "-q", "main");
+    execFileSync("rm", [at("app/notes.txt")]);
+    expect(auto().stderr).toContain("data/weekends/2027-01/weather.json");
+  });
+
+  it("--no-push exits 1 when the tests fail", () => {
+    jobs("due", ["weather 1"]);
+    expect(auto(["--no-push"], { FAIL_ON: "run test" }).status).toBe(1);
+  });
+
+  it.each([[["--now", "2027-03-13T18:00:00Z"]], [["--nwo"]], [["--no-push", "--now"]]])(
+    "refuses %j",
+    (args) => {
+      jobs("due", ["weather 1"]);
+      const { status, stderr, commands } = auto(args);
+      expect(status).toBe(2);
+      expect(stderr).toContain("usage: auto.sh");
+      expect(commands).toEqual([]);
+    },
+  );
+
+  it("leaves the work to a run that is already going", () => {
+    jobs("due", ["weather 1"]);
+    appendFileSync(at("app/.weekend-lock.local"), "");
+    const { status, stdout, commands } = spawn(
+      ["flock", at("app/.weekend-lock.local"), "bash", at("app", SCRIPT)],
+      {},
+    );
+    expect(status).toBe(0);
+    expect(stdout).toContain("another run");
+    expect(commands).toEqual([]);
+  });
+});

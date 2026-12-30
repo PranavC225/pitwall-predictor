@@ -2,7 +2,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { parseArgs } from "node:util";
+import { parseArgs, type ParseArgsConfig } from "node:util";
 import { parseSchedule, timesOf, type RoundTimes } from "../../src/lib/data/schedule";
 import {
   hasStarted,
@@ -25,35 +25,44 @@ export const NOT_SET_UP = 78;
 
 export type Run = { round: number; now: Date; dryRun: boolean; files: string[] };
 
+/** Reads the command line; what it cannot use is one line, the usage and exit 2. */
+function readLine<T extends NonNullable<ParseArgsConfig["options"]>>(usage: string, options: T) {
+  const refuse = (why: string): never => {
+    console.error(`${why}\nusage: ${usage}`);
+    process.exit(2);
+  };
+  const time = (value: string | undefined): Date => {
+    const now = value ? new Date(value) : new Date();
+    if (Number.isNaN(now.getTime())) refuse(`--now ${value} is not a time`);
+    return now;
+  };
+  try {
+    return { ...parseArgs({ allowPositionals: true, options }), refuse, time };
+  } catch (e) {
+    return refuse(e instanceof Error ? e.message : String(e));
+  }
+}
+
+/** [--now TIME], for a command that changes nothing. */
+export function readNow(usage: string): Date {
+  const { values, positionals, refuse, time } = readLine(usage, { now: { type: "string" } });
+  if (positionals.length > 0) refuse(`${positionals.join(" ")}: takes no files`);
+  return time(values.now);
+}
+
 /**
  * --round N [--dry-run] [--now TIME], and what else is on the line. --now is for a rehearsal. A real write refuses an
  * earlier time than the clock's: a race that has started would look as if it had not, and its files could be changed.
  */
 export function readRun(usage: string): Run & { refuse: (why: string) => never } {
-  const refuse = (why: string): never => {
-    console.error(`${why}\nusage: ${usage}`);
-    process.exit(2);
-  };
-  const parse = () =>
-    parseArgs({
-      allowPositionals: true,
-      options: {
-        round: { type: "string" },
-        now: { type: "string" },
-        "dry-run": { type: "boolean", default: false },
-      },
-    });
-  let line: ReturnType<typeof parse>;
-  try {
-    line = parse();
-  } catch (e) {
-    return refuse(e instanceof Error ? e.message : String(e));
-  }
-  const { values, positionals } = line;
+  const { values, positionals, refuse, time } = readLine(usage, {
+    round: { type: "string" },
+    now: { type: "string" },
+    "dry-run": { type: "boolean", default: false },
+  });
   const round = Number(values.round);
   if (!Number.isInteger(round) || round < 1) refuse("--round needs a round number");
-  const now = values.now ? new Date(values.now) : new Date();
-  if (Number.isNaN(now.getTime())) refuse(`--now ${values.now} is not a time`);
+  const now = time(values.now);
   const dryRun = values["dry-run"];
   if (values.now && !dryRun && now.getTime() < Date.now())
     refuse(`--now ${values.now} is in the past: only a --dry-run can go back`);

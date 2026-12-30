@@ -47,8 +47,8 @@ fi
 
 step() { printf '\n== %s\n' "$*"; }
 
-# -T: no terminal, so that a timer can run these too.
-in_dev() { (cd "$ROOT/$1" && shift && docker compose run --rm -T dev "$@" </dev/null); }
+# -T: no terminal, so that a timer can run these too. A command that hangs ends after an hour.
+in_dev() { (cd "$ROOT/$1" && shift && docker compose run --rm -T dev timeout -k 60 1h "$@" </dev/null); }
 # The collector writes actors/f1-collector/data, which the model's container mounts read-only.
 collect() { in_dev actors/f1-collector python -m pitwall_collect collect --season "$SEASON" "$@"; }
 model() { in_dev actors/f1-model python -m pitwall_model "$@"; }

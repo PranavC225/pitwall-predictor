@@ -15,8 +15,9 @@ import { beforeEach, describe, expect, it } from "vitest";
 // The commands the race-weekend scripts run, with a stand-in for docker that only writes them down
 // (docs/work/PRA-59-static-race-weekends.md, AC-7). What the commands do is tested where they live.
 const DOCKER = `#!/usr/bin/env bash
-[[ "$1 $2 $3 $4 $5" == "compose run --rm -T dev" ]] || { echo "unexpected: docker $*" >&2; exit 99; }
-shift 5
+[[ "$1 $2 $3 $4 $5 $6 $7 $8 $9" == "compose run --rm -T dev timeout -k 60 1h" ]] ||
+  { echo "unexpected: docker $*" >&2; exit 99; }
+shift 9
 printf '%s: %s\\n' "$(basename "$PWD")" "$*" >> "$LOG"
 if [[ -n "\${FAIL_ON:-}" && "$*" == *"$FAIL_ON"* ]]; then exit "$FAIL_WITH"; fi
 `;

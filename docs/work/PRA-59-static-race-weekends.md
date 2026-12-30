@@ -32,8 +32,8 @@ Weather and news
 
 After every session
 
-- [ ] AC-12: `scripts/weekend/auto.sh` works out from the calendar and the stored files what is due now, does it, and pushes only the named paths. Nothing due, or no change: no commit. Data not out yet has its own exit code.
-- [ ] AC-13: Before it pushes it needs the `main` branch, a clean tree, an up-to-date `main` and passing tests. `--no-push` stops before the push.
+- [x] AC-12: `scripts/weekend/auto.sh` works out from the calendar and the stored files what is due now, does it, and pushes only the named paths. Nothing due, or no change: no commit. Data not out yet has its own exit code.
+- [x] AC-13: Before it pushes it needs the `main` branch, a clean tree, an up-to-date `main` and passing tests. `--no-push` does the jobs and runs the tests, but leaves the files uncommitted.
 
 Before round 1
 
@@ -49,7 +49,7 @@ Each step: failing test first, then code, then the checks. After steps 1, 2, 3 a
 - [x] 1. Export: weekend folders, results, scores, reserves, news and weather input in `src/lib/data/export.ts` and `scripts/static/export-data.ts` (AC-1 to AC-6).
 - [x] 2. Weekend scripts: static target, no-change rule, freeze (AC-7 to AC-9).
 - [x] 3. Weather and news commands (AC-10, AC-11).
-- [ ] 4. After-session script: what is due, checks, commit, push, tested against a local bare repo (AC-12, AC-13).
+- [x] 4. After-session script: what is due, checks, commit, push, tested against a local bare repo (AC-12, AC-13).
 - [ ] 5. Calendar and line-up check (AC-14).
 - [ ] 6. Rehearsal in a scratch copy (AC-15).
 - [ ] 7. Docs: `RUNBOOK.md`, `MIGRATION.md`, `SPEC.md`, READMEs. Final review.
