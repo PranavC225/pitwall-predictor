@@ -229,7 +229,7 @@ flowchart TB
 
 The app only ever reads the database; the strategy lab runs the race simulator in the browser on settings files the Python side exports (Strategy what-ifs, above), and the public simulate endpoint runs the same code on the server. Whatever produces the predictions, first a heuristic edge function and later the Python model, can change without touching the screens. The Python model writes through the app's ingest endpoint (`docs/predictions-ingest.md`), not straight into the database; the heuristic only fills races and stages the model has not sent. Apify was the one unverified piece; it passed on 17 December 2026, when Lovable's Apify connector ran the private Python Actor actors/openf1-laps.
 
-The diagram shows the Lovable app. The static site has no database: on a race weekend `scripts/weekend/` runs the same collector and model, stores their requests, the results, the forecast and the news in `data/weekends/<season>-<round>/`, and rebuilds `public/data/` with the rules of the app's database functions. `scripts/weekend/auto.sh` starts what is due after each session and pushes the files (`docs/RUNBOOK.md`).
+The diagram shows the Lovable app. The static site has no database: on a race weekend `scripts/weekend/` runs the same collector and model, stores their requests, the results, the forecast and the news in `data/weekends/<season>-<round>/`, and rebuilds `public/data/` with the rules of the app's database functions. `scripts/weekend/auto.sh` starts what is due after each session and pushes the files (`docs/RUNBOOK.md`). `.github/workflows/race-weekend.yml` runs it on GitHub, so no computer at home is needed.
 
 ## Hosting
 
