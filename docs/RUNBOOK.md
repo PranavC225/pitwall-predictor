@@ -40,7 +40,7 @@ The odds and results have the same form as the requests the Lovable app took (`d
    docker compose run --rm dev bun scripts/weekend/check-season.ts
    ```
 
-   It compares `actors/f1-model/calendar_2027.csv` and `lineup_2027.csv` with Jolpica and lists every difference. It also names each team that does not have two drivers in the line-up, and each driver Jolpica has in two teams: check by eye which team is the current one. A race's name may differ ("Sao Paulo" or "Brazilian Grand Prix"); that is only text. If nothing else differs, only the session times are left to make: run `schedule.ts` from the commands below, then the tests, commit and push.
+   It compares `actors/f1-model/calendar_2027.csv` and `lineup_2027.csv` with Jolpica and lists every difference. It also names each team that does not have two drivers in the line-up, and each driver Jolpica has in two teams: check by eye which team is the current one. A race's name may differ ("Sao Paulo" or "Brazilian Grand Prix"); that is only text. If nothing else differs, only the session times are left to make: run `schedule.ts` from the commands below, then the tests, commit and push, and run `git pull` in the timer's clone if it already exists.
 
    Correct anything else in two places: the CSV file, which the model reads, and `races.json` or `drivers.json` in `data/app-export/2026-12-18/`, from which the site's own tables are made.
    - **Races that change places:** change their `round` and dates, not the circuit. The weather and news of the backup then stay with their race.

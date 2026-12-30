@@ -53,9 +53,10 @@ Each step: failing test first, then code, then the checks. After steps 1, 2, 3 a
 - [x] 4. After-session script: what is due, checks, commit, push, tested against a local bare repo (AC-12, AC-13).
 - [x] 5. Calendar and line-up check (AC-14).
 - [x] 6. Rehearsal in a scratch copy (AC-15).
-- [ ] 7. Docs: `RUNBOOK.md`, `MIGRATION.md`, `SPEC.md`, READMEs. Final review.
+- [x] 7. Docs: `RUNBOOK.md`, `MIGRATION.md`, `SPEC.md`, READMEs. Final review.
 
 ## Notes
 
 - Backup: a fresh export of the Lovable app on 30 December 2026 equals `data/app-export/2026-12-18/` except for the ids of 528 derived news rows, so that backup stands.
 - On 30 December 2026 Jolpica returned no 2027 schedule and no 2027 drivers.
+- Rehearsal on 30 December 2026, on the code of `239b96b`: `auto.sh` ran five times in a scratch copy with a local bare repository as `origin`, at set times from the Monday before round 1 to the Wednesday before round 2. OpenF1, Jolpica, Open-Meteo, the news feeds and the classifier were stand-ins with made-up 2027 data. Round 1 had a sprint and two drivers from outside the line-up. Every run ended with exit code 0, left a clean tree and pushed one commit. The browser check on the result passed: 88 page loads, no server calls. The same scripts have not yet run on real 2027 data after a session.
