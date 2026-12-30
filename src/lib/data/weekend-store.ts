@@ -47,6 +47,10 @@ const replaceFile = (file: string, text: string) => {
   renameSync(temporary, file);
 };
 
+/** From here on the weekend's files are a record: only its results can still be corrected. */
+export const hasStarted = (stored: object, times: RoundTimes, now: Date): boolean =>
+  "results" in stored || now.getTime() >= Date.parse(times.race);
+
 /**
  * Checks the new files, builds the whole export with them in memory, and only then writes what changed: the weekend's
  * files, the settings and the site's tables. A file with the content already stored is no change, so the stored one
@@ -64,7 +68,7 @@ export function storeWeekend(input: StoreInput): { changed: string[]; times: Rou
   );
   const { race } = times;
   const stored = readWeekendFolders(paths.weekends).find((f) => f.dir === dir)?.files ?? {};
-  const started = "results" in stored || input.now.getTime() >= Date.parse(race);
+  const started = hasStarted(stored, times, input.now);
   const mayChange = (what: string) => {
     if (started)
       throw new Error(

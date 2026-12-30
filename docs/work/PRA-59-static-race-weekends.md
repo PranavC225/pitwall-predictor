@@ -27,8 +27,8 @@ Weekend scripts
 
 Weather and news
 
-- [ ] AC-10: A command stores the forecast of a race's three days from Open-Meteo, without a key. Outside the forecast's reach, or with a value missing, it stores nothing and the page keeps its placeholder.
-- [ ] AC-11: A command reads free F1 news feeds, classifies the stories through an OpenAI-compatible endpoint set in `.env`, and stores them. A story whose URL is not in the feeds is dropped. Without a key it says so and stores nothing; odds and results still go out.
+- [x] AC-10: A command stores the forecast of a race's three days from Open-Meteo, without a key. Outside the forecast's reach, or with a value missing, it stores nothing and the page keeps its placeholder.
+- [x] AC-11: A command reads free F1 news feeds, classifies the stories through an OpenAI-compatible endpoint set in `.env.local` (`.env` is in git), and stores them. A story whose URL is not in the feeds is dropped. Without a key it says so and stores nothing; odds and results still go out.
 
 After every session
 
@@ -48,7 +48,7 @@ Each step: failing test first, then code, then the checks. After steps 1, 2, 3 a
 
 - [x] 1. Export: weekend folders, results, scores, reserves, news and weather input in `src/lib/data/export.ts` and `scripts/static/export-data.ts` (AC-1 to AC-6).
 - [x] 2. Weekend scripts: static target, no-change rule, freeze (AC-7 to AC-9).
-- [ ] 3. Weather and news commands (AC-10, AC-11).
+- [x] 3. Weather and news commands (AC-10, AC-11).
 - [ ] 4. After-session script: what is due, checks, commit, push, tested against a local bare repo (AC-12, AC-13).
 - [ ] 5. Calendar and line-up check (AC-14).
 - [ ] 6. Rehearsal in a scratch copy (AC-15).
