@@ -14,7 +14,7 @@ OTHER_FILES=(. "${FILES[@]/#/:(exclude)}")
 
 # Notes of this script, which git ignores:
 LOCK=.weekend-lock.local
-RUNS=.weekend-runs.local              # one "<time> <job> <round>" per job done; due.ts reads it
+RUNS=.weekend-runs.local              # one "<start time> <job> <round>" per job done; due.ts reads it
 UNFINISHED=.weekend-unfinished.local  # there while files made here may not be committed; the jobs that made them
 MADE=.weekend-made.local              # those files as the jobs left them, "<hash> <file>" each
 UNPUSHED=.weekend-unpushed.local      # there while a commit made here may not be pushed
@@ -47,6 +47,7 @@ run_job() {  # run_job JOB ROUND
   local options=(--round "$2" "${NOW[@]}")
   case "$1" in
     race_week) bash scripts/weekend/race-week.sh "${options[@]}" ;;
+    practice) bash scripts/weekend/after-practice.sh "${options[@]}" ;;
     post_quali) bash scripts/weekend/after-quali.sh "${options[@]}" ;;
     results) bash scripts/weekend/after-race.sh "${options[@]}" ;;
     weather | news) in_app bun "scripts/weekend/$1.ts" "${options[@]}" ;;
@@ -56,7 +57,7 @@ run_job() {  # run_job JOB ROUND
 
 # Does every job in the list once, then those that became due on the way: a result makes the next race's odds due.
 do_jobs() {  # do_jobs LIST
-  local list="$1" line job round code todo tried=("")
+  local list="$1" line job round code started todo tried=("")
   while true; do
     mapfile -t todo < <(grep -vxF -f <(printf '%s\n' "${tried[@]}") <<<"$list")
     (( ${#todo[@]} )) || return 0
@@ -65,13 +66,15 @@ do_jobs() {  # do_jobs LIST
       tried+=("$line")
       step "$job for round $round"
       code=0
+      # The start, not the end: a session that ends while the job runs is not in what the job made.
+      started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
       run_job "$job" "$round" || code=$?
       # Before anything else: files that a run left without this note are not published.
       if $PUSH; then made_files >"$MADE"; fi
       case "$code" in
         0)
           DONE=true
-          (( ${#NOW[@]} )) || echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $line" >>"$RUNS"
+          (( ${#NOW[@]} )) || echo "$started $line" >>"$RUNS"
           if $PUSH; then echo "$line" >>"$UNFINISHED"; fi
           ;;
         "$NOT_OUT_YET") complain "$job for round $round: the data is not out yet"; WAITING=true ;;

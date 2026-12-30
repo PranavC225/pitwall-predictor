@@ -83,6 +83,35 @@ has_result() {  # has_result N: the collector holds round N's race result
   [[ -f "$ROOT/actors/f1-collector/data/parquet/jolpica/results/$SEASON-$(printf '%02d' "$1").parquet" ]]
 }
 
+# The odds of round N need every race before it, also on a computer that has none of this season's data.
+collect_finished() {
+  if (( ROUND == 1 )); then
+    step "round 1: no $SEASON race to collect before it"
+    return
+  fi
+  step "collect every finished $SEASON race not collected yet"
+  local code=0
+  collect || code=$?
+  if (( code == NOT_OUT_YET )); then
+    echo "warning: a finished race has no data yet (see above); going on without it" >&2
+  elif (( code != 0 )); then
+    exit "$code"
+  fi
+}
+
+# The race_week odds wait for the race before: its result, and any change the stewards made to it later.
+collect_race_before() {
+  collect_finished
+  (( ROUND > 1 )) || return 0
+  local previous=$((ROUND - 1))
+  step "collect round $previous again, for any change the stewards made after Sunday"
+  collect --round "$previous" --refresh
+  if ! has_result "$previous"; then
+    echo "round $previous has no result in the collector data yet: run after-race.sh --round $previous first" >&2
+    exit "$NOT_OUT_YET"
+  fi
+}
+
 done_line() {
   local next="Look at the changes with git diff, then commit and push them (docs/RUNBOOK.md)."
   if $DRY; then

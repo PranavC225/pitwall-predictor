@@ -125,23 +125,26 @@ def _build(out: Path, season: int, round: int, folders: dict[str, Path], fetched
     return report
 
 
-def _pre_race(folder: Path) -> bool:
-    """A snapshot taken before the race (no results): never reused once the race may have been run."""
-    return not jolpica.tables_from_snapshot(load_snapshot(folder))['results']
+def _too_early(folder: Path, before_race: bool, after_practice: bool) -> bool:
+    """A snapshot taken before the session that is asked for now: never reused."""
+    if after_practice:
+        return False
+    return not jolpica.tables_from_snapshot(load_snapshot(folder))['qualifying' if before_race else 'results']
 
 
 async def _collect(out: Path, season: int, round: int, refresh: bool, fetchers: Fetchers,
-                   before_race: bool = False) -> WeekendReport:
+                   before_race: bool = False, after_practice: bool = False) -> WeekendReport:
     _check_season(season)
     folders: dict[str, Path] = {}
     fetched: set[str] = set()
 
     found = None if refresh else latest_snapshot(out, 'jolpica', season, round)
-    if found is not None and not before_race and _pre_race(found):
-        found, refresh = None, True  # the OpenF1 snapshot is from before the race too
+    if found is not None and _too_early(found, before_race, after_practice):
+        found, refresh = None, True  # the OpenF1 snapshot is from before that session too
     if found is None:
         with SnapshotWriter(out, source='jolpica', season=season, round=round) as writer:
-            race = await jolpica.fetch_weekend(fetchers.jolpica, writer, season, round, before_race=before_race)
+            race = await jolpica.fetch_weekend(fetchers.jolpica, writer, season, round, before_race=before_race,
+                                               after_practice=after_practice)
             writer.finish(race['race_id'])
         found = writer.dir
         fetched.add('jolpica')
@@ -152,22 +155,31 @@ async def _collect(out: Path, season: int, round: int, refresh: bool, fetchers: 
         found = None if refresh else latest_snapshot(out, 'openf1', season, round)
         if found is None:
             with SnapshotWriter(out, source='openf1', season=season, round=round) as writer:
-                await openf1.fetch_weekend(fetchers.openf1, writer, season, race['date'])
+                try:
+                    await openf1.fetch_weekend(fetchers.openf1, writer, season, race['date'])
+                except openf1.OpenF1Error as error:
+                    if after_practice:
+                        raise jolpica.NotOutYet(str(error)) from error
+                    raise
                 writer.finish(race['race_id'])
             found = writer.dir
             fetched.add('openf1')
         folders['openf1'] = found
+        if after_practice and not openf1.has_race_drivers(openf1.tables_from_snapshot(load_snapshot(found), race)):
+            raise jolpica.NotOutYet(f'OpenF1 has no drivers yet for a session after Practice 1 of {race["race_id"]}.')
 
     return _build(out, season, round, folders, fetched)
 
 
 async def collect_weekend(out: Path, season: int, round: int, *, refresh: bool = False,
-                          before_race: bool = False) -> WeekendReport:
+                          before_race: bool = False, after_practice: bool = False) -> WeekendReport:
     """Snapshots one weekend (unless a finished snapshot exists and refresh is False) and writes its tables.
-    before_race: snapshot a weekend whose race has not been run yet; needs its qualifying."""
+    before_race: snapshot a weekend whose race has not been run yet; needs its qualifying.
+    after_practice: before qualifying too; needs OpenF1's drivers of a session after Practice 1."""
     _check_season(season)
     async with open_fetchers() as fetchers:
-        return await _collect(out, season, round, refresh, fetchers, before_race)
+        return await _collect(out, season, round, refresh, fetchers, before_race=before_race,
+                              after_practice=after_practice)
 
 
 async def finished_rounds(season: int, *, today: date | None = None, fetcher: Fetcher | None = None) -> list[int]:
@@ -184,11 +196,21 @@ async def finished_rounds(season: int, *, today: date | None = None, fetcher: Fe
 async def collect_season(
     out: Path, season: int, *, refresh: bool = False, today: date | None = None
 ) -> list[WeekendReport]:
-    """Every finished weekend of a season. Safe to re-run after a failure: finished weekends are skipped."""
+    """Every finished weekend of a season. Safe to re-run after a failure: finished weekends are skipped.
+    A race without results (late, or cancelled) does not hold up the others: NotOutYet comes at the end."""
     _check_season(season)
     async with open_fetchers() as fetchers:
         rounds = await finished_rounds(season, today=today, fetcher=fetchers.jolpica)
-        return [await _collect(out, season, rnd, refresh, fetchers) for rnd in rounds]
+        reports: list[WeekendReport] = []
+        missing: list[str] = []
+        for rnd in rounds:
+            try:
+                reports.append(await _collect(out, season, rnd, refresh, fetchers))
+            except jolpica.NotOutYet as error:
+                missing.append(str(error))
+    if missing:
+        raise jolpica.NotOutYet(' '.join(missing))
+    return reports
 
 
 def rebuild_weekend(out: Path, season: int, round: int) -> WeekendReport:

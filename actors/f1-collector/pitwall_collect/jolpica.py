@@ -83,9 +83,10 @@ async def _fetch_pages(fetcher: Fetcher, writer: SnapshotWriter, path: str, name
 
 
 async def fetch_weekend(fetcher: Fetcher, writer: SnapshotWriter, season: int, round: int,
-                        before_race: bool = False) -> dict[str, Any]:
+                        before_race: bool = False, after_practice: bool = False) -> dict[str, Any]:
     """Snapshots one weekend's race info and result lists; returns the race row. before_race: the race has
-    not been run yet, so qualifying is required instead of results (for post-qualifying predictions)."""
+    not been run yet, so qualifying is required instead of results (for post-qualifying predictions).
+    after_practice: neither is required."""
     fetched = await fetcher.get(f'/{season}/{round}.json', {})
     races = _races(fetched.json()) if fetched.status == 200 else []
     if not races:
@@ -93,7 +94,8 @@ async def fetch_weekend(fetcher: Fetcher, writer: SnapshotWriter, season: int, r
     writer.save('race', fetched)
     race = parse_race(races[0])
 
-    if await _fetch_pages(fetcher, writer, f'/{season}/{round}/results.json', 'results') == 0 and not before_race:
+    results = await _fetch_pages(fetcher, writer, f'/{season}/{round}/results.json', 'results')
+    if results == 0 and not before_race and not after_practice:
         raise NotOutYet(f'Jolpica has no results yet for {race["race_id"]}.')
     if await _fetch_pages(fetcher, writer, f'/{season}/{round}/qualifying.json', 'qualifying') == 0 and before_race:
         raise NotOutYet(f'Jolpica has no qualifying yet for {race["race_id"]}.')

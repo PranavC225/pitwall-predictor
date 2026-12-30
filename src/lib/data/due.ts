@@ -1,27 +1,24 @@
 // What scripts/weekend/auto.sh has to do now: which race-weekend job, for which round.
 import type { RoundTimes } from "./schedule";
 
-/** In the order one round's jobs are done. All but news are named after the file they store. */
-const JOBS = ["race_week", "post_quali", "weather", "news", "results"] as const;
+/** In the order one round's jobs are done. All but practice and news are named after the file they store. */
+const JOBS = ["race_week", "practice", "post_quali", "weather", "news", "results"] as const;
 export type Job = (typeof JOBS)[number];
 
 const HOUR = 3_600_000;
 /** Race week is Monday to Sunday: the race before, a week earlier at the closest, has been driven. */
 const RACE_WEEK_STARTS = 6 * 24 * HOUR;
 /** From a session's start until its data is worth asking for. It can come later: the job then says "not out yet". */
+// The first practice and the day's other session: Practice 2, or Sprint Qualifying on a sprint weekend.
+const PRACTICE_DAY_TAKES = 6 * HOUR;
 const QUALIFYING_TAKES = 2 * HOUR;
 const RACE_TAKES = 3 * HOUR;
+/** The last look at the grid before the race: a penalty can change it until the start. */
+const LAST_LOOK = 3 * HOUR;
 /** The stewards can change a result after the race; three days later that is over. */
 const RESULT_CAN_CHANGE = 72 * HOUR;
-/** How long what is stored counts as new. */
-const AGAIN: Record<Job, number> = {
-  race_week: 24 * HOUR,
-  // A penalty can change the grid until the start.
-  post_quali: 3 * HOUR,
-  weather: 12 * HOUR,
-  news: 12 * HOUR,
-  results: 12 * HOUR,
-};
+/** How long a forecast, the news and a fresh result count as new. Odds follow the sessions instead. */
+const AGAIN = 12 * HOUR;
 
 export type DueInput = {
   rounds: RoundTimes[];
@@ -38,15 +35,24 @@ export function due({ rounds, stored, lastRun, now: at }: DueInput): { job: Job;
     const race = Date.parse(times.race);
     const qualifying = Date.parse(times.qualifying);
     const before = inOrder[i - 1];
-    const old = (job: Job) => now - (lastRun(job, round)?.getTime() ?? -Infinity) >= AGAIN[job];
+    const last = (job: Job) => lastRun(job, round)?.getTime() ?? -Infinity;
+    const old = (job: Job) => now - last(job) >= AGAIN;
+    /** `time` has passed and the job has not started since. */
+    const newSince = (job: Job, time: number) => now >= time && last(job) < time;
     const raceWeek = now >= race - RACE_WEEK_STARTS && now < race;
 
     const isDue: Record<Job, boolean> = {
       race_week:
+        raceWeek && (!before || stored("results", before.round)) && !stored("race_week", round),
+      practice:
         raceWeek &&
-        (!before || stored("results", before.round)) &&
-        (!stored("race_week", round) || (now < qualifying && old("race_week"))),
-      post_quali: raceWeek && now >= qualifying + QUALIFYING_TAKES && old("post_quali"),
+        now < qualifying &&
+        stored("race_week", round) &&
+        newSince("practice", Date.parse(times.practice) + PRACTICE_DAY_TAKES),
+      post_quali:
+        raceWeek &&
+        (newSince("post_quali", qualifying + QUALIFYING_TAKES) ||
+          newSince("post_quali", race - LAST_LOOK)),
       weather: raceWeek && old("weather"),
       news: raceWeek && old("news"),
       // Missing results stay due: the next round's odds and the scores need them.

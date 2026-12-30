@@ -41,7 +41,14 @@ Before round 1
 - [x] AC-15: A rehearsal of a whole weekend (race week, qualifying, results with a reserve and a sprint, export, static build, browser check) passes in a scratch copy. No rehearsal output is committed.
 - [x] AC-16 (added after the first rehearsal stopped on it): A line-up driver who drives for another team that weekend is sent and stored with the team he drove for. His season line-up entry does not change. Team names the sender cannot match to one line-up team stop it.
 
-Out of scope: installing a cron job or a GitHub Actions workflow (documented, Pranav installs one), pushing or merging this branch, `replay-export` and `quali-export` after each round, a newer backup of the Lovable app, live timing during sessions.
+Without a computer at home (added on 30 December 2026, after Pranav asked for it)
+
+- [x] AC-17: Predictions follow events, not the clock. `race_week` is due when the previous result is in, and once more after the practice day. `post_quali` is due after qualifying and once more 3 hours before the race. Data that is not out yet keeps a job due. Weather and news stay at every 12 hours. A job that started before an event does not count as done for that event.
+- [x] AC-18: After the practice day only who drives can change in the `race_week` odds. Practice pace does not enter them: the frozen model has no such input before qualifying.
+- [ ] AC-19: On a computer without any 2027 data every script that makes odds first collects every finished 2027 race. The odds equal those made with the full data. `after-race.sh` reads only its own round, so it collects only that one.
+- [ ] AC-20: `.github/workflows/race-weekend.yml` looks every hour whether something is due. Only then does it fetch the private history, run `auto.sh` and start the site's deployment. Its logic is in a script with tests. Run notes are kept only when everything is pushed. A manual run can check the setup without changing anything. No secret reaches a pull request or a cache.
+
+Out of scope: pushing or merging this branch, `replay-export` and `quali-export` after each round, a newer backup of the Lovable app, live timing during sessions.
 
 ## Plan
 
@@ -54,6 +61,9 @@ Each step: failing test first, then code, then the checks. After steps 1, 2, 3 a
 - [x] 5. Calendar and line-up check (AC-14).
 - [x] 6. Rehearsal in a scratch copy (AC-15).
 - [x] 7. Docs: `RUNBOOK.md`, `MIGRATION.md`, `SPEC.md`, READMEs. Final review.
+- [x] 8. Events in `due.ts`; run notes hold the start time (AC-17).
+- [x] 9. Collector: a weekend after practice, before qualifying (AC-18). The scripts that make odds collect the finished races first (AC-19).
+- [ ] 10. Workflow and its script (AC-20). Proof on a fresh clone with only the restored history. RUNBOOK. Review.
 
 ## Notes
 

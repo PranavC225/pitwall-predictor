@@ -38,6 +38,19 @@ def test_data_not_out_yet_has_its_own_exit_code(tmp_path, jolpica_server, capsys
     assert not (tmp_path / 'parquet').exists()
 
 
+def test_after_practice_needs_no_qualifying(tmp_path, jolpica_server, capsys):
+    jolpica_server.results, jolpica_server.qualifying = [], []
+    run(tmp_path, '--round', '3', '--after-practice')
+    assert '2026-03-suzuka openf1' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize('options', [['--after-practice'], ['--round', '3', '--after-practice', '--before-race']])
+def test_after_practice_is_for_one_round(tmp_path, options):
+    with pytest.raises(SystemExit) as finished:
+        run(tmp_path, *options)
+    assert finished.value.code == 2
+
+
 def test_a_server_error_stays_a_failure(tmp_path, jolpica_server, monkeypatch):
     async def broken(*_args, **_kwargs):
         raise JolpicaError('Jolpica answered HTTP 404 for /2026/3/results.json')

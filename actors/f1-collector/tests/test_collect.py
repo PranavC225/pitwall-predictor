@@ -9,7 +9,7 @@ import pytest
 
 from pitwall_collect import collect
 
-from .fakes import RACE, WEEKEND, FakeJolpica, FakeOpenF1, install
+from .fakes import QUALIFYING, RACE, WEEKEND, FakeJolpica, FakeOpenF1, install
 
 
 @pytest.fixture
@@ -159,3 +159,81 @@ async def test_a_pre_race_snapshot_is_fetched_again_once_the_race_is_run(tmp_pat
     assert report.sources['jolpica'].tables['results'] == 3
     again = await collect.collect_weekend(tmp_path, 2026, 3)
     assert not again.sources['jolpica'].fetched  # a finished snapshot is reused as before
+
+
+PRACTICE_DAY = {
+    'sessions': [
+        {'session_key': 11246, 'session_type': 'Practice', 'session_name': 'Practice 1', 'meeting_key': 1281},
+        {'session_key': 11247, 'session_type': 'Practice', 'session_name': 'Practice 2', 'meeting_key': 1281},
+    ],
+    'drivers': [
+        {'driver_number': 12, 'session_key': 11247, 'meeting_key': 1281, 'name_acronym': 'ANT'},
+    ],
+}
+
+
+@pytest.fixture
+def after_practice(servers, monkeypatch):
+    servers[0].results, servers[0].qualifying = [], []
+    for endpoint, answer in PRACTICE_DAY.items():
+        monkeypatch.setitem(WEEKEND, endpoint, answer)
+    return servers
+
+
+async def test_after_practice_needs_neither_qualifying_nor_results(tmp_path, after_practice):
+    report = await collect.collect_weekend(tmp_path, 2026, 3, after_practice=True)
+    assert report.sources['jolpica'].tables['results'] is None
+    assert report.sources['jolpica'].tables['qualifying'] is None  # unknown yet, never zero
+    assert report.sources['openf1'].tables['drivers'] == 1
+
+
+@pytest.mark.parametrize('session', ['Practice 1', 'Day 1'])
+async def test_after_practice_waits_for_a_session_with_the_race_drivers(tmp_path, after_practice, monkeypatch, session):
+    # Teams run reserve drivers in Practice 1, so it does not say who races.
+    monkeypatch.setitem(WEEKEND, 'sessions', [{**PRACTICE_DAY['sessions'][1], 'session_name': session}])
+    with pytest.raises(collect.jolpica.NotOutYet, match='OpenF1 has no drivers yet'):
+        await collect.collect_weekend(tmp_path, 2026, 3, after_practice=True)
+    assert not (tmp_path / 'parquet' / 'openf1').exists()
+
+
+async def test_after_practice_waits_for_a_weekend_openf1_does_not_know(tmp_path, servers, monkeypatch):
+    def unknown(race_sessions, race_date):
+        raise collect.openf1.OpenF1Error(f'OpenF1 has no Grand Prix within a day of {race_date}.')
+
+    monkeypatch.setattr(collect.openf1, 'find_meeting', unknown)
+    with pytest.raises(collect.jolpica.NotOutYet, match='no Grand Prix'):
+        await collect.collect_weekend(tmp_path, 2026, 3, after_practice=True)
+    with pytest.raises(collect.openf1.OpenF1Error):  # by the race it is a real error
+        await collect.collect_weekend(tmp_path, 2026, 3)
+
+
+async def test_a_practice_snapshot_is_fetched_again_for_qualifying_and_the_race(tmp_path, after_practice):
+    jolpica_server, _ = after_practice
+    await collect.collect_weekend(tmp_path, 2026, 3, after_practice=True)
+    with pytest.raises(collect.jolpica.NotOutYet, match='no qualifying'):
+        await collect.collect_weekend(tmp_path, 2026, 3, before_race=True)
+    jolpica_server.qualifying = QUALIFYING
+    report = await collect.collect_weekend(tmp_path, 2026, 3, before_race=True)  # no --refresh needed
+    assert report.sources['jolpica'].fetched and report.sources['openf1'].fetched
+    with pytest.raises(collect.jolpica.NotOutYet, match='no results'):
+        await collect.collect_weekend(tmp_path, 2026, 3)
+
+
+async def test_a_season_goes_on_past_a_race_without_results(tmp_path, servers, monkeypatch):
+    # A cancelled race stays on the schedule and never gets results.
+    asked = []
+
+    async def finished(season, *, today=None, fetcher=None):
+        return [2, 3]
+
+    async def weekend(out, season, round, refresh, fetchers, **options):
+        asked.append(round)
+        if round == 2:
+            raise collect.jolpica.NotOutYet('Jolpica has no results yet for round 2.')
+        return collect.WeekendReport('2026-03-suzuka', season, round)
+
+    monkeypatch.setattr(collect, 'finished_rounds', finished)
+    monkeypatch.setattr(collect, '_collect', weekend)
+    with pytest.raises(collect.jolpica.NotOutYet, match='round 2'):
+        await collect.collect_season(tmp_path, 2026)
+    assert asked == [2, 3]

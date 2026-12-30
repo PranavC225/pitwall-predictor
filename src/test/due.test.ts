@@ -40,12 +40,20 @@ describe("due", () => {
     expect(of("race_week", at(now, ["results 1"]))).toEqual(["race_week 2"]);
   });
 
-  it("makes the race-week odds again every day until qualifying", () => {
-    const run = after(first.race, -5 * 24);
-    const again = (now: Date) => of("race_week", at(now, ["race_week 1"], { "race_week 1": run }));
-    expect(again(after(run.toISOString(), 23))).toEqual([]);
-    expect(again(after(run.toISOString(), 24))).toEqual(["race_week 1"]);
-    expect(again(after(first.qualifying, 0))).toEqual([]);
+  it("does not make stored race-week odds again because time passed", () => {
+    expect(of("race_week", at(after(first.race, -2.5 * 24), ["race_week 1"]))).toEqual([]);
+  });
+
+  it("makes the race-week odds again once, after the practice day", () => {
+    const practice = (now: Date, runs = {}, stored = ["race_week 1"]) =>
+      of("practice", at(now, stored, runs));
+    const over = after(first.practice, 6);
+    expect(practice(after(first.practice, 5.9))).toEqual([]);
+    expect(practice(over)).toEqual(["practice 1"]);
+    expect(practice(after(first.practice, 7), { "practice 1": over })).toEqual([]);
+    // Without the race-week odds those come first; auto.sh then asks again.
+    expect(practice(over, {}, [])).toEqual([]);
+    expect(practice(after(first.qualifying, 0))).toEqual([]);
   });
 
   it("still makes missing race-week odds after qualifying, but not after the start", () => {
@@ -53,14 +61,24 @@ describe("due", () => {
     expect(of("race_week", at(after(first.race, 0)))).toEqual([]);
   });
 
-  it("makes the post-qualifying odds two hours after qualifying starts, then every three until the race", () => {
-    const now = (hours: number) => after(first.qualifying, hours);
-    const quali = (when: Date, runs = {}) => of("post_quali", at(when, ["post_quali 1"], runs));
-    expect(quali(now(1.9))).toEqual([]);
-    expect(quali(now(2))).toEqual(["post_quali 1"]);
-    expect(quali(now(4), { "post_quali 1": now(2) })).toEqual([]);
-    expect(quali(now(5), { "post_quali 1": now(2) })).toEqual(["post_quali 1"]);
+  it("makes the post-qualifying odds after qualifying, and once more three hours before the race", () => {
+    const quali = (when: Date, last?: Date) =>
+      of("post_quali", at(when, ["post_quali 1"], last && { "post_quali 1": last }));
+    const over = after(first.qualifying, 2);
+    const lastLook = after(first.race, -3);
+    expect(quali(after(first.qualifying, 1.9))).toEqual([]);
+    expect(quali(over)).toEqual(["post_quali 1"]);
+    expect(quali(after(first.race, -3.1), over)).toEqual([]);
+    expect(quali(lastLook, over)).toEqual(["post_quali 1"]);
+    expect(quali(after(first.race, -1), lastLook)).toEqual([]);
     expect(quali(after(first.race, 0))).toEqual([]);
+  });
+
+  it("does not take a run that started before an event for one after it", () => {
+    const before = after(first.race, -3.01);
+    expect(
+      of("post_quali", at(after(first.race, -2), ["post_quali 1"], { "post_quali 1": before })),
+    ).toEqual(["post_quali 1"]);
   });
 
   it("takes the results three hours after the start, and corrections for three days", () => {
@@ -83,10 +101,11 @@ describe("due", () => {
     const run = after(first.race, -48);
     const runs = { "weather 1": run, "news 1": run };
     const both = (hours: number) =>
-      at(after(first.race, hours), ["race_week 1", "post_quali 1", "weather 1", "news 1"], {
-        ...runs,
-        "race_week 1": run,
-      });
+      at(
+        after(first.race, hours),
+        ["race_week 1", "post_quali 1", "weather 1", "news 1"],
+        runs,
+      ).filter((line) => /^(weather|news) /.test(line));
     expect(both(-37)).toEqual([]);
     expect(both(-36)).toEqual(["weather 1", "news 1"]);
     expect(both(0)).toEqual([]);

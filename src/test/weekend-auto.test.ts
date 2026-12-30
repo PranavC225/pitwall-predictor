@@ -38,7 +38,9 @@ case "$*" in
     job="\${*: -1}"; [[ "$job" == sim=* ]] && job="\${*: -2:1}"
     change "$4" "\${job%%=*}"
     [[ ! -f "$STATE/then" ]] || mv "$STATE/then" "$STATE/due" ;;
-  *weekend/weather.ts*) change "$4" weather ;;
+  *weekend/weather.ts*)
+    [[ -z "\${DURING_WEATHER:-}" ]] || bash -c "$DURING_WEATHER"
+    change "$4" weather ;;
   *weekend/news.ts*) change "$4" news ;;
   *"run test"*) [[ -z "\${DURING_TESTS:-}" ]] || bash -c "$DURING_TESTS" ;;
 esac
@@ -153,6 +155,22 @@ describe("auto.sh: what it does", () => {
       "at weather 1",
     ]);
     expect(Math.abs(Date.parse(runs()[0]!.split(" ")[0]!) - Date.now())).toBeLessThan(60_000);
+  });
+
+  it("makes the race_week odds again after the practice day", () => {
+    jobs("due", ["practice 1"]);
+    const { status, commands } = auto();
+    expect(status).toBe(0);
+    expect(ran(commands, "collect --season 2027 --round 1 --after-practice --refresh")).toBe(1);
+    expect(ran(commands, "publish --season 2027 --stage race_week --round 1")).toBe(1);
+    expect(published()).toEqual(["chore(data): round 1 practice", "start"]);
+  });
+
+  it("notes when a job started, as a session may end while it runs", () => {
+    jobs("due", ["weather 1"]);
+    auto([], { DURING_WEATHER: 'sleep 1.1; date -u +%Y-%m-%dT%H:%M:%SZ > "$STATE/end"' });
+    const end = readFileSync(at("state/end"), "utf8").trim();
+    expect(Date.parse(runs()[0]!.split(" ")[0]!)).toBeLessThan(Date.parse(end));
   });
 
   it("asks only what is due when nothing is, without the network", () => {
