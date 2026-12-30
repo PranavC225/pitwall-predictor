@@ -36,6 +36,8 @@ export type Comparison = {
   missing: string[];
   /** Drivers only Jolpica has. */
   extra: string[];
+  /** Drivers whom Jolpica has in several teams: it lists all of a season's teams and not which one is current. */
+  several: string[];
 };
 
 export const jolpicaRaces = (races: JolpicaRace[]): SeasonRace[] =>
@@ -119,11 +121,12 @@ export function compareRaces(ours: SeasonRace[], theirs: SeasonRace[]): Comparis
     differences.push(
       `Jolpica's round ${r.round}, ${r.name}, at ${r.circuit_id} on ${r.race_date}: not in the calendar`,
     );
-  return { differences, missing: missing(), extra: [] };
+  return { differences, missing: missing(), extra: [], several: [] };
 }
 
 export function compareDrivers(ours: SeasonDriver[], theirs: SeasonDriver[]): Comparison {
   const { differences, compare, missing } = findings();
+  const several: string[] = [];
   const left = new Set(theirs);
   for (const driver of ours) {
     const who = driver.name;
@@ -144,10 +147,19 @@ export function compareDrivers(ours: SeasonDriver[], theirs: SeasonDriver[]): Co
     compare(who, "code", driver.code, found.code);
     compare(who, "number", driver.number, found.number);
     compare(who, "team", driver.teams.join(" and "), teams, inTeam);
+    if (inTeam && found.teams.length > 1)
+      several.push(`${who} (${teams}, here ${driver.teams.join(" and ")})`);
   }
   const extra = [...left].map((d) => `${d.name} (${[d.driver_id, ...d.teams].join(", ")})`);
-  return { differences, missing: missing(), extra };
+  return { differences, missing: missing(), extra, several };
 }
+
+/** The differences for the teams that do not have two drivers in the line-up. `teams` are Jolpica's. */
+export const compareTeams = (ours: SeasonDriver[], teams: string[]): string[] =>
+  teams
+    .map((team) => ({ team, n: ours.filter((d) => d.teams.includes(team)).length }))
+    .filter(({ n }) => n !== 2)
+    .map(({ team, n }) => `${team}: ${n} driver${n === 1 ? "" : "s"} in the line-up, not 2`);
 
 /** The lines to print. `what` is "calendar", `theirs` is "23 races". */
 export function comparisonText(what: string, theirs: string, c: Comparison): string {
@@ -164,5 +176,6 @@ export function comparisonText(what: string, theirs: string, c: Comparison): str
             c.extra.join(", "),
         ]
       : []),
+    ...(c.several.length ? [`Check which team is the current one: ${c.several.join(", ")}`] : []),
   ].join("\n  ");
 }

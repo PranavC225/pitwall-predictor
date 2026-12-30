@@ -8,6 +8,7 @@ import { parseCalendar, type JolpicaRace } from "../../src/lib/data/schedule";
 import {
   compareDrivers,
   compareRaces,
+  compareTeams,
   comparisonText,
   jolpicaDriver,
   jolpicaRaces,
@@ -41,18 +42,22 @@ async function ask<T>(list: string, pick: (lists: Lists) => T[] | undefined): Pr
   return found;
 }
 
-async function theirDrivers() {
+async function theirLineup() {
   const drivers = await ask("drivers", (l) => l.DriverTable?.Drivers);
-  const teams = new Map<string, string[]>();
-  for (const { constructorId } of drivers.length
+  const constructors = drivers.length
     ? await ask("constructors", (l) => l.ConstructorTable?.Constructors)
-    : [])
+    : [];
+  const teams = new Map<string, string[]>();
+  for (const { constructorId } of constructors)
     for (const { driverId } of await ask(
       `constructors/${constructorId}/drivers`,
       (l) => l.DriverTable?.Drivers,
     ))
       teams.set(driverId, [...(teams.get(driverId) ?? []), constructorId]);
-  return drivers.map((d) => jolpicaDriver(d, teams.get(d.driverId) ?? []));
+  return {
+    drivers: drivers.map((d) => jolpicaDriver(d, teams.get(d.driverId) ?? [])),
+    teams: constructors.map((c) => c.constructorId),
+  };
 }
 
 const ours = (file: string) => readFileSync(`actors/f1-model/${file}_${SEASON}.csv`, "utf8");
@@ -73,10 +78,14 @@ if (process.argv.length > 2) {
 }
 await main(async () => {
   const races = jolpicaRaces(await ask("races", (l) => l.RaceTable?.Races));
-  const drivers = await theirDrivers();
+  const { drivers, teams } = await theirLineup();
   const codes = [
     report("calendar", "races", races, (t) => compareRaces(parseCalendar(ours("calendar")), t)),
-    report("line-up", "drivers", drivers, (t) => compareDrivers(parseLineup(ours("lineup")), t)),
+    report("line-up", "drivers", drivers, (t) => {
+      const lineup = parseLineup(ours("lineup"));
+      const found = compareDrivers(lineup, t);
+      return { ...found, differences: [...compareTeams(lineup, teams), ...found.differences] };
+    }),
   ];
   process.exit(codes.includes(1) ? 1 : Math.max(...codes));
 });

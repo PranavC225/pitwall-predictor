@@ -7,6 +7,7 @@ import { parseCalendar } from "@/lib/data/schedule";
 import {
   compareDrivers,
   compareRaces,
+  compareTeams,
   jolpicaRaces,
   parseLineup,
   type SeasonDriver,
@@ -36,7 +37,12 @@ const driver = (driver_id: string, more: Partial<SeasonDriver> = {}): SeasonDriv
 
 describe("the calendar against Jolpica's", () => {
   it("has nothing to say when both are the same", () => {
-    expect(compareRaces(CALENDAR, CALENDAR)).toEqual({ differences: [], missing: [], extra: [] });
+    expect(compareRaces(CALENDAR, CALENDAR)).toEqual({
+      differences: [],
+      missing: [],
+      extra: [],
+      several: [],
+    });
   });
   it("names the round and both values of everything that differs", () => {
     const { differences } = compareRaces(
@@ -116,6 +122,7 @@ describe("the calendar against Jolpica's", () => {
       differences: [],
       missing: ["first day (1)", "sprint (1)"],
       extra: [],
+      several: [],
     });
   });
 });
@@ -130,7 +137,12 @@ describe("the line-up against Jolpica's", () => {
       number: 43,
       teams: ["alpine"],
     });
-    expect(compareDrivers(LINEUP, LINEUP)).toEqual({ differences: [], missing: [], extra: [] });
+    expect(compareDrivers(LINEUP, LINEUP)).toEqual({
+      differences: [],
+      missing: [],
+      extra: [],
+      several: [],
+    });
   });
   it("names the driver and both values of everything that differs", () => {
     const { differences } = compareDrivers(
@@ -180,12 +192,30 @@ describe("the line-up against Jolpica's", () => {
     expect(differences).toEqual([]);
     expect(extra).toEqual(["Ryo Hirakawa (hirakawa)"]);
   });
+  it("wants two drivers in each of Jolpica's teams", () => {
+    const teams = [...new Set(LINEUP.flatMap((d) => d.teams))];
+    expect(compareTeams(LINEUP, teams)).toEqual([]);
+    expect(compareTeams([], teams)).toHaveLength(11);
+    const haas = driver("ocon");
+    expect(compareTeams([haas], ["haas"])).toEqual(["haas: 1 driver in the line-up, not 2"]);
+    expect(compareTeams([haas, haas, haas], ["haas"])).toEqual([
+      "haas: 3 drivers in the line-up, not 2",
+    ]);
+  });
+  it("says who has driven for several teams, as only one of them is the current one", () => {
+    const { several } = compareDrivers(
+      [driver("ocon"), driver("lawson", { name: "Liam Lawson", teams: ["rb"] })],
+      [driver("ocon"), driver("lawson", { name: "Liam Lawson", teams: ["rb", "red_bull"] })],
+    );
+    expect(several).toEqual(["Liam Lawson (rb and red_bull, here rb)"]);
+  });
   it("says what Jolpica does not have yet", () => {
     const theirs = [driver("ocon", { code: undefined, number: undefined, teams: [] })];
     expect(compareDrivers([driver("ocon")], theirs)).toEqual({
       differences: [],
       missing: ["code (1)", "number (1)", "team (1)"],
       extra: [],
+      several: [],
     });
   });
 });
@@ -344,6 +374,19 @@ describe("check-season.ts", () => {
         "line-up: the same as Jolpica's (23 drivers), as far as it could be compared\n" +
         "  Jolpica does not have yet: team (1)\n" +
         "  Jolpica also has, which is normal for reserves and practice drivers: Esteban Ocon (ocon, haas)\n",
+    );
+  });
+  it("notices a team that the line-up does not have, and a driver with two teams", () => {
+    const lists = lineup();
+    lists["/constructors"] = [...(lists["/constructors"] ?? []), { constructorId: "andretti" }];
+    lists["/constructors/andretti/drivers"] = [{ driverId: "bearman" }];
+    const ran = check({ "/races": races, ...lists });
+    expect(ran.status).toBe(1);
+    expect(ran.stdout).toBe(
+      "calendar: the same as Jolpica's (24 races)\n" +
+        "line-up: 1 difference from Jolpica's (22 drivers)\n" +
+        "  andretti: 0 drivers in the line-up, not 2\n" +
+        "  Check which team is the current one: Oliver Bearman (haas and andretti, here haas)\n",
     );
   });
   it("fails when Jolpica cannot be asked or does not send the whole list", () => {
