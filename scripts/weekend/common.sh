@@ -84,6 +84,10 @@ has_result() {  # has_result N: the collector holds round N's race result
   [[ -f "$ROOT/actors/f1-collector/data/parquet/jolpica/results/$SEASON-$(printf '%02d' "$1").parquet" ]]
 }
 
+on_the_site() {  # on_the_site N: round N's race result is stored
+  [[ -f "$ROOT/data/weekends/$SEASON-$(printf '%02d' "$1")/results.json" ]]
+}
+
 # The odds of round N need every race before it, also on a computer that has none of this season's data.
 collect_finished() {
   if (( ROUND == 1 )); then
@@ -97,6 +101,15 @@ collect_finished() {
     echo "warning: a finished race has no data yet (see above); going on without it" >&2
   elif (( code != 0 )); then
     exit "$code"
+  fi
+  # A race without a result on the site may be cancelled. One with a result there belongs in the odds.
+  local round missing=()
+  for (( round = 1; round < ROUND; round++ )); do
+    if on_the_site "$round" && ! has_result "$round"; then missing+=("$round"); fi
+  done
+  if (( ${#missing[@]} )); then
+    echo "no odds without round ${missing[*]}: the site has its result, and the collector data does not" >&2
+    exit "$NOT_OUT_YET"
   fi
 }
 

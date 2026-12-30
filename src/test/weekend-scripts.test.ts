@@ -37,6 +37,12 @@ const collected = (round: string) => {
   mkdirSync(dir, { recursive: true });
   writeFileSync(path.join(dir, `2027-${round}.parquet`), "");
 };
+/** The site has round N's result. */
+const onTheSite = (round: string) => {
+  const dir = path.join(root, `data/weekends/2027-${round}`);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, "results.json"), "{}");
+};
 const withEnv = () => writeFileSync(path.join(root, "actors/f1-model/.env"), "INGEST_URL=x\n");
 const run = (script: string, args: string[], env: Record<string, string> = {}) => {
   const log = path.join(root, "log");
@@ -117,7 +123,6 @@ describe("after-practice.sh", () => {
     const { status, commands } = run("after-practice.sh", ["--round", "2"]);
     expect(commands).toEqual([
       COLLECT,
-      `${COLLECT} --round 1 --refresh`,
       `${COLLECT} --round 2 --after-practice --refresh`,
       TIMES,
       `${MODEL} publish --season 2027 --stage race_week --round 2 --dry-run`,
@@ -133,12 +138,34 @@ describe("after-practice.sh", () => {
     expect(commands[0]).toBe(`${COLLECT} --round 1 --after-practice --refresh`);
   });
 
+  it("does not wait for the result of a cancelled race", () => {
+    const env = { FAIL_ON: "--season 2027;", FAIL_WITH: "75" };
+    const { status, stderr, commands } = run("after-practice.sh", ["--round", "2"], env);
+    expect(status).toBe(0);
+    expect(stderr).toMatch(/warning: a finished race has no data yet/);
+    expect(commands.at(-1)).toContain(`${STORE} --round 2 race_week=`);
+  });
+
   it("exits 75 while OpenF1 does not have the drivers yet", () => {
     const env = { FAIL_ON: "--after-practice", FAIL_WITH: "75" };
     const { status, commands } = run("after-practice.sh", ["--round", "1"], env);
     expect(status).toBe(75);
     expect(commands).toHaveLength(1);
   });
+});
+
+describe("a race that the site has and the collector does not", () => {
+  it.each(["race-week.sh", "after-practice.sh", "after-quali.sh"])(
+    "%s makes no odds without it, and exits 75",
+    (script) => {
+      for (const round of ["01", "02"]) onTheSite(round);
+      collected("02");
+      const { status, stderr, commands } = run(script, ["--round", "3"]);
+      expect(status).toBe(75);
+      expect(stderr).toMatch(/no odds without round 1: the site has its result/);
+      expect(commands).toEqual([COLLECT]);
+    },
+  );
 });
 
 describe("after-quali.sh and after-race.sh", () => {

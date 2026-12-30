@@ -4,7 +4,7 @@
 #   scripts/weekend/after-practice.sh --round N [--dry-run]
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
-collect_race_before
+collect_finished
 step "collect round $ROUND after its practice day, for who drives"
 collect --round "$ROUND" --after-practice --refresh
 
