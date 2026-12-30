@@ -7,6 +7,7 @@ import {
   mkdtempSync,
   readFileSync,
   renameSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -326,6 +327,21 @@ describe("auto.sh: what it pushes", () => {
     expect(stderr).toBe("");
     expect(status).toBe(0);
     expect(publishedFiles()).toEqual(["public/data/races.json"]);
+  });
+
+  it("commits the files at the next run when the commit itself failed", () => {
+    jobs("due", ["weather 1"]);
+    const hook = at("app/.git/hooks/pre-commit");
+    writeFileSync(hook, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    expect(auto().status).toBe(1);
+    expect(git("app", "diff", "--cached", "--name-only")).toContain("weather.json");
+    expect(published()).toEqual(["start"]);
+    rmSync(hook);
+    jobs("due", []);
+    const { status, stderr } = auto();
+    expect(stderr).toBe("");
+    expect(status).toBe(0);
+    expect(published()).toEqual(["chore(data): round 1 weather", "start"]);
   });
 
   it.each([

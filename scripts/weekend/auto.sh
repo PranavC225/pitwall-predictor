@@ -84,14 +84,15 @@ do_jobs() {  # do_jobs LIST
 
 changed() { git status --porcelain --untracked-files=all -- "$@"; }
 
-made_files() {  # "<hash> <file>" of every changed race-weekend file
+# "<hash> <file>" of every changed race-weekend file. Sorted: git lists them in another order once they are staged.
+made_files() {
   local entry file hash
   git status --porcelain -z --untracked-files=all --no-renames -- "${FILES[@]}" |
     while IFS= read -r -d '' entry; do
       file="${entry:3}" hash=deleted
       if [[ -e "$file" ]]; then hash="$(git hash-object -- "$file")" || return 1; fi
       echo "$hash $file"
-    done
+    done | LC_ALL=C sort
 }
 
 # The changed race-weekend files are what the jobs left, and not what a rehearsal or a person made of them.
@@ -143,14 +144,14 @@ main_is_free() {
   fi
 }
 
-only_our_commits() {  # only_our_commits COMMIT: what would be pushed with it was made here, and has no other files
+only_our_commits() {  # only_our_commits COMMIT: all that would be pushed with it has the line above and no other files
   local range="origin/main..$1" theirs amended merged
   theirs="$(git log --no-merges --invert-grep -F --grep="$MADE_BY" --format='%h %s' "$range")" || return 1
   amended="$(git log --no-merges -F --grep="$MADE_BY" --format='%h %s' "$range" -- "${OTHER_FILES[@]}")" || return 1
   # The rebase drops a merge. That is right for one that git pull made, and loses what a person changed in it.
   merged="$(git log --merges --remerge-diff --format= --name-only "$range")" || return 1
   if [[ -n "$theirs$amended$merged" ]]; then
-    complain "main has commits that are not pushed and that this script did not make, or that were changed since;" \
+    complain "main has commits that are not pushed and that this script did not make, or that hold other changes too;" \
       "push them or move them to a branch first:"
     printf '%s\n' "$theirs" "$amended" "$merged" | sed '/^$/d' >&2
     return 1
@@ -255,7 +256,7 @@ main() {
     if [[ -z "$left" ]]; then sync || exit 1; else only_made_files || exit 1; fi
     touch "$UNFINISHED" "$MADE"
   elif [[ -e "$UNFINISHED" ]]; then
-    complain "a run was stopped before it could commit these files; run this without --no-push first:"
+    complain "an earlier run made these files and did not commit them; run this without --no-push first:"
     complain "$left"
     exit 1
   fi
