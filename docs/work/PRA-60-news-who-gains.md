@@ -50,3 +50,9 @@ Risks: the model may name rivals badly; the code can only check that they exist 
 may name different rivals; the report that counts for the story decides.
 
 ## Notes
+
+- Checks on 30 December 2026: 950 app tests, 290 model tests and 80 collector tests pass. The browser check loaded 86 pages without a request outside the site.
+- The classifier has never run with a real key. Stand-in answers prove what the code does with a list of rivals, not that a model names the right ones. The first real answers need a look by hand.
+- `public/data/news_events.json` holds no penalty story and no `helps` list today, so no current odds changed.
+- The size of the effect (`NEWS_GAIN_SHARE`, half of the news effect on the team in trouble) is a cautious choice, not a measured value. Past races have no stored news to measure it on.
+- Review: one change asked for. Penalty stories were left out after qualifying even when the odds had no official grid yet. The odds are now made again every hour until that grid is out (`ff0f0bb` on PRA-59), and the race page says when a penalty counts. Of the optional findings, one led to the rule that one article never helps a rival twice.
