@@ -1,0 +1,66 @@
+# Keeps the 2027 odds up to date without a computer at home (docs/RUNBOOK.md): looks every hour whether a race weekend
+# needs anything, which is mostly not so. After a session, or when the weather and news are 12 hours old, it does what
+# scripts/weekend/auto.sh does by hand: makes the files, tests them, commits them to main; then it deploys the site.
+# scripts/weekend/ci.sh has the steps and src/test/weekend-ci.test.ts their tests.
+# Secrets: PITWALL_DATA_TOKEN (read-only, for the private 2018-2026 data) and NEWS_LLM_API_KEY. Only the two triggers
+# below, so that no pull request gets them. The private data is never cached: a fork's pull request can read caches.
+name: Race weekend
+
+on:
+  schedule:
+    # Not on the hour, when GitHub is busiest and starts scheduled runs late.
+    - cron: "23 * * * *"
+  workflow_dispatch:
+    inputs:
+      check:
+        description: Only check the setup (say what is due, fetch the private data, change nothing)
+        type: boolean
+        default: true
+
+permissions:
+  contents: write # commit to main
+  actions: write # start the Pages workflow
+
+concurrency:
+  group: race-weekend
+  cancel-in-progress: false
+
+jobs:
+  weekend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+      # When each job last ran. Only times, nothing private.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .weekend-runs.local
+          key: weekend-runs-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: weekend-runs-
+      - name: What is due
+        id: due
+        env:
+          NEWS_LLM_BASE_URL: ${{ vars.NEWS_LLM_BASE_URL || 'https://api.groq.com/openai/v1' }}
+          NEWS_LLM_MODEL: ${{ vars.NEWS_LLM_MODEL || 'openai/gpt-oss-120b' }}
+          NEWS_LLM_API_KEY: ${{ secrets.NEWS_LLM_API_KEY }}
+        run: scripts/weekend/ci.sh due
+      - name: Fetch the private data
+        if: steps.due.outputs.due == 'true' || inputs.check
+        env:
+          PITWALL_DATA_TOKEN: ${{ secrets.PITWALL_DATA_TOKEN }}
+        run: scripts/weekend/ci.sh history
+      - name: Do it, push it, deploy the site
+        id: run
+        if: steps.due.outputs.due == 'true' && !inputs.check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/weekend/ci.sh run
+      # Also after a failure, when everything that was made is pushed.
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ !cancelled() && steps.run.outputs.keep_notes == 'true' }}
+        with:
+          path: .weekend-runs.local
+          key: weekend-runs-${{ github.run_id }}-${{ github.run_attempt }}
