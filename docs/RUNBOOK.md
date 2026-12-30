@@ -211,9 +211,13 @@ Then commit and push as in "One step by hand". The other steps of round M are no
 
 **Reduced points** (a race stopped early, as in Belgium in 2021). The contract has no reduced-points scale (decided 18 December 2026), so the result cannot be stored and the race is not scored. `auto.sh` reports the failure at every run for the rest of the season. It also makes no `race_week` odds for the next race; run `race-week.sh --round N+1` by hand.
 
+**A driver in two teams on one weekend** (one in the sprint, another in the race). The contract has one team per driver, so the result is refused, with the same effect as reduced points.
+
+**A team with a new name in OpenF1.** The scripts recognise it by the line-up drivers entered under that name. When those drivers do not tell which team it is, the odds step stops with an error that names the team, and the code has to be changed. One case gives no error: two teams that are renamed at the same time and also swap all their drivers would be taken for each other.
+
 **Odds pushed late.** `auto.sh` makes odds only before the race starts. When the push fails and succeeds only after the start, they go public late. `generated_at` in the round's file and the commit's time still show when they were made.
 
-**The pre-season workflow** (`preseason.yml`). Do not run it once the season has begun: it would replace the pre-season odds of races already run.
+**The pre-season workflow** (`preseason.yml`). Do not run it once the season has begun: it would replace the pre-season odds of races already run. It does not make the strategy lab's settings in `data/sim/` either: when it has changed the odds, run the `sim-export` command from "Before the season", step 4, and commit the result.
 
 ## The Lovable app
 
