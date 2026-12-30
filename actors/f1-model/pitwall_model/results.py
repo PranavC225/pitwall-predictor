@@ -85,6 +85,7 @@ def build(out: Path, race: dict[str, Any], lineup: pd.DataFrame) -> dict[str, An
     home = dict(zip(lineup['driver_id'], lineup['constructor_id'], strict=True))
     team_of = dict(zip(lineup['constructor_id'], lineup['team'], strict=True))
     reserves: dict[str, dict[str, Any]] = {}
+    drove_for: dict[str, str] = {}
     request: dict[str, Any] = {'season': season, 'round': round_number}
     sessions = ('race', 'sprint') if _bool(race['is_sprint']) else ('race',)
     for session in sessions:
@@ -96,9 +97,13 @@ def build(out: Path, race: dict[str, Any], lineup: pd.DataFrame) -> dict[str, An
             raise ValueError(f"the collector's {season} round {round_number} is {sorted(found)}, "
                              f'the calendar says {race_id}')
         for row in rows.to_dict('records'):
-            driver_id = row['driver_id']
-            if driver_id not in reserves and home.get(driver_id) != row['constructor_id']:
-                reserves[driver_id] = reserve(out, race_id, row, team_of, names.get(driver_id))
+            driver_id, constructor = row['driver_id'], row['constructor_id']
+            if drove_for.setdefault(driver_id, constructor) != constructor:
+                raise ValueError(f"{row['driver_code']} ({driver_id}) drove for {drove_for[driver_id]} in the race and "
+                                 f'{constructor} in the sprint; the request has one team per driver')
+            if driver_id not in reserves and home.get(driver_id) != constructor:
+                reserves[driver_id] = reserve(out, race_id, row | {'driver_code': codes.get(driver_id, row['driver_code'])},
+                                              team_of, names.get(driver_id))
         request[session] = session_entries(rows, session, codes | {k: r['driver_code'] for k, r in reserves.items()})
     if reserves:
         request['reserves'] = list(reserves.values())

@@ -161,10 +161,10 @@ def test_a_reserve_is_sent_with_his_name_team_and_number(tmp_path, schema):
                for e in check({k: v for k, v in request.items() if k != 'reserves'}, schema))
 
 
-def swapped(out: Path) -> Path:
-    """Rows 1 and 2 of the line-up's first two teams drive each other's cars, in the race and the sprint."""
-    for table in results.TABLES.values():
-        path = out / 'parquet' / 'jolpica' / table / '2027-01.parquet'
+def swapped(out: Path, sessions: tuple[str, ...] = ('race', 'sprint')) -> Path:
+    """Rows 1 and 2 of the line-up's first two teams drive each other's cars in these sessions."""
+    for session in sessions:
+        path = out / 'parquet' / 'jolpica' / results.TABLES[session] / '2027-01.parquet'
         df = pd.read_parquet(path)
         df.loc[[1, 2], 'constructor_id'] = df.loc[[2, 1], 'constructor_id'].to_list()
         df.to_parquet(path, index=False)
@@ -180,6 +180,26 @@ def test_line_up_drivers_in_each_others_cars_are_sent_with_the_team_they_drove_f
          'driver_number': d['driver_number']} for d, other in ((one, two), (two, one))]
     assert check(request, schema) == []
     assert any('has 3 drivers' in e for e in check({**request, 'reserves': request['reserves'][:1]}, schema))
+
+
+@pytest.mark.parametrize('session', ['race', 'sprint'])
+def test_a_driver_with_two_teams_in_one_weekend_stops(tmp_path, session):
+    # A swap in one session only keeps two drivers per team, so the request's rules cannot see it.
+    out = swapped(write_weekend(tmp_path), (session,))
+    with pytest.raises(ValueError, match=f"{LINEUP.iloc[1]['driver_code']} .* in the race and .* in the sprint"):
+        results.build(out, bahrain(), LINEUP)
+
+
+def test_a_line_up_driver_who_moves_keeps_the_line_ups_code(tmp_path, schema):
+    out = swapped(write_weekend(tmp_path))
+    for table in results.TABLES.values():
+        path = out / 'parquet' / 'jolpica' / table / '2027-01.parquet'
+        df = pd.read_parquet(path)
+        df.loc[1, 'driver_code'] = 'ZZZ'
+        df.to_parquet(path, index=False)
+    request = results.build(out, bahrain(), LINEUP)
+    assert [r['driver_code'] for r in request['reserves']] == [LINEUP.iloc[i]['driver_code'] for i in (1, 2)]
+    assert check(request, schema) == []
 
 
 def test_a_line_up_driver_with_another_driver_id_is_not_taken_for_a_move(tmp_path, schema):

@@ -94,6 +94,11 @@ describe("results ingest validation", () => {
   it("rule 4: a line-up driver named for another team counts for it in both lists", () => {
     const swap = { ...sprintBody(), reserves: SWAPPED };
     expect(validateResults(swap, sprintCtx)).toEqual({ ok: true, data: swap });
+    // Only one of the two named: his new team has three drivers and his old one has one.
+    expect(errorsOf({ ...body(), reserves: SWAPPED.slice(0, 1) })).toEqual([
+      "Rule 4 (line-up, race): Racing Bulls has 3 drivers (HAD, LAW, LIN), not two.",
+      "Rule 4 (line-up, race): Red Bull Racing has 1 driver (VER), not two.",
+    ]);
     expect(errorsOf({ ...body(), reserves: [{ ...SWAPPED[0], team: "Red Bull Racing" }] })).toEqual(
       ["Rule 4 (line-up): reserve HAD is on the season line-up."],
     );

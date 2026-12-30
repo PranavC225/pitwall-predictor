@@ -32,7 +32,7 @@ Each entry in `race` and `sprint`:
 
 The entries are sent in finishing order, classified drivers first; the order carries no meaning.
 
-**Where the drivers come from.** Jolpica's result lists say who drove. A driver not on the season line-up is a reserve: his team is the line-up team of his constructor, and his name comes from the weekend's OpenF1 entry list (Race, Sprint, Qualifying or Sprint Qualifying). If OpenF1 has no entry naming him, the sender stops and sends nothing. A line-up driver whose constructor in the result is not his line-up team is named in `reserves` too, with the team he drove for. One weekend has one team per driver: a driver who changes team between the sprint and the race fails rule 4. For example, 2026 round 19 (Mexico City) is sent with Hirakawa for Haas in place of Ocon:
+**Where the drivers come from.** Jolpica's result lists say who drove. A driver not on the season line-up is a reserve: his team is the line-up team of his constructor, and his name comes from the weekend's OpenF1 entry list (Race, Sprint, Qualifying or Sprint Qualifying). If OpenF1 has no entry naming him, the sender stops and sends nothing. A line-up driver whose constructor in the result is not his line-up team is named in `reserves` too, with the team he drove for. One weekend has one team per driver: if a driver changes team between the sprint and the race, the sender stops and sends nothing. For example, 2026 round 19 (Mexico City) is sent with Hirakawa for Haas in place of Ocon:
 
 ```json
 "reserves": [
