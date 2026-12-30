@@ -1,8 +1,8 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { EXPORT_PATHS, exportFiles, type ExportPaths } from "./export-files";
-import { parseSchedule, timesOf } from "./schedule";
+import { parseSchedule, timesOf, type RoundTimes } from "./schedule";
 import { readWeekendFolders, weekendDir, type WeekendFile } from "./weekends";
 
 // Stores one race weekend's files for the static site and rebuilds its tables
@@ -27,30 +27,42 @@ export type StoreInput = {
 };
 
 const STAMPS = ["generated_at", "fetched_at"];
-/** The same content, whenever it was made. */
+/** The same content, whenever it was made. Compared as JSON keeps it: the model writes -0.0, a stored file has 0. */
 const sameContent = (a: unknown, b: unknown): boolean => {
   const bare = (v: unknown) =>
     typeof v === "object" && v !== null
       ? Object.fromEntries(Object.entries(v).filter(([k]) => !STAMPS.includes(k)))
       : v;
-  return isDeepStrictEqual(bare(a), bare(b));
+  const kept = (v: unknown): unknown => JSON.parse(JSON.stringify(bare(v)));
+  return isDeepStrictEqual(kept(a), kept(b));
 };
 const readText = (file: string) => (existsSync(file) ? readFileSync(file, "utf8") : undefined);
+/** Replaces a file in one step, so that a run killed here leaves the old file or the new one, never half of one. */
+const replaceFile = (file: string, text: string) => {
+  const dir = path.dirname(file);
+  mkdirSync(dir, { recursive: true });
+  // A dotfile: readWeekendFolders ignores one that a killed run left behind.
+  const temporary = path.join(dir, `.${path.basename(file)}.tmp`);
+  writeFileSync(temporary, text);
+  renameSync(temporary, file);
+};
 
 /**
  * Checks the new files, builds the whole export with them in memory, and only then writes what changed: the weekend's
  * files, the settings and the site's tables. A file with the content already stored is no change, so the stored one
  * stays with its own time. From the race's start its odds, settings, news and weather are the record of what the site
- * said before it, and a change to them is refused; its results can still be corrected.
+ * said before it, and a change to them is refused; its results can still be corrected. The start is the one in the
+ * schedule file; the times returned tell whether that is a published one or an estimate.
  */
-export function storeWeekend(input: StoreInput): { changed: string[] } {
+export function storeWeekend(input: StoreInput): { changed: string[]; times: RoundTimes } {
   const { season, round, paths } = input;
   const dir = weekendDir(season, round);
-  const { race } = timesOf(
+  const times = timesOf(
     parseSchedule(JSON.parse(readFileSync(paths.schedule, "utf8"))),
     season,
     round,
   );
+  const { race } = times;
   const stored = readWeekendFolders(paths.weekends).find((f) => f.dir === dir)?.files ?? {};
   const started = "results" in stored || input.now.getTime() >= Date.parse(race);
   const mayChange = (what: string) => {
@@ -97,10 +109,6 @@ export function storeWeekend(input: StoreInput): { changed: string[] } {
     if (readText(file) !== text) writes.push([file, text]);
   }
 
-  if (!input.dryRun)
-    for (const [file, text] of writes) {
-      mkdirSync(path.dirname(file), { recursive: true });
-      writeFileSync(file, text);
-    }
-  return { changed: writes.map(([file]) => file) };
+  if (!input.dryRun) for (const [file, text] of writes) replaceFile(file, text);
+  return { changed: writes.map(([file]) => file), times };
 }

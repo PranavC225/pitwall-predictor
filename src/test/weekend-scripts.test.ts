@@ -1,5 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -45,6 +53,7 @@ const run = (script: string, args: string[], env: Record<string, string> = {}) =
 const COLLECT = "f1-collector: python -m pitwall_collect collect --season 2027";
 const MODEL = "f1-model: python -m pitwall_model";
 const STORE = "app: bun scripts/weekend/store.ts";
+const TIMES = "app: bun scripts/weekend/schedule.ts";
 const OUT = "actors/f1-model/out";
 
 describe("race-week.sh", () => {
@@ -54,6 +63,7 @@ describe("race-week.sh", () => {
     expect(commands).toEqual([
       COLLECT,
       `${COLLECT} --round 1 --refresh`,
+      TIMES,
       `${MODEL} publish --season 2027 --stage race_week --round 2 --dry-run`,
       `${MODEL} sim-export --season 2027 --stage race_week --round 2 --out out/sim`,
       `${STORE} --round 2 race_week=${OUT}/requests/2027-2-race_week.json ` +
@@ -64,7 +74,12 @@ describe("race-week.sh", () => {
 
   it("collects nothing before round 1", () => {
     const { commands } = run("race-week.sh", ["--round", "1"]);
-    expect(commands.map((c) => c.split(" ")[0])).toEqual(["f1-model:", "f1-model:", "app:"]);
+    expect(commands.map((c) => c.split(" ")[0])).toEqual([
+      "app:",
+      "f1-model:",
+      "f1-model:",
+      "app:",
+    ]);
   });
 
   it("exits 75 while the race before has no result", () => {
@@ -80,6 +95,7 @@ describe("after-quali.sh and after-race.sh", () => {
     const { status, commands } = run("after-quali.sh", ["--round", "2"]);
     expect(commands).toEqual([
       `${COLLECT} --round 2 --before-race --refresh`,
+      TIMES,
       `${MODEL} publish --season 2027 --stage post_quali --round 2 --dry-run`,
       `${MODEL} sim-export --season 2027 --stage post_quali --round 2 --out out/sim`,
       `${STORE} --round 2 post_quali=${OUT}/requests/2027-2-post_quali.json ` +
@@ -100,7 +116,7 @@ describe("after-quali.sh and after-race.sh", () => {
 
   it.each([
     ["the collector", "pitwall_collect", 1],
-    ["the model", "publish", 2],
+    ["the model", "publish", 3],
   ])("passes on that the data is not out yet, from %s", (_, failing, ran) => {
     const env = { FAIL_ON: failing, FAIL_WITH: "75" };
     const { status, commands } = run("after-quali.sh", ["--round", "2"], env);
@@ -111,6 +127,21 @@ describe("after-quali.sh and after-race.sh", () => {
   it("stops at a failure", () => {
     const { status } = run("after-race.sh", ["--round", "2"], { FAIL_ON: "store", FAIL_WITH: "1" });
     expect(status).toBe(1);
+  });
+});
+
+describe("the session times", () => {
+  it("are the stored ones, with a warning, when they cannot be refreshed", () => {
+    const env = { FAIL_ON: "schedule.ts", FAIL_WITH: "1" };
+    const { status, stderr, commands } = run("after-quali.sh", ["--round", "2"], env);
+    expect(status).toBe(0);
+    expect(stderr).toMatch(/session times could not be refreshed/);
+    expect(commands).toHaveLength(5);
+  });
+
+  it("are left alone on a dry run", () => {
+    const { commands } = run("after-quali.sh", ["--round", "2", "--dry-run"]);
+    expect(commands).not.toContain(TIMES);
   });
 });
 
@@ -155,4 +186,60 @@ describe("options", () => {
       expect(commands).toEqual([]);
     },
   );
+});
+
+describe("store.ts", () => {
+  /** The command itself, in a folder with its own copy of what it can write and links to what it only reads. */
+  const command = (args: string[], times: object = {}) => {
+    const cwd = mkdtempSync(path.join(tmpdir(), "store-"));
+    for (const dir of ["data/schedule", "in"]) mkdirSync(path.join(cwd, dir), { recursive: true });
+    for (const dir of ["data/app-export", "data/model-requests", "data/tracks"])
+      symlinkSync(path.resolve(dir), path.join(cwd, dir));
+    cpSync("public/data", path.join(cwd, "public/data"), { recursive: true });
+    const schedule = JSON.parse(readFileSync("data/schedule/2027.json", "utf8"));
+    Object.assign(schedule.rounds[1], times);
+    writeFileSync(path.join(cwd, "data/schedule/2027.json"), JSON.stringify(schedule));
+    const odds = readFileSync("data/model-requests/pre_season/2027-2-pre_season.json", "utf8");
+    writeFileSync(
+      path.join(cwd, "in/odds.json"),
+      JSON.stringify({ ...JSON.parse(odds), stage: "race_week" }),
+    );
+    return spawnSync("bun", [path.resolve("scripts/weekend/store.ts"), ...args], {
+      cwd,
+      encoding: "utf8",
+    });
+  };
+  const DRY = ["--round", "2", "--dry-run", "--now", "2027-03-16T09:00:00Z"];
+
+  it("says what it would write, and warns that the start is an estimate", () => {
+    const { status, stdout, stderr } = command([...DRY, "race_week=in/odds.json"], {
+      source: "estimate 2025",
+    });
+    expect(status).toBe(0);
+    expect(stdout).toContain("would write data/weekends/2027-02/race_week.json\n");
+    expect(stdout).toContain("would write public/data/predictions.json\n");
+    expect(stderr).toMatch(/round 2's start, .*, is an estimate/);
+  });
+
+  it("does not warn about a published start", () => {
+    const { stderr } = command([...DRY, "race_week=in/odds.json"], { source: "jolpica" });
+    expect(stderr).toBe("");
+  });
+
+  it("exits 1 when the file is refused", () => {
+    const { status, stderr } = command([...DRY, "post_quali=in/odds.json"]);
+    expect(status).toBe(1);
+    expect(stderr).toMatch(/race_week/);
+  });
+
+  it.each([
+    ["an unknown name", [...DRY, "odds=in/odds.json"]],
+    ["no file", DRY],
+    ["no round", ["race_week=in/odds.json"]],
+    ["a time that is none", ["--round", "2", "--now", "monday", "race_week=in/odds.json"]],
+    // Else a real run after the start could change the odds.
+    ["an earlier time than now", ["--round", "2", "--now", "2020-01-01", "race_week=in/odds.json"]],
+  ])("exits 2 on %s", (_, args) => {
+    expect(command(args).status).toBe(2);
+  });
 });

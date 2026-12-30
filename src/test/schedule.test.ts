@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   localTime,
+  newestRaces,
   parseCalendar,
   parseSchedule,
   roundTimes,
@@ -119,10 +120,56 @@ describe("a round's session times", () => {
     ]);
   });
 
+  it("keep the published start when the season's schedule has no other times yet", () => {
+    const t = roundTimes(
+      calendar(1, "bahrain", "2027-03-14"),
+      reference("2027", "2027-03-14T14:00:00Z"),
+      "Asia/Bahrain",
+    );
+    expect(t.source).toBe("jolpica");
+    expect(t.race).toBe("2027-03-14T14:00:00Z");
+    expect(t.qualifying).toBe("2027-03-13T14:00:00Z");
+  });
+
   it("are refused when the schedule has a date without a start time", () => {
     const { time: _time, ...noTime } = reference("2027", "2027-03-14T15:00:00Z");
     expect(() => roundTimes(calendar(1, "bahrain", "2027-03-14"), noTime, "Asia/Bahrain")).toThrow(
       "no start time",
+    );
+  });
+});
+
+describe("the races the times are taken from", () => {
+  const race = (circuitId: string, season: number, time?: string): JolpicaRace => ({
+    season: String(season),
+    round: "1",
+    date: `${season}-05-02`,
+    ...(time ? { time } : {}),
+    Circuit: { circuitId, Location: { lat: "1", long: "1" } },
+  });
+  const circuits = [{ circuit_id: "bahrain" }, { circuit_id: "portimao" }];
+
+  it("are the newest with a start time at each circuit, and no older season is asked for", async () => {
+    const seasons: Record<number, JolpicaRace[]> = {
+      2027: [race("bahrain", 2027), race("elsewhere", 2027, "13:00:00Z")],
+      2026: [race("bahrain", 2026, "15:00:00Z")],
+      2025: [race("bahrain", 2025, "15:00:00Z"), race("portimao", 2025, "14:00:00Z")],
+    };
+    const asked: number[] = [];
+    const found = await newestRaces(circuits, [2027, 2026, 2025, 2024], async (season) => {
+      asked.push(season);
+      return seasons[season] ?? [];
+    });
+    expect(asked).toEqual([2027, 2026, 2025]);
+    expect([...found].map(([id, r]) => [id, r.season])).toEqual([
+      ["bahrain", "2026"],
+      ["portimao", "2025"],
+    ]);
+  });
+
+  it("must include every circuit", async () => {
+    await expect(newestRaces(circuits, [2027, 2026], async () => [])).rejects.toThrow(
+      "no race with a start time at bahrain, portimao from 2027 back to 2026",
     );
   });
 });

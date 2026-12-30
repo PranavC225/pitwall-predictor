@@ -125,15 +125,37 @@ const DAY = 24 * 60 * 60 * 1000;
 const addDays = (date: string, days: number) =>
   iso(Date.parse(`${date}T00:00:00Z`) + days * DAY).slice(0, 10);
 
-/** Whether a race in Jolpica's schedule has every start time used here. */
-export const hasTimes = (r: JolpicaRace): boolean =>
-  Boolean(r.time && r.FirstPractice?.time && r.Qualifying?.time);
+/**
+ * The race to take each circuit's times from: the newest one with a start time. `seasons` runs from the calendar's own
+ * season back; an older one is asked for only while a circuit is missing.
+ */
+export async function newestRaces(
+  circuits: { circuit_id: string }[],
+  seasons: number[],
+  getSeason: (season: number) => Promise<JolpicaRace[]>,
+): Promise<Map<string, JolpicaRace>> {
+  const found = new Map<string, JolpicaRace>();
+  const missing = () => circuits.map((c) => c.circuit_id).filter((id) => !found.has(id));
+  for (const season of seasons) {
+    const wanted = missing();
+    if (wanted.length === 0) break;
+    for (const race of await getSeason(season)) {
+      const { circuitId } = race.Circuit;
+      if (race.time && wanted.includes(circuitId)) found.set(circuitId, race);
+    }
+  }
+  if (missing().length)
+    throw new Error(
+      `no race with a start time at ${missing().join(", ")} from ${seasons[0]} back to ${seasons.at(-1)}`,
+    );
+  return found;
+}
 
 /**
  * A round's session times from a race in Jolpica's schedule: the season's own race as published, or an earlier
  * season's race at the same circuit moved to this calendar's date. The moved race keeps its local clock times, so
- * a clock change between the two dates does not shift it. A session without a time (Jolpica has none before 2022)
- * gets the usual one: qualifying a day before the race at the same hour, first practice two days before at 13:30.
+ * a clock change between the two dates does not shift it. A session without a time (Jolpica has none before 2022,
+ * and may publish a season's race times first) gets the usual one: qualifying a day before the race at the same hour, first practice two days before at 13:30.
  */
 export function roundTimes(race: CalendarRace, from: JolpicaRace, timezone: string): RoundTimes {
   if (!from.time)

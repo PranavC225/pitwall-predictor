@@ -14,9 +14,9 @@ STORE=()
 usage() {
   cat >&2 <<END
 usage: $(basename "$0") --round N [--dry-run] [--now TIME] [--lovable]
-  Writes the static site's files (data/weekends/, data/sim/, public/data/). Commit and push them to publish.
+  Writes the static site's files (data/weekends/, data/schedule/, data/sim/, public/data/). Commit and push them to publish.
   --dry-run  collect as usual, then only say which files would change
-  --now      act as if it were TIME, such as 2027-03-13T18:00:00Z, for a rehearsal
+  --now      act as if it were TIME, such as 2027-03-13T18:00:00Z, for a rehearsal; not in the past
   --lovable  send to the Lovable app instead (needs actors/f1-model/.env)
 END
   exit 2
@@ -60,9 +60,18 @@ store() {
   in_dev . bun scripts/weekend/store.ts --round "$ROUND" "${STORE[@]}" "$@"
 }
 
+# A race's start decides until when its odds may change, so take the published time as soon as there is one.
+refresh_times() {
+  if $LOVABLE || $DRY; then return; fi
+  step "session times"
+  in_dev . bun scripts/weekend/schedule.ts ||
+    echo "warning: the session times could not be refreshed; going on with those in data/schedule/" >&2
+}
+
 # odds STAGE: makes the round's odds and the strategy lab's settings for them.
 odds() {
   local file="$SEASON-$ROUND-$1.json"
+  refresh_times
   step "$1 odds for round $ROUND"
   model publish --season "$SEASON" --stage "$1" --round "$ROUND" "${SEND[@]}"
   step "the strategy lab's $1 simulator settings for round $ROUND"

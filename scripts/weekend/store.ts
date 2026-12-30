@@ -3,6 +3,8 @@
 // it; by hand, in the dev container:
 //   docker compose run --rm dev bun scripts/weekend/store.ts --round N [--dry-run] [--now TIME] <name>=<file>...
 // where a name is race_week, post_quali, results, news, weather, or sim (the simulator settings of the odds given).
+// --now is for a rehearsal. A real write refuses an earlier time than the clock's: a race that has started would look
+// as if it had not, and its odds could be changed.
 import { parseArgs } from "node:util";
 import { STORE_PATHS, storeWeekend } from "../../src/lib/data/weekend-store";
 import { WEEKEND_FILES, type WeekendFile } from "../../src/lib/data/weekends";
@@ -27,6 +29,9 @@ const round = Number(args.round);
 if (!Number.isInteger(round) || round < 1) usage("--round needs a round number");
 const now = args.now ? new Date(args.now) : new Date();
 if (Number.isNaN(now.getTime())) usage(`--now ${args.now} is not a time`);
+const dryRun = args["dry-run"];
+if (args.now && !dryRun && now.getTime() < Date.now())
+  usage(`--now ${args.now} is in the past: only a --dry-run can go back`);
 if (positionals.length === 0) usage("no files");
 
 const files: Partial<Record<WeekendFile, string>> = {};
@@ -39,9 +44,8 @@ for (const p of positionals) {
   else usage(`${name}: not a file of a race weekend`);
 }
 
-const dryRun = args["dry-run"];
 try {
-  const { changed } = storeWeekend({
+  const { changed, times } = storeWeekend({
     season: 2027,
     round,
     files,
@@ -52,6 +56,11 @@ try {
   });
   if (changed.length === 0) console.log("no change");
   for (const file of changed) console.log(`${dryRun ? "would write" : "wrote"} ${file}`);
+  if (times.source !== "jolpica")
+    console.error(
+      `warning: round ${round}'s start, ${times.race}, is an estimate (${times.source}); ` +
+        "until Jolpica publishes it, check it: the odds can change up to that time",
+    );
 } catch (e) {
   console.error(e instanceof Error ? e.message : e);
   process.exit(1);

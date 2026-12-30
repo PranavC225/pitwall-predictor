@@ -1,6 +1,7 @@
 import {
   cpSync,
   existsSync,
+  linkSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -191,6 +192,30 @@ describe("storing a weekend's files", () => {
     expect(snapshot()).toEqual(good);
   });
 
+  it("replaces a file whole, so a run killed while writing leaves the old one", () => {
+    const races = path.join(tmp, "out", "races.json");
+    const before = readFileSync(races, "utf8");
+    // A second name for the same file: it would show a write into the file itself.
+    linkSync(races, path.join(tmp, "old-races.json"));
+    writeFileSync(races, "[]");
+    store({ post_quali: request("post_quali") }, { sim: sim("post_quali") });
+    expect(readFileSync(races, "utf8")).toBe(before);
+    expect(readFileSync(path.join(tmp, "old-races.json"), "utf8")).toBe("[]");
+    expect(Object.keys(snapshot()).filter((f) => path.basename(f).startsWith("."))).toEqual([]);
+  });
+
+  it("takes the model's -0.0 for the 0 it is stored as", () => {
+    const [first, ...others] = preSeason.drivers;
+    const factors = first?.factors.map((f, i, all) =>
+      i === all.length - 1 ? { ...f, value: 0, contribution: 0 } : f,
+    );
+    const odds = request("post_quali", { drivers: [{ ...first, factors }, ...others] });
+    const text = JSON.stringify(odds).replace('"contribution":0,', '"contribution":-0.0,');
+    expect(text).toContain("-0.0");
+    expect(store({ post_quali: text }).changed).not.toEqual([]);
+    expect(store({ post_quali: text }).changed).toEqual([]);
+  });
+
   it("writes nothing on a dry run and says what it would change", () => {
     const before = snapshot();
     const { changed } = store(
@@ -264,6 +289,11 @@ describe("a file that is not right leaves everything as it was", () => {
     const before = snapshot();
     expect(() => store(files, simText ? { sim: simText } : {})).toThrow(message);
     expect(snapshot()).toEqual(before);
+  });
+
+  it("tells which start time it went by, so that an estimate can be pointed out", () => {
+    const { times } = store({ weather: weather(0.1) });
+    expect(times).toMatchObject({ race: "2027-03-21T17:00:00Z", source: "estimate 2025" });
   });
 
   it("a round without session times is an error, not a race that never starts", () => {
