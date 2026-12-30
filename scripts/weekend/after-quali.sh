@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # After qualifying, and once more before the race: collect round N's practice and qualifying, then make the post_quali odds.
 #   scripts/weekend/after-quali.sh --round N [--dry-run]
-# Exits 75, with the odds stored, when they were made without the official starting grid: run it again later.
+# For the static site it exits 75, with the odds stored, when they were made without the official starting grid: run it
+# again later.
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
 collect_finished

@@ -10,14 +10,14 @@ It works out what is due from the calendar and the stored files, does that, runs
 
 Odds follow events: the previous race's result, the practice day, qualifying, and a last look at the grid. Weather and news follow the clock.
 
-| When                                                                             | What is due                                                   | Command for this step alone                                            |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| Once, from 6 days before the race, when the previous race's result is stored     | `race_week` odds                                              | `scripts/weekend/race-week.sh --round N`                               |
-| Once, 6 hours after the first practice starts                                    | `race_week` odds again, with the drivers who are really there | `scripts/weekend/after-practice.sh --round N`                          |
-| 2 hours after qualifying starts, and again 3 hours before the race               | `post_quali` odds                                             | `scripts/weekend/after-quali.sh --round N`                             |
-| Every 12 hours, from 6 days before the race until its start                      | Weather                                                       | `docker compose run --rm dev bun scripts/weekend/weather.ts --round N` |
-| The same                                                                         | News, if there is a key for it                                | `docker compose run --rm dev bun scripts/weekend/news.ts --round N`    |
-| From 3 hours after the race starts; when stored, again every 12 hours for 3 days | Race and sprint result, and the scores                        | `scripts/weekend/after-race.sh --round N`                              |
+| When                                                                                                                      | What is due                                                   | Command for this step alone                                            |
+| ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Once, from 6 days before the race, when the previous race's result is stored                                              | `race_week` odds                                              | `scripts/weekend/race-week.sh --round N`                               |
+| Once, 6 hours after the first practice starts                                                                             | `race_week` odds again, with the drivers who are really there | `scripts/weekend/after-practice.sh --round N`                          |
+| 2 hours after qualifying starts, and again 3 hours before the race. Until the official starting grid is out, at every run | `post_quali` odds                                             | `scripts/weekend/after-quali.sh --round N`                             |
+| Every 12 hours, from 6 days before the race until its start                                                               | Weather                                                       | `docker compose run --rm dev bun scripts/weekend/weather.ts --round N` |
+| The same                                                                                                                  | News, if there is a key for it                                | `docker compose run --rm dev bun scripts/weekend/news.ts --round N`    |
+| From 3 hours after the race starts; when stored, again every 12 hours for 3 days                                          | Race and sprint result, and the scores                        | `scripts/weekend/after-race.sh --round N`                              |
 
 A step whose data is not published yet stays due, and the next run tries it again. Practice pace changes no odds before qualifying: the model has no such input for `race_week`, and uses the weekend's practice pace only in `post_quali`.
 
@@ -159,7 +159,7 @@ Every command stops at its first error and stores nothing after it. Each can be 
 **`after-quali.sh`** needs Jolpica to show qualifying, usually within an hour or two. On a sprint weekend it is for the Grand Prix qualifying; the sprint has been run by then and is collected too. It prints where the grid came from:
 
 - `grid from the OpenF1 starting grid`: the published grid with penalties. It matched the race grid exactly for 96.8% of 2025–26 drivers.
-- `grid from Jolpica's qualifying order (…)`: OpenF1 had no starting grid yet, so grid penalties are not applied (73.1% exact). The odds are stored, and the script exits 75 to say that they should be made again. `auto.sh` publishes them and tries again at every run until the race starts; the same odds again make no commit. By hand, run it again later, before the race.
+- `grid from Jolpica's qualifying order (…)`: OpenF1 had no starting grid yet, so grid penalties are not applied (73.1% exact). The odds are stored, and for the static site the script exits 75 to say that they should be made again. With `--lovable` it does not: look for this line yourself and run the script again. `auto.sh` publishes them and tries again at every run until the race starts; the same odds again make no commit. By hand, run it again later, before the race.
 
 **`after-race.sh`** needs Jolpica to have the result, usually a few hours after the flag. It prints the winner, the classified count and the points total of the race, and of the sprint if there was one.
 
