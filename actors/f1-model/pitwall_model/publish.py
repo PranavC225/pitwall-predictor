@@ -138,6 +138,9 @@ def race_dict(row: pd.Series) -> dict[str, Any]:
             'circuit_id': row['circuit_id']}
 
 
+OPENF1_GRID = 'the OpenF1 starting grid'
+
+
 def live_grid(out: Path, race_id: str, lineup: pd.DataFrame) -> tuple[pd.DataFrame, str]:
     """The grid of a race not run yet (driver_id, grid) and where it came from. OpenF1's starting grid from the
     qualifying session matched 96.8% of the 2025-26 race grids exactly (the rest: race-day pit-lane starts);
@@ -150,7 +153,7 @@ def live_grid(out: Path, race_id: str, lineup: pd.DataFrame) -> tuple[pd.DataFra
                 .merge(drivers.drop_duplicates('driver_number'), on='driver_number')
                 .merge(lineup[['driver_id', 'driver_code']], left_on='name_acronym', right_on='driver_code'))
         if not grid.empty:
-            return grid[['driver_id', 'position']].rename(columns={'position': 'grid'}), 'the OpenF1 starting grid'
+            return grid[['driver_id', 'position']].rename(columns={'position': 'grid'}), OPENF1_GRID
     quali = features._weekend(out, 'jolpica', 'qualifying', race_id, ['driver_id', 'position'])
     if quali.empty:
         raise NotOutYet(f'no qualifying for {race_id} in the collector data yet')
@@ -324,6 +327,7 @@ def run(out: Path, calendar: pd.DataFrame, lineup: pd.DataFrame, schema: dict[st
     driver_ids = entries.known_driver_ids(out)
 
     built, failed = [], 0
+    provisional: set[int] = set()  # rounds whose post_quali odds lack the official starting grid
     for row in races.to_dict('records'):
         race = race_dict(pd.Series(row))
         try:
@@ -343,6 +347,8 @@ def run(out: Path, calendar: pd.DataFrame, lineup: pd.DataFrame, schema: dict[st
             for error in errors[:20]:
                 print('  ' + error)
         built.append((request, row['name']))
+        if stage == 'post_quali' and live_grid(out, race['race_id'], entered)[1] != OPENF1_GRID:
+            provisional.add(race['round'])
     if failed:
         print(f'{failed} of {len(built)} requests failed local validation: nothing was written or sent.')
         return 1
@@ -352,6 +358,12 @@ def run(out: Path, calendar: pd.DataFrame, lineup: pd.DataFrame, schema: dict[st
         for request, name in built:
             path = out_dir / f"{request['season']}-{request['round']}-{request['stage']}.json"
             path.write_text(json.dumps(request, indent=1) + '\n')
+            # An empty file beside it tells after-quali.sh that these odds should be made again.
+            sign = path.with_suffix('.provisional')
+            if request['round'] in provisional:
+                sign.touch()
+            else:
+                sign.unlink(missing_ok=True)
             print(_summary(request, name, path))
         print(f'dry run: {len(built)} requests written, nothing sent ({model_version}, generated_at {generated_at}).')
         return 0

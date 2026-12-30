@@ -21,6 +21,9 @@ const DOCKER = `#!/usr/bin/env bash
 shift 9
 printf '%s: %s\\n' "$(basename "$PWD")" "$*" >> "$LOG"
 if [[ -n "\${FAIL_ON:-}" && "$*;" == *"$FAIL_ON"* ]]; then exit "$FAIL_WITH"; fi
+if [[ -n "\${NO_GRID:-}" && "$*" == *"publish --season 2027 --stage post_quali --round 2"* ]]; then
+  mkdir -p out/requests && touch out/requests/2027-2-post_quali.provisional
+fi
 `;
 
 let root: string;
@@ -180,6 +183,19 @@ describe("after-quali.sh and after-race.sh", () => {
       `${STORE} --round 2 post_quali=${OUT}/requests/2027-2-post_quali.json ` +
         `sim=${OUT}/sim/2027-2-post_quali.json`,
     ]);
+    expect(status).toBe(0);
+  });
+
+  it("stores odds made without the official grid too, and exits 75 so that they are made again", () => {
+    const { status, stderr, commands } = run("after-quali.sh", ["--round", "2"], { NO_GRID: "1" });
+    expect(status).toBe(75);
+    expect(commands.at(-1)).toContain("post_quali=");
+    expect(stderr).toMatch(/round 2 .*grid penalties/);
+  });
+
+  it.each(["--dry-run", "--lovable"])("%s does not ask for another run", (option) => {
+    withEnv();
+    const { status } = run("after-quali.sh", ["--round", "2", option], { NO_GRID: "1" });
     expect(status).toBe(0);
   });
 
