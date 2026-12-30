@@ -1,15 +1,19 @@
 // One round's news for the static site: the feeds' stories, labelled by a language model behind any service that
 // speaks the OpenAI chat API. The prompt and the checks of the answer are the app's own.
 import { z } from "zod";
+import { STAGES } from "@/lib/model";
 import {
+  aiNewsItem,
   buildNewsRows,
   httpUrl,
   skipExistingNews,
   type NewsEventInsert,
   type SearchResult,
 } from "@/lib/news-core";
+import { newsHelps, type NewsCar, type NewsHelp } from "@/lib/news-gains";
 import {
   NEWS_INSTRUCTIONS,
+  NEWS_INSTRUCTIONS_WITH_GAINS,
   newsInput,
   newsSchema,
   type NewsRace,
@@ -19,7 +23,55 @@ import { storiesAbout } from "./news-feeds";
 
 /** A story the model was asked about and gave no answer for. One with an unusable answer is asked about again. */
 type LeftOut = { team_id: string; source_url: string };
-type Ask = (team: NewsTeam, race: NewsRace, stories: SearchResult[]) => Promise<unknown[]>;
+/** With the field of the race it also asks who gains from bad news. */
+type Ask = (
+  team: NewsTeam,
+  race: NewsRace,
+  stories: SearchResult[],
+  field?: NewsCar[],
+) => Promise<unknown[]>;
+/** A news row of the static site. The Lovable app's table has no column for who gains. */
+export type WeekendNewsRow = NewsEventInsert & { helps?: NewsHelp[] | undefined };
+
+/** The cars of a race for the news question, from the best to the worst chance in its latest base odds. */
+export function fieldInOrder(
+  tables: {
+    teams: { id: string; name: string }[];
+    drivers: {
+      id: string;
+      code: string;
+      name: string;
+      team_id: string | null;
+      is_reserve: boolean;
+    }[];
+    predictions: {
+      race_id: string;
+      driver_id: string;
+      variant: string;
+      stage: string;
+      p_win: number;
+      p_podium: number;
+    }[];
+  },
+  raceId: string,
+): NewsCar[] {
+  const base = tables.predictions.filter((p) => p.race_id === raceId && p.variant === "base");
+  const stage = STAGES.filter((s) => base.some((p) => p.stage === s)).at(-1);
+  const odds = new Map(base.filter((p) => p.stage === stage).map((p) => [p.driver_id, p]));
+  const teams = new Map(tables.teams.map((t) => [t.id, t.name]));
+  return tables.drivers
+    .flatMap(({ id, code, name, team_id, is_reserve }) => {
+      const team = team_id === null ? undefined : teams.get(team_id);
+      return is_reserve || team_id === null || team === undefined
+        ? []
+        : [{ id, code, name, team_id, team }];
+    })
+    .sort((a, b) => {
+      const [x, y] = [odds.get(a.id), odds.get(b.id)];
+      if (!x || !y) return Number(!x) - Number(!y);
+      return y.p_win - x.p_win || y.p_podium - x.p_podium;
+    });
+}
 
 /** Free plans take some 8,000 tokens a minute, and refuse a longer question however long one waits. */
 const QUESTION = 12_000;
@@ -51,13 +103,15 @@ export async function collectNews(input: {
   now: Date;
   ask: Ask;
   warn: (message: string) => void;
-}): Promise<{ rows: NewsEventInsert[]; left_out: LeftOut[] }> {
+  /** All cars of the race. With them a row of bad news also says who gains from it. */
+  field?: NewsCar[];
+}): Promise<{ rows: WeekendNewsRow[]; left_out: LeftOut[] }> {
   const race = {
     name: input.race.name,
     circuit: input.race.circuit,
     race_date: input.race.race_date,
   };
-  const rows: NewsEventInsert[] = [];
+  const rows: WeekendNewsRow[] = [];
   const left_out: LeftOut[] = [];
   const failed: string[] = [];
   let asked = 0;
@@ -74,7 +128,7 @@ export async function collectNews(input: {
     for (const results of parts(fresh)) {
       asked += 1;
       try {
-        const answers = await input.ask(team, race, results);
+        const answers = await input.ask(team, race, results, input.field);
         const items = answers.filter((item) => !namesStranger(item, drivers));
         const made = buildNewsRows({
           raceId: input.race.id,
@@ -86,7 +140,13 @@ export async function collectNews(input: {
         });
         const dropped = answers.length - items.length + made.dropped;
         if (dropped > 0) input.warn(`${name}: ${dropped} unusable answers dropped`);
-        rows.push(...made.rows);
+        for (const row of made.rows) {
+          const answer = items.find(
+            (i) => citedUrl(i) === row.source_url && aiNewsItem.safeParse(i).success,
+          );
+          const helps = input.field ? newsHelps(answer, row, input.field) : [];
+          rows.push(helps.length > 0 ? { ...row, helps } : row);
+        }
         const cited = new Set(answers.map(citedUrl));
         for (const { url } of results)
           if (!cited.has(httpUrl(url))) left_out.push({ team_id: id, source_url: url });
@@ -161,16 +221,16 @@ export function classifier(
 ): Ask {
   // Some services, and fetch itself, repeat the key in what they say about it.
   const hideKey = (text: string) => text.replaceAll(config.key, "***");
-  return async (team, race, stories) => {
+  return async (team, race, stories, field) => {
     const body = JSON.stringify({
       model: config.model,
       messages: [
-        { role: "system", content: NEWS_INSTRUCTIONS },
-        { role: "user", content: newsInput(team, race, stories) },
+        { role: "system", content: field ? NEWS_INSTRUCTIONS_WITH_GAINS : NEWS_INSTRUCTIONS },
+        { role: "user", content: newsInput(team, race, stories, field) },
       ],
       response_format: {
         type: "json_schema",
-        json_schema: { name: "team_news", strict: true, schema: newsSchema(team) },
+        json_schema: { name: "team_news", strict: true, schema: newsSchema(team, field) },
       },
     });
     for (let attempt = 1; ; attempt++) {

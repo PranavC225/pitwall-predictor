@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import { backend } from "./data";
 import { PAGE_LIMIT_MS, within, type SideData } from "./loading";
+import type { NewsHelp } from "./news-gains";
 
 // Every data read in the app goes through these queries. The backend is fixed at build time by
 // VITE_DATA_SOURCE (src/lib/data): the app's database (default, the Lovable build) or public/data/*.json.
@@ -121,8 +122,12 @@ export interface NewsRow {
   source_name: string | null;
   source_url: string | null;
   published_at: string;
+  /** Who gains from bad news. Only the static site's news has it; the Lovable app's table has no such column. */
+  helps?: NewsHelp[] | null;
 }
 export interface NewsFeedRow extends NewsRow {
+  /** The names of those in `helps`, in the same order. */
+  gainers?: string[];
   team: TeamLite | null;
   race: { id: string; name: string; round: number; season: number } | null;
 }

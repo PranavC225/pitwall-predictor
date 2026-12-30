@@ -19,12 +19,15 @@ import {
   type Stage,
   type Variant,
 } from "./model";
+import type { NewsHelp } from "./news-gains";
 import { newsForRace, type StoryItem } from "./news-stories";
 
 export type PlanNews = StoryItem & {
   race_id: string | null;
   is_sample: boolean;
   stage: string;
+  /** Who gains from bad news. Only the static site's news has it. */
+  helps?: NewsHelp[] | null;
 };
 
 /** A base prediction the Python model sent. Read, never written. */

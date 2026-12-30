@@ -2,6 +2,7 @@ import { notFound } from "@tanstack/react-router";
 import type { Tables } from "@/integrations/supabase/types";
 import { sideLoader } from "@/lib/loading";
 import { MODEL_VERSION_PREFIX } from "@/lib/model";
+import type { NewsHelp } from "@/lib/news-gains";
 import type {
   Calendar,
   CircuitLite,
@@ -30,7 +31,7 @@ import { fail } from "./util";
 export type StaticTables = {
   circuits: Tables<"circuits">;
   drivers: Tables<"drivers">;
-  news_events: Tables<"news_events">;
+  news_events: Tables<"news_events"> & { helps?: NewsHelp[] };
   prediction_factors: Tables<"prediction_factors">;
   predictions: Tables<"predictions">;
   races: Tables<"races">;
@@ -128,9 +129,16 @@ export function createStaticBackend(load: LoadTable): Backend {
 
   return {
     async news(): Promise<NewsFeedRow[]> {
-      const [news, teams, races] = await tables("news", "news_events", "teams", "races");
+      const [news, teams, races, drivers] = await tables(
+        "news",
+        "news_events",
+        "teams",
+        "races",
+        "drivers",
+      );
       const team = new Map(teams.map((t) => [t.id, t]));
       const race = new Map(races.map((r) => [r.id, r]));
+      const driver = new Map(drivers.map((d) => [d.id, d]));
       return [...news]
         .sort(
           (a, b) => Date.parse(b.published_at) - Date.parse(a.published_at) || byText(b.id, a.id),
@@ -142,6 +150,11 @@ export function createStaticBackend(load: LoadTable): Backend {
             ...n,
             team: t ? pick(t, ["id", "name", "short_name", "color", "sort_order"]) : null,
             race: r ? pick(r, ["id", "name", "round", "season"]) : null,
+            ...(n.helps && {
+              gainers: n.helps.map(
+                (h) => (h.driver_id ? driver.get(h.driver_id) : team.get(h.team_id))?.name ?? "",
+              ),
+            }),
           };
         });
     },
@@ -292,6 +305,7 @@ export function createStaticBackend(load: LoadTable): Backend {
               "source_name",
               "source_url",
               "published_at",
+              "helps",
             ]),
           ),
         grid: results

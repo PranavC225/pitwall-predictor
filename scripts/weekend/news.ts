@@ -6,10 +6,11 @@
 // story another round has stays there. A --dry-run asks the model too.
 import { exportFiles } from "../../src/lib/data/export-files";
 import { fetchStories, recentStories } from "../../src/lib/data/news-feeds";
-import { classifier, collectNews, newsConfig } from "../../src/lib/data/weekend-news";
+import { classifier, collectNews, fieldInOrder, newsConfig } from "../../src/lib/data/weekend-news";
 import { STORE_PATHS } from "../../src/lib/data/weekend-store";
 import { readWeekendFolders, type NewsFile } from "../../src/lib/data/weekends";
 import { skipExistingNews } from "../../src/lib/news-core";
+import type { NewsHelp } from "../../src/lib/news-gains";
 import { main, NOT_SET_UP, readRun, SEASON, storedFiles, storeMade, timesBeforeRace } from "./run";
 
 const { refuse, ...run } = readRun("news.ts --round N [--dry-run] [--now TIME]");
@@ -47,12 +48,18 @@ await main(async () => {
     now: run.now,
     ask: classifier(config),
     warn,
+    field: fieldInOrder(tables, race.id),
   });
   if (rows.length === 0) console.log("no new stories");
+  const gainer = (g: NewsHelp) =>
+    g.driver_id
+      ? tables.drivers.find((d) => d.id === g.driver_id)?.code
+      : tables.teams.find((t) => t.id === g.team_id)?.name;
   for (const row of rows)
     console.log(
       `${tables.teams.find((t) => t.id === row.team_id)?.name}: ` +
-        `${row.type}, ${row.size}, ${row.direction}: ${row.headline}`,
+        `${row.type}, ${row.size}, ${row.direction}: ${row.headline}` +
+        (row.helps ? ` (helps ${row.helps.map(gainer).join(", ")})` : ""),
     );
   // Read only now: another run may have stored some while the model was answering.
   const before = storedFiles(run.round)["news"] as NewsFile | undefined;
