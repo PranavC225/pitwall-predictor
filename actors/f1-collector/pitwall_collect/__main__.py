@@ -70,7 +70,8 @@ def cli(argv: list[str]) -> None:
             command.add_argument('--to-season', type=int, help='last season, for several seasons in one go')
             command.add_argument('--refresh', action='store_true', help='fetch again even if a snapshot exists')
             command.add_argument('--today', type=date.fromisoformat,
-                                 help='for a rehearsal: the day that decides which races are finished')
+                                 help='for a rehearsal: the day that decides which races are finished '
+                                      '(no effect with --round)')
             stage = command.add_mutually_exclusive_group()
             stage.add_argument('--before-race', action='store_true',
                                help='the race has not been run yet: needs qualifying, not results (with --round)')
