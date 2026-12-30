@@ -342,6 +342,31 @@ describe.skipIf(!existsSync(BACKUP) || !existsSync(REQUESTS))("weekend folders",
     expect(odds(out, "post_quali")).not.toEqual(odds(without, "post_quali"));
   });
 
+  it("keep the race-week report of a story that is reported again after qualifying", () => {
+    const t = backup();
+    const files = { race_week: request(2, "race_week"), post_quali: request(2, "post_quali") };
+    const headline = "New floor with revised edge wing";
+    const early = story(t, 2, { headline, size: "small" });
+    const late = story(t, 2, {
+      headline,
+      stage: "post_quali",
+      source_url: "https://example.org/floor-again",
+      published_at: "2027-03-20T17:00:00.000Z",
+    });
+    const odds = (rows: ReturnType<typeof story>[], stage: string) => {
+      const news = { fetched_at: "2027-03-20T18:00:00Z", rows, left_out: [] };
+      const x = run(weekend(2, { ...files, news }));
+      return x.predictions
+        .filter((p) => p.race_id === raceId(x, 2) && p.stage === stage && p.variant === "news")
+        .map((p) => p.p_win);
+    };
+    expect(odds([early, late], "race_week")).toEqual(odds([early], "race_week"));
+    expect(odds([early], "race_week")).not.toEqual(odds([], "race_week"));
+    expect([odds([early], "post_quali"), odds([late], "post_quali")]).toContainEqual(
+      odds([early, late], "post_quali"),
+    );
+  });
+
   it("let a rival's penalty help those the story names, in the odds with news only", () => {
     const t = backup();
     const files = { race_week: request(2, "race_week") };

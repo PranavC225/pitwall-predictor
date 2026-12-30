@@ -51,8 +51,12 @@ may name different rivals; the report that counts for the story decides.
 
 ## Notes
 
-- Checks on 30 December 2026: 950 app tests, 290 model tests and 80 collector tests pass. The browser check loaded 86 pages without a request outside the site.
+- Checks on 30 December 2026: 954 app tests, 290 model tests and 80 collector tests pass. The browser check loaded 86 pages without a request outside the site.
 - The classifier has never run with a real key. Stand-in answers prove what the code does with a list of rivals, not that a model names the right ones. The first real answers need a look by hand.
 - `public/data/news_events.json` holds no penalty story and no `helps` list today, so no current odds changed.
 - The size of the effect (`NEWS_GAIN_SHARE`, half of the news effect on the team in trouble) is a cautious choice, not a measured value. Past races have no stored news to measure it on.
 - Review: one change asked for. Penalty stories were left out after qualifying even when the odds had no official grid yet. The odds are now made again every hour until that grid is out (`ff0f0bb` on PRA-59), and the race page says when a penalty counts. Of the optional findings, one led to the rule that one article never helps a rival twice.
+- Second review: approved. Fixed from its optional findings: three corrections in the docs and one script comment (`eb0feaa`). Accepted as they are: when the official grid is still missing in the last three hours, GitHub shows a notice but no failure; "never twice" compares only stories of the same run; a driver's own good news also removes that driver's team-wide gain, so the teammate loses a share; two bad stories in one article can each help the same rival. The cap of 0.10 per driver limits all of these.
+- Replay with made-up data on a new clone: with no official grid the odds came out after qualifying without grid penalties; with the grid they were made again, and penalty stories no longer counted while gains from other stories did.
+- That replay showed a fault that was already on `main`: news found after qualifying was stored for race week and changed race-week odds that were already published and are scored. It is now stored for the after-qualifying stage (`79d4996`). The Lovable app still stores all its news for race week.
+- Review of that fix: approved, with two tests added. One limit stays: the stage is only as right as the stored qualifying time. The times in `data/schedule/2027.json` are estimates until Jolpica publishes them, so check them in race week.

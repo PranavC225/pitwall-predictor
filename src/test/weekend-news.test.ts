@@ -116,6 +116,16 @@ describe("a round's news", () => {
     expect(rows.map((r) => r.source_url)).toEqual([LECLERC.url]);
   });
 
+  it("nor when that story is still in the feeds after qualifying, so it keeps its stage", async () => {
+    const before = await collect();
+    const stored = before.rows.map(({ team_id, source_url }) => ({ team_id, source_url }));
+    expect(stored).toHaveLength(3);
+    const ask = vi.fn(all);
+    const { rows } = await collect({ ask, stored, now: new Date("2027-03-13T18:00:00.000Z") });
+    expect(ask).not.toHaveBeenCalled();
+    expect(rows).toEqual([]);
+  });
+
   it("tells which stories the model left out, so that they are not asked about again", async () => {
     const { rows, left_out } = await collect({
       ask: (team, r, stories) =>
