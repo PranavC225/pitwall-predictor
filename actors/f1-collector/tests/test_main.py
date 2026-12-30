@@ -1,12 +1,14 @@
 """Runs the Actor locally against the fake servers and reads what it stored."""
 
 import json
+from datetime import date
 from pathlib import Path
 
 import pytest
 
 from pitwall_collect import collect
 from pitwall_collect import main as actor_main
+from pitwall_collect.__main__ import cli
 from pitwall_collect.main import read_input, store_key
 
 from .fakes import FakeJolpica, FakeOpenF1, install
@@ -69,3 +71,16 @@ def test_read_input_checks():
 def test_store_key_is_a_valid_apify_key():
     key = store_key(Path('snapshots/openf1/2026/03/20261217T090000000000Z/laps.json.gz'))
     assert key == 'snapshots__openf1__2026__03__20261217T090000000000Z__laps.json.gz'
+
+
+def test_today_decides_which_races_are_finished(tmp_path, monkeypatch):
+    asked = []
+
+    async def season(out, season, *, refresh=False, today=None):
+        asked.append(today)
+        return []
+
+    monkeypatch.setattr(collect, 'collect_season', season)
+    cli(['collect', '--season', '2027', '--out', str(tmp_path)])
+    cli(['collect', '--season', '2027', '--out', str(tmp_path), '--today', '2027-03-20'])
+    assert asked == [None, date(2027, 3, 20)]

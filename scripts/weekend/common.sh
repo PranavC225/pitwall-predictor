@@ -10,6 +10,7 @@ ROUND=""
 DRY=false
 LOVABLE=false
 STORE=()
+FINISHED=()
 
 usage() {
   cat >&2 <<END
@@ -25,7 +26,7 @@ END
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --round) ROUND="${2:-}"; shift; shift || usage ;;
-    --now) [[ -n "${2:-}" ]] || usage; STORE+=(--now "$2"); shift 2 ;;
+    --now) [[ -n "${2:-}" ]] || usage; STORE+=(--now "$2"); FINISHED=(--today "${2:0:10}"); shift 2 ;;
     --dry-run) DRY=true; STORE+=(--dry-run); shift ;;
     --lovable) LOVABLE=true; shift ;;
     *) usage ;;
@@ -91,7 +92,7 @@ collect_finished() {
   fi
   step "collect every finished $SEASON race not collected yet"
   local code=0
-  collect || code=$?
+  collect "${FINISHED[@]}" || code=$?
   if (( code == NOT_OUT_YET )); then
     echo "warning: a finished race has no data yet (see above); going on without it" >&2
   elif (( code != 0 )); then

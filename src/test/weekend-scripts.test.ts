@@ -198,6 +198,12 @@ describe("the session times", () => {
 });
 
 describe("options", () => {
+  it("--now also decides which races before it are finished", () => {
+    const now = "2027-03-20T19:30:00Z";
+    const { commands } = run("after-quali.sh", ["--round", "2", "--dry-run", "--now", now]);
+    expect(commands).toContain(`${COLLECT} --today 2027-03-20`);
+  });
+
   it("--dry-run and --now go on to the store", () => {
     const now = "2027-03-20T19:00:00Z";
     const { commands } = run("after-race.sh", ["--round", "2", "--dry-run", "--now", now]);
