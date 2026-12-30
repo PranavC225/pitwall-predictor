@@ -43,10 +43,10 @@ Before round 1
 
 Without a computer at home (added on 30 December 2026, after Pranav asked for it)
 
-- [x] AC-17: Predictions follow events, not the clock. `race_week` is due when the previous result is in, and once more after the practice day. `post_quali` is due after qualifying and once more 3 hours before the race. Data that is not out yet keeps a job due. Weather and news stay at every 12 hours. A job that started before an event does not count as done for that event.
+- [x] AC-17: Predictions follow events, not the clock. `race_week` is due when the previous result is in, and once more after the practice day. `post_quali` is due after qualifying and once more 3 hours before the race. Data that is not out yet keeps a job due. So do odds made without the official starting grid. Weather and news stay at every 12 hours. A job that started before an event does not count as done for that event.
 - [x] AC-18: After the practice day only who drives can change in the `race_week` odds. Practice pace does not enter them: the frozen model has no such input before qualifying.
-- [ ] AC-19: On a computer without any 2027 data every script that makes odds first collects every finished 2027 race. The odds equal those made with the full data. `after-race.sh` reads only its own round, so it collects only that one.
-- [ ] AC-20: `.github/workflows/race-weekend.yml` looks every hour whether something is due. Only then does it fetch the private history, run `auto.sh` and start the site's deployment. Its logic is in a script with tests. Run notes are kept only when everything is pushed. A manual run can check the setup without changing anything. No secret reaches a pull request or a cache.
+- [x] AC-19: On a computer without any 2027 data every script that makes odds first collects every finished 2027 race. The odds equal those made with the full data. `after-race.sh` reads only its own round, so it collects only that one.
+- [x] AC-20: `.github/workflows/race-weekend.yml` looks every hour whether something is due. Only then does it fetch the private history, run `auto.sh` and start the site's deployment. Its logic is in a script with tests. Run notes are kept only when everything is pushed. A manual run can check the setup without changing anything. No secret reaches a pull request or a cache.
 
 Out of scope: pushing or merging this branch, `replay-export` and `quali-export` after each round, a newer backup of the Lovable app, live timing during sessions.
 
@@ -63,10 +63,15 @@ Each step: failing test first, then code, then the checks. After steps 1, 2, 3 a
 - [x] 7. Docs: `RUNBOOK.md`, `MIGRATION.md`, `SPEC.md`, READMEs. Final review.
 - [x] 8. Events in `due.ts`; run notes hold the start time (AC-17).
 - [x] 9. Collector: a weekend after practice, before qualifying (AC-18). The scripts that make odds collect the finished races first (AC-19).
-- [ ] 10. Workflow and its script (AC-20). Proof on a fresh clone with only the restored history. RUNBOOK. Review.
+- [x] 10. Workflow and its script (AC-20). Proof on a fresh clone with only the restored history. RUNBOOK. Review.
 
 ## Notes
 
 - Backup: a fresh export of the Lovable app on 30 December 2026 equals `data/app-export/2026-12-18/` except for the ids of 528 derived news rows, so that backup stands.
 - On 30 December 2026 Jolpica returned no 2027 schedule and no 2027 drivers.
 - Rehearsal on 30 December 2026, on the code of `239b96b`: `auto.sh` ran five times in a scratch copy with a local bare repository as `origin`, at set times from the Monday before round 1 to the Wednesday before round 2. OpenF1, Jolpica, Open-Meteo, the news feeds and the classifier were stand-ins with made-up 2027 data. Round 1 had a sprint and two drivers from outside the line-up. Every run ended with exit code 0, left a clean tree and pushed one commit. The browser check on the result passed: 88 page loads, no server calls. The same scripts have not yet run on real 2027 data after a session.
+- Fresh computer, 30 December 2026: eight events over rounds 1 and 2 (`race_week`, practice, after qualifying, after the race) ran twice. The four of round 2 ran on the code of `2de4e1a`, the four of round 1 on an earlier commit of this branch. One copy held all collected data. The other was a new clone with only the restored history, started through `ci.sh` as the workflow does. All eight ended with exit code 0 in both copies. The stored files were equal in every commit except for time stamps. A run on the fresh clone of round 2 took between 112 and 328 seconds.
+- That proof found four faults, all fixed: one failed `bun install` stopped a run (now tried three times; why it failed is not known), a slow OpenF1 ended with exit code 1 instead of 75, and `--now` did not reach the collector, so a fresh clone did not collect round 1 before round 2. The fourth was that odds made with a finished race missing said nothing; they are now refused with exit code 75.
+- The first comparison of round 2 also differed because the copy with all data had missed its Friday run in the rehearsal. The final comparison had no missed run.
+- Limits of that proof: the data was made up, the clock was set with `--now`, and it ran before `ff0f0bb` (the hourly retry while the official grid is missing), which only the tests cover. A run with `--now` writes no run notes, so keeping them is covered only by the tests. The workflow itself has not run on GitHub: a schedule starts only when the file is on `main`.
+- Review: a first review of `fefaab8..ddd7af4` approved it with four optional findings, handled in `2de4e1a`. A second review asked for one change, the hourly retry while the official grid is missing, made in `ff0f0bb`.
