@@ -33,6 +33,7 @@ change() {
   echo "$1 $2" >> public/data/races.json
 }
 case "$*" in
+  *"weekend/due.ts --late"*) [[ ! -f "$STATE/late" ]] || cat "$STATE/late" ;;
   *weekend/due.ts*) cat "$STATE/due" ;;
   *weekend/store.ts*)
     job="\${*: -1}"; [[ "$job" == sim=* ]] && job="\${*: -2:1}"
@@ -77,7 +78,7 @@ const pushed = (file: string, body: string, message: string) => {
   commit("other", file, body, message);
   git("other", "push", "-q", "origin", "main");
 };
-const jobs = (name: "due" | "then", list: string[]) =>
+const jobs = (name: "due" | "then" | "late", list: string[]) =>
   writeFileSync(at("state", name), list.map((job) => `${job}\n`).join(""));
 
 beforeEach(() => {
@@ -230,6 +231,14 @@ describe("auto.sh: what it does", () => {
     expect(ran(commands, "pitwall_model")).toBe(0);
     expect(published()[0]).toBe("chore(data): round 1 news");
     expect(runs().map((line) => line.replace(/^\S+/, "at"))).toEqual(["at news 1"]);
+  });
+
+  it("exits 1 when a race is about to start and its odds still wait for data", () => {
+    jobs("due", ["post_quali 1"]);
+    jobs("late", ["1"]);
+    const { status, stderr } = auto([], { FAIL_ON: "pitwall_collect", FAIL_WITH: "75" });
+    expect(status).toBe(1);
+    expect(stderr).toContain("round 1 starts soon and has no post_quali odds");
   });
 
   it("does the other jobs when one fails, publishes them, and exits 1", () => {

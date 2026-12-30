@@ -41,7 +41,7 @@ complain() { printf '%s\n' "$*" >&2; }
 # -T: no terminal, so that a timer can run it too. A command that hangs ends after an hour.
 in_app() { docker compose run --rm -T dev timeout -k 60 1h "$@" </dev/null; }
 
-whats_due() { in_app bun scripts/weekend/due.ts "${NOW[@]}"; }
+whats_due() { in_app bun scripts/weekend/due.ts "$@" "${NOW[@]}"; }
 
 run_job() {  # run_job JOB ROUND
   local options=(--round "$2" "${NOW[@]}")
@@ -271,6 +271,16 @@ main() {
     step "the tests"
     in_app bun run test || { complain "the tests fail with the new files"; FAILED=true; }
     echo "The files are not committed: look at them with git diff."
+  fi
+
+  # Waiting for data is no failure, so nobody is told about it. Close to a race somebody has to know.
+  if $WAITING; then
+    local late round
+    late="$(whats_due --late)" || { complain "could not work out which odds are missing"; FAILED=true; }
+    for round in $late; do
+      complain "round $round starts soon and has no post_quali odds"
+      FAILED=true
+    done
   fi
 
   if $FAILED; then exit 1; fi

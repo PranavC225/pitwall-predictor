@@ -30,6 +30,7 @@ if [[ "$*" == "bun install"* && -s "$STATE/install-fails" ]]; then
   exit 1
 fi
 case "$*" in
+  *"weekend/due.ts --late"*) ;;
   *weekend/due.ts*) cat "$STATE/due" ;;
   *weekend/weather.ts* | *weekend/news.ts*)
     [[ -n "\${UNCHANGED:-}" ]] || echo "$*" >> public/data/races.json

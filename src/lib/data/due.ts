@@ -64,6 +64,17 @@ export function due({ rounds, stored, lastRun, now: at }: DueInput): { job: Job;
   });
 }
 
+/** The rounds that start before long and have no post_quali odds. */
+export const withoutOdds = ({ rounds, stored, now }: Omit<DueInput, "lastRun">): number[] =>
+  rounds
+    .filter(({ round, race }) => {
+      const start = Date.parse(race);
+      return (
+        start - LAST_LOOK <= now.getTime() && now.getTime() < start && !stored("post_quali", round)
+      );
+    })
+    .map(({ round }) => round);
+
 /**
  * The runs auto.sh wrote down, one "<time> <job> <round>" per line. A line it was stopped in the middle of is no run,
  * and neither is one later than `now`: a rehearsal made it.
