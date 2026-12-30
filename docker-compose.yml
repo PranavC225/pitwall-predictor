@@ -7,6 +7,11 @@ services:
       context: .
       dockerfile: Dockerfile.dev
     image: pitwall-app-dev
+    # Files made here belong to whoever runs it. UID is not in a shell's environment by itself: 1000 fits most
+    # computers at home, scripts/weekend/ci.sh exports it for GitHub's.
+    user: "${UID:-1000}:${GID:-1000}"
+    environment:
+      HOME: /tmp # a user the image does not know has no other
     volumes:
       - .:/app
       - node_modules:/app/node_modules
