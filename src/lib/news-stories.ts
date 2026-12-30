@@ -158,7 +158,7 @@ export function newsForRace<
     race_id: string | null;
     is_sample: boolean;
     stage: string;
-    helps?: NewsHelp[] | null;
+    helps?: NewsHelp[] | null | undefined;
   },
 >(items: T[], raceId: string, stage: Stage): T[] {
   return newsStoriesForRace(items, raceId, stage)

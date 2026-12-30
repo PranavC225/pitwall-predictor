@@ -31,7 +31,7 @@ import { fail } from "./util";
 export type StaticTables = {
   circuits: Tables<"circuits">;
   drivers: Tables<"drivers">;
-  news_events: Tables<"news_events"> & { helps?: NewsHelp[] };
+  news_events: Tables<"news_events"> & { helps?: NewsHelp[] | undefined };
   prediction_factors: Tables<"prediction_factors">;
   predictions: Tables<"predictions">;
   races: Tables<"races">;

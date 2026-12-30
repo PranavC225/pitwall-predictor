@@ -214,6 +214,32 @@ describe("static backend on synthetic tables", () => {
     expect(await createStaticBackend(fromTables({})).news()).toEqual([]);
   });
 
+  it("news: names those who gain from a story, a driver or a whole team", async () => {
+    const team = teams[0]!;
+    const story = { ...news("a", "r1", "2026-12-12T00:00:00Z"), team_id: "t9", is_sample: false };
+    const helps = [
+      { team_id: team.id, driver_id: "d1", size: "small" },
+      { team_id: team.id, driver_id: null, size: "small" },
+    ];
+    const feed = createStaticBackend(
+      fromTables({
+        teams,
+        drivers: [driver("d1", "ABE", team.id)],
+        races: [race("r1", 2027, 1)],
+        news_events: [
+          { ...story, helps },
+          { ...story, id: "b" },
+        ],
+      }),
+    );
+    const items = await feed.news();
+    expect(items.find((n) => n.id === "a")?.gainers).toEqual([
+      driver("d1", "ABE", team.id).name,
+      team.name,
+    ]);
+    expect(items.find((n) => n.id === "b")?.gainers ?? []).toEqual([]);
+  });
+
   it("builds the calendar like the race_favourites view and the model-status query", async () => {
     const cal = await backend.calendar();
     expect(cal.races.map((r) => r.id)).toEqual(["r1", "r2"]);

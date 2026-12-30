@@ -55,9 +55,9 @@ export function newsHelps(
 }
 
 /** The good news for others inside one story, as items of their own: what the odds count and the pages show. */
-export function newsGains<T extends { id: string; confidence: number; helps?: NewsHelp[] | null }>(
-  item: T,
-) {
+export function newsGains<
+  T extends { id: string; confidence: number; helps?: NewsHelp[] | null | undefined },
+>(item: T) {
   return (item.helps ?? []).map((gain, n) => ({
     ...item,
     ...gain,

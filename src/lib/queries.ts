@@ -123,7 +123,7 @@ export interface NewsRow {
   source_url: string | null;
   published_at: string;
   /** Who gains from bad news. Only the static site's news has it; the Lovable app's table has no such column. */
-  helps?: NewsHelp[] | null;
+  helps?: NewsHelp[] | null | undefined;
 }
 export interface NewsFeedRow extends NewsRow {
   /** The names of those in `helps`, in the same order. */

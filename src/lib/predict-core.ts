@@ -27,7 +27,7 @@ export type PlanNews = StoryItem & {
   is_sample: boolean;
   stage: string;
   /** Who gains from bad news. Only the static site's news has it. */
-  helps?: NewsHelp[] | null;
+  helps?: NewsHelp[] | null | undefined;
 };
 
 /** A base prediction the Python model sent. Read, never written. */

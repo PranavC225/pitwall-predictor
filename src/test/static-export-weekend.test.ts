@@ -326,6 +326,38 @@ describe.skipIf(!existsSync(BACKUP) || !existsSync(REQUESTS))("weekend folders",
     expect(row?.published_at).toBe("2027-03-18T08:00:00+00:00");
   });
 
+  it("let a rival's penalty help those the story names, in the odds with news only", () => {
+    const t = backup();
+    const files = { race_week: request(2, "race_week") };
+    const at = (code: string) => t.drivers.find((d) => d.code === code)!;
+    const penalty = story(t, 2, { driver_id: at("VER").id, type: "penalty", direction: "down" });
+    const helps = [{ team_id: at("NOR").team_id, driver_id: at("NOR").id, size: "large" }];
+    const withNews = (row: object) =>
+      run(
+        weekend(2, {
+          ...files,
+          news: { fetched_at: "2027-03-18T09:00:00Z", rows: [row], left_out: [] },
+        }),
+      );
+    const plain = withNews(penalty);
+    const out = withNews({ ...penalty, helps });
+    const id = raceId(out, 2);
+    const odds = (x: ExportTables, code: string, variant: string) =>
+      x.predictions.find(
+        (p) =>
+          p.race_id === id &&
+          p.driver_id === at(code).id &&
+          p.stage === "race_week" &&
+          p.variant === variant,
+      )?.p_win ?? NaN;
+    expect(odds(plain, "VER", "news")).toBeLessThan(odds(plain, "VER", "base"));
+    expect(odds(out, "NOR", "news")).toBeGreaterThan(odds(plain, "NOR", "news"));
+    expect(odds(out, "NOR", "base")).toBe(odds(plain, "NOR", "base"));
+    const row = out.news_events.find((n) => n.source_url === "https://example.com/floor");
+    expect(row?.helps).toEqual(helps);
+    expect(plain.news_events.some((n) => "helps" in n)).toBe(false);
+  });
+
   it("keep a story once per team, under the first round that found it", () => {
     const t = backup();
     const at = (round: number) =>
@@ -340,6 +372,11 @@ describe.skipIf(!existsSync(BACKUP) || !existsSync(REQUESTS))("weekend folders",
 
   describe("are refused, naming the file, when", () => {
     const t = backup();
+    const helping = (gain: object) => ({
+      fetched_at: "2027-03-11T09:00:00Z",
+      rows: [story(t, 1, { direction: "down", helps: [gain] })],
+      left_out: [],
+    });
     const bad: [string, string, Record<string, unknown>, RegExp][] = [
       ["the folder's name is not a round", "2027-1", {}, /2027-1: not a <season>-<round> folder/],
       ["the round does not exist", "2027-99", {}, /2027-99: no race for season 2027 round 99/],
@@ -425,6 +462,30 @@ describe.skipIf(!existsSync(BACKUP) || !existsSync(REQUESTS))("weekend folders",
           },
         },
         /2027-01\/news\.json: .*not on that team/,
+      ],
+      [
+        "a story helps a team the app does not know",
+        "2027-01",
+        { news: helping({ team_id: "x", driver_id: null, size: "small" }) },
+        /2027-01\/news\.json: .*helps an unknown team/,
+      ],
+      [
+        "a story helps a driver who is not on the team it names",
+        "2027-01",
+        {
+          news: helping({
+            team_id: t.drivers[0]!.team_id,
+            driver_id: t.drivers.find((d) => d.team_id !== t.drivers[0]!.team_id)!.id,
+            size: "small",
+          }),
+        },
+        /2027-01\/news\.json: .*helps a driver not on that team/,
+      ],
+      [
+        "a story helps by a size there is no number for",
+        "2027-01",
+        { news: helping({ team_id: t.drivers[0]!.team_id, driver_id: null, size: "huge" }) },
+        /2027-01\/news\.json: .*size/,
       ],
     ];
     it.each(bad)("%s", (_, name, files, error) => {
