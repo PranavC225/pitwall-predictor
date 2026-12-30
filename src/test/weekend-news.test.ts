@@ -118,6 +118,17 @@ describe("a round's news", () => {
     ]);
   });
 
+  it("but not those with an answer that could not be used", async () => {
+    const { rows, left_out } = await collect({
+      ask: (team, _race, stories) =>
+        Promise.resolve(
+          team.name === "Ferrari" ? stories.map((s) => item(` ${s.url} `, { size: "huge" })) : [],
+        ),
+    });
+    expect(rows).toEqual([]);
+    expect(left_out).toEqual([{ team_id: "team-haa", source_url: HAAS.url }]);
+  });
+
   it("but not those of a question that failed", async () => {
     const { left_out } = await collect({
       ask: (team) =>
@@ -128,7 +139,7 @@ describe("a round's news", () => {
 
   it("drops a label for a driver the team does not have, which would count for the whole team", async () => {
     const warn = vi.fn();
-    const { rows } = await collect({
+    const { rows, left_out } = await collect({
       warn,
       ask: (team, _race, stories) =>
         Promise.resolve(
@@ -141,6 +152,8 @@ describe("a round's news", () => {
     });
     expect(rows.map((r) => r.source_url)).toEqual([LECLERC.url, HAAS.url]);
     expect(warn.mock.calls).toEqual([["Ferrari: 1 unusable answers dropped"]]);
+    // The model did not leave that story out, so it is asked about again.
+    expect(left_out).toEqual([]);
   });
 
   it("goes on when one team fails, and says so", async () => {

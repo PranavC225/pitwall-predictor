@@ -1,5 +1,4 @@
 import {
-  cpSync,
   existsSync,
   linkSync,
   mkdirSync,
@@ -109,13 +108,17 @@ const snapshot = () =>
   );
 const table = (name: string) => json(path.join(tmp, "out", `${name}.json`));
 
+/** The site's tables as they are before the first weekend: public/data/ has the stored weekends in it. */
+const preSeasonTables = exportFiles({
+  ...EXPORT_PATHS,
+  weekends: path.join(tmpdir(), "no-weekends"),
+}).files;
+
 beforeEach(() => {
   tmp = mkdtempSync(path.join(tmpdir(), "weekend-store-"));
   for (const d of ["in", "sim"]) mkdirSync(path.join(tmp, d));
-  cpSync("public/data", path.join(tmp, "out"), {
-    recursive: true,
-    filter: (f) => !f.includes("quali"),
-  });
+  mkdirSync(path.join(tmp, "out"));
+  for (const [name, text] of preSeasonTables) writeFileSync(path.join(tmp, "out", name), text);
   writeFileSync(path.join(tmp, "schedule.json"), JSON.stringify(SCHEDULE));
   paths = {
     ...EXPORT_PATHS,

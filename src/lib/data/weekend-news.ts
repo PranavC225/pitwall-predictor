@@ -3,6 +3,7 @@
 import { z } from "zod";
 import {
   buildNewsRows,
+  httpUrl,
   skipExistingNews,
   type NewsEventInsert,
   type SearchResult,
@@ -16,7 +17,7 @@ import {
 } from "@/lib/news-prompt";
 import { storiesAbout } from "./news-feeds";
 
-/** A story the model was asked about and did not keep. */
+/** A story the model was asked about and gave no answer for. One with an unusable answer is asked about again. */
 type LeftOut = { team_id: string; source_url: string };
 type Ask = (team: NewsTeam, race: NewsRace, stories: SearchResult[]) => Promise<unknown[]>;
 
@@ -86,9 +87,9 @@ export async function collectNews(input: {
         const dropped = answers.length - items.length + made.dropped;
         if (dropped > 0) input.warn(`${name}: ${dropped} unusable answers dropped`);
         rows.push(...made.rows);
+        const cited = new Set(answers.map(citedUrl));
         for (const { url } of results)
-          if (!made.rows.some((r) => r.source_url === url))
-            left_out.push({ team_id: id, source_url: url });
+          if (!cited.has(httpUrl(url))) left_out.push({ team_id: id, source_url: url });
       } catch (e) {
         failed.push(`${name}: ${e instanceof Error ? e.message : String(e)}`);
         input.warn(failed.at(-1) ?? name);
@@ -98,6 +99,13 @@ export async function collectNews(input: {
   if (asked > 0 && failed.length === asked)
     throw new Error(`no team's news could be labelled; the last: ${failed.at(-1)}`);
   return { rows, left_out };
+}
+
+/** The story an answer is about, also when the answer itself cannot be used. */
+function citedUrl(item: unknown): string | null {
+  const url =
+    typeof item === "object" && item !== null && "source_url" in item ? item.source_url : null;
+  return typeof url === "string" ? httpUrl(url) : null;
 }
 
 /** buildNewsRows takes a driver it does not know for none, which makes the story one about the whole team. */

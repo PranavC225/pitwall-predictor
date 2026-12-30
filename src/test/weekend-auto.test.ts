@@ -273,6 +273,17 @@ describe("auto.sh: what it pushes", () => {
     expect(published().slice(0, 2)).toEqual(["chore(data): round 1 weather", "docs: two"]);
   });
 
+  it.each([
+    ["on main", ""],
+    ["on another branch", "git checkout -q -b mine && "],
+  ])("does not push what someone commits here %s during the tests", (_where, first) => {
+    jobs("due", ["weather 1"]);
+    const mine = `${first}echo x > mine.txt && git add mine.txt && git commit -q -m "feat: mine"`;
+    expect(auto([], { DURING_TESTS: mine }).status).toBe(0);
+    expect(published()).toEqual(["chore(data): round 1 weather", "start"]);
+    expect(git("app", "log", "-1", "--format=%s")).toBe("feat: mine");
+  });
+
   it("leaves both sides alone when they changed the same lines", () => {
     jobs("due", ["weather 1"]);
     auto([], { FAIL_ON: "run test" });
@@ -293,6 +304,36 @@ describe("auto.sh: what it pushes", () => {
     expect(auto().status).toBe(0);
     expect(published()[0]).toBe("chore(data): round 1 post_quali, weather");
     expect(publishedFiles()).toContain("data/weekends/2027-01/post_quali.json");
+  });
+
+  it("commits what a stopped run left when that is only the site's tables", () => {
+    jobs("due", []);
+    write("app", "public/data/races.json", "races\n1 weather\n");
+    write("app", "data/weekends/2027-01/.weather.json.tmp", "half");
+    writeFileSync(at("app/.weekend-unfinished.local"), "weather 1\n");
+    const { status, stderr } = auto();
+    expect(stderr).toBe("");
+    expect(status).toBe(0);
+    expect(publishedFiles()).toEqual(["public/data/races.json"]);
+  });
+
+  it("takes up the work after a run that was stopped in the middle of a rebase", () => {
+    jobs("due", ["weather 1"]);
+    auto([], { FAIL_ON: "run test" });
+    pushed("public/data/races.json", "other races\n", "chore(data): other");
+    jobs("due", []);
+    const real = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
+    const stop = `#!/usr/bin/env bash\n"${real}" "$@"\n[[ "$1" != rebase ]] || kill -9 $PPID\n`;
+    writeFileSync(at("bin/git"), stop, { mode: 0o755 });
+    expect(auto().status).toBeNull();
+    renameSync(at("bin/git"), at("git-that-stops"));
+    expect(git("app", "status")).toContain("rebase in progress");
+
+    const { status, stderr } = auto();
+    expect(status).toBe(1);
+    expect(stderr).toContain("the same lines");
+    expect(git("app", "log", "-1", "--format=%s")).toBe("chore(data): round 1 weather");
+    expect(git("app", "symbolic-ref", "--short", "HEAD")).toBe("main");
   });
 
   it("does not start when it cannot reach the remote", () => {
@@ -333,6 +374,18 @@ describe("auto.sh: when it refuses", () => {
     refused("no branch");
   });
 
+  it("leaves a rebase alone that it did not start", () => {
+    commit("app", "public/data/races.json", "mine\n", "chore(data): mine");
+    git("app", "checkout", "-q", "-b", "other", "HEAD~");
+    commit("app", "public/data/races.json", "theirs\n", "chore(data): theirs");
+    git("app", "checkout", "-q", "main");
+    expect(() => git("app", "rebase", "other")).toThrow();
+    // Left by a run that was stopped before its rebase, which would have started somewhere else.
+    writeFileSync(at("app/.weekend-rebase.local"), `${git("app", "rev-parse", "other")}\n`);
+    refused("git rebase --abort");
+    expect(git("app", "status")).toContain("rebase in progress");
+  });
+
   it("does not mix with work in progress, changed or new", () => {
     write("app", "notes.txt", "mine");
     refused("notes.txt");
@@ -341,6 +394,31 @@ describe("auto.sh: when it refuses", () => {
   it("does not publish race-weekend files that it did not make", () => {
     write("app", "public/data/races.json", "by hand\n");
     refused("public/data/races.json");
+  });
+
+  it("does not publish what a rehearsal left after a run whose push failed", () => {
+    jobs("due", ["weather 1"]);
+    expect(auto([], { FAIL_ON: "run test" }).status).toBe(1);
+    jobs("due", ["news 1"]);
+    expect(auto(["--no-push", "--now", "2027-03-13T18:00:00Z"]).status).toBe(0);
+    refused("data/weekends/2027-01/news.json");
+  });
+
+  it("does not rehearse on top of what a stopped run left", () => {
+    jobs("due", ["weather 1"]);
+    write("app", "data/weekends/2027-01/post_quali.json", "left\n");
+    writeFileSync(at("app/.weekend-unfinished.local"), "post_quali 1\n");
+    const { status, stderr, commands } = auto(["--no-push"]);
+    expect(status).toBe(1);
+    expect(stderr).toContain("without --no-push");
+    expect(commands).toEqual([DUE]);
+  });
+
+  it("does not take a rehearsal's files for those of a run that was stopped after its commit", () => {
+    writeFileSync(at("app/.weekend-unfinished.local"), "post_quali 1\n");
+    jobs("due", ["news 1"]);
+    expect(auto(["--no-push"]).status).toBe(0);
+    refused("data/weekends/2027-01/news.json");
   });
 
   it("does not publish other commits", () => {
@@ -390,7 +468,8 @@ describe("auto.sh: options", () => {
     ]);
     expect(changes().split("\n")).toHaveLength(3);
     expect(git("app", "log", "--format=%s")).toBe("start");
-    expect(runs()).toEqual([`${now} weather 1`]);
+    // A rehearsal's time would count once the clock gets there.
+    expect(runs()).toEqual([]);
     // What it left is for the user to commit: a run that pushes refuses it.
     renameSync(at("gone.git"), at("origin.git"));
     git("app", "checkout", "-q", "main");

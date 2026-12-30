@@ -15,7 +15,9 @@ OTHER_FILES=(. "${FILES[@]/#/:(exclude)}")
 # Notes of this script, which git ignores:
 LOCK=.weekend-lock.local
 RUNS=.weekend-runs.local              # one "<time> <job> <round>" per job done; due.ts reads it
-UNFINISHED=.weekend-unfinished.local  # there while something made here is not pushed; the jobs not committed yet
+UNFINISHED=.weekend-unfinished.local  # there while files made here may not be committed; the jobs that made them
+UNPUSHED=.weekend-unpushed.local      # there while a commit made here may not be pushed
+REBASING=.weekend-rebase.local        # the commit that a rebase of this script started from
 
 usage() {
   cat >&2 <<END
@@ -63,7 +65,7 @@ do_jobs() {  # do_jobs LIST
       case "$code" in
         0)
           DONE=true
-          echo "${NOW[1]:-$(date -u +%Y-%m-%dT%H:%M:%SZ)} $line" >>"$RUNS"
+          (( ${#NOW[@]} )) || echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $line" >>"$RUNS"
           if $PUSH; then echo "$line" >>"$UNFINISHED"; fi
           ;;
         "$NOT_OUT_YET") complain "$job for round $round: the data is not out yet"; WAITING=true ;;
@@ -76,9 +78,30 @@ do_jobs() {  # do_jobs LIST
 
 changed() { git status --porcelain --untracked-files=all -- "$@"; }
 
+rebase_in_progress() {  # prints its folder
+  local name dir
+  for name in rebase-merge rebase-apply; do
+    dir="$(git rev-parse --git-path "$name")" || return 1
+    if [[ -d "$dir" ]]; then echo "$dir"; return 0; fi
+  done
+  return 1
+}
+
+# Undoes a rebase of this script that was stopped halfway. One that somebody else started is left alone.
+undo_stopped_rebase() {
+  local dir
+  [[ -e "$REBASING" ]] || return 0
+  if dir="$(rebase_in_progress)" && cmp -s "$dir/orig-head" "$REBASING"; then git rebase --abort || return 1; fi
+  rm -f "$REBASING"
+}
+
 # The jobs may only run, and their files only be committed, on main and with nothing else in progress.
 main_is_free() {
   local branch others
+  if rebase_in_progress >/dev/null; then
+    complain "a rebase is in progress here; finish it, or undo it with: git rebase --abort"
+    return 1
+  fi
   branch="$(git symbolic-ref --short -q HEAD)" || branch="no branch"
   if [[ "$branch" != main ]]; then
     complain "this needs the main branch checked out, not $branch"
@@ -92,24 +115,30 @@ main_is_free() {
   fi
 }
 
-# Puts what is not pushed yet on top of the newest main, and installs the packages that one needs.
-sync() {
+only_our_files() {  # only_our_files COMMIT: what would be pushed with it has no other files
   local others
-  if ! timeout --foreground 120 git fetch -q origin main; then
-    complain "could not reach the remote repository"
-    return 1
-  fi
-  others="$(git log -m --format= --name-only origin/main..HEAD -- "${OTHER_FILES[@]}")" || return 1
+  others="$(git log -m --format= --name-only "origin/main..$1" -- "${OTHER_FILES[@]}")" || return 1
   if [[ -n "$others" ]]; then
     complain "main has commits with other files that are not pushed; push them or move them to a branch first:"
     complain "$others"
     return 1
   fi
+}
+
+# Puts what is not pushed yet on top of the newest main, and installs the packages that one needs.
+sync() {
+  if ! timeout --foreground 120 git fetch -q origin main; then
+    complain "could not reach the remote repository"
+    return 1
+  fi
+  only_our_files HEAD || return 1
+  git rev-parse HEAD >"$REBASING" || return 1
   if ! git rebase -q origin/main; then
-    git rebase --abort || true
+    undo_stopped_rebase || true
     complain "main and the commits made here change the same lines; docs/RUNBOOK.md says what to do"
     return 1
   fi
+  rm -f "$REBASING"
   in_app bun install --frozen-lockfile
 }
 
@@ -127,20 +156,26 @@ commit_files() {
   for file in "${FILES[@]}"; do
     if [[ -e "$file" ]]; then there+=("$file"); fi
   done
-  git add -A -- "${there[@]}" && git commit -q -m "$(subject)" -- "${there[@]}" && : >"$UNFINISHED"
+  touch "$UNPUSHED"
+  # Everything staged: main_is_free has seen that there is nothing else.
+  git add -A -- "${there[@]}" && git commit -q -m "$(subject)" && rm -f "$UNFINISHED"
 }
 
 publish() {
+  local tested
   step "publish"
   main_is_free || return 1
   if [[ -n "$(changed "${FILES[@]}")" ]]; then commit_files || return 1; fi
   if [[ "$(git rev-list --count origin/main..HEAD)" != 0 ]]; then
     sync || return 1
+    # Pushed by its name: a commit that somebody makes here during the tests stays here.
+    tested="$(git rev-parse HEAD)" || return 1
+    only_our_files "$tested" || return 1
     if ! in_app bun run test; then
       complain "the tests fail with the new files, so they are not pushed; the next run tries again"
       return 1
     fi
-    if ! timeout --foreground 120 git push -q origin HEAD:main; then
+    if ! timeout --foreground 120 git push -q origin "$tested:refs/heads/main"; then
       complain "the push failed; the next run tries again"
       return 1
     fi
@@ -148,7 +183,7 @@ publish() {
   else
     echo "no file changed"
   fi
-  rm -f "$UNFINISHED"
+  rm -f "$UNFINISHED" "$UNPUSHED"
 }
 
 # A function, so that bash has read all of this file before the sync can change it.
@@ -169,18 +204,21 @@ main() {
   if ! $DRY; then
     exec 9>>"$LOCK"
     flock -n 9 || { echo "another run is going"; exit 0; }
+    if $PUSH; then undo_stopped_rebase || exit 1; fi
   fi
   local list
   list="$(whats_due)" || { complain "could not work out what is due"; exit 1; }
-  if $DRY || [[ -z "$list" && ! ( -e "$UNFINISHED" && $PUSH == true ) ]]; then
+  if $DRY || [[ -z "$list" && ! ( $PUSH == true && ( -e "$UNFINISHED" || -e "$UNPUSHED" ) ) ]]; then
     echo "${list:-nothing is due}"
     exit 0
   fi
 
+  if $PUSH; then main_is_free || exit 1; fi
+  local left
+  left="$(changed "${FILES[@]}")"
+  # The note speaks for the files of that one run only, not for what a rehearsal or a person makes later.
+  if [[ -z "$left" ]]; then rm -f "$UNFINISHED"; fi
   if $PUSH; then
-    main_is_free || exit 1
-    local left
-    left="$(changed "${FILES[@]}")"
     if [[ -z "$left" ]]; then
       sync || exit 1
     elif [[ ! -e "$UNFINISHED" ]]; then
@@ -189,6 +227,10 @@ main() {
       exit 1
     fi
     touch "$UNFINISHED"
+  elif [[ -e "$UNFINISHED" ]]; then
+    complain "a run was stopped before it could commit these files; run this without --no-push first:"
+    complain "$left"
+    exit 1
   fi
 
   do_jobs "$list"
