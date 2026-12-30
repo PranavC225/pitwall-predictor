@@ -15,7 +15,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 // scripts/weekend/auto.sh in a clone of a repository made here (docs/work/PRA-59-static-race-weekends.md, AC-12 and
 // AC-13), with a stand-in for docker. That one writes the commands down. $STATE/due is what due.ts says; storing
-// odds or results changes the files and makes $STATE/then what is due next.
+// odds or results changes the files and makes $STATE/then what is due next. STOP_AT=4 kills the script at the end of
+// the fourth command, which for one job is due.ts after it: due.ts, bun install, the job, due.ts, the tests.
 const DOCKER = `#!/usr/bin/env bash
 [[ "$1 $2 $3 $4 $5 $6 $7 $8 $9" == "compose run --rm -T dev timeout -k 60 1h" ]] ||
   { echo "unexpected: docker $*" >&2; exit 99; }
@@ -24,8 +25,10 @@ printf '%s: %s\\n' "$(basename "$PWD")" "$*" >> "$LOG"
 if [[ -n "\${FAIL_ON:-}" && "$*" == *"$FAIL_ON"* ]]; then exit "\${FAIL_WITH:-1}"; fi
 change() {
   [[ -n "\${UNCHANGED:-}" ]] && return
-  mkdir -p "data/weekends/2027-0$1"
-  echo "$2" >> "data/weekends/2027-0$1/$2.json"
+  if [[ -z "\${ONLY_TABLES:-}" ]]; then
+    mkdir -p "data/weekends/2027-0$1"
+    echo "$2" >> "data/weekends/2027-0$1/$2.json"
+  fi
   echo "$1 $2" >> public/data/races.json
 }
 case "$*" in
@@ -38,6 +41,7 @@ case "$*" in
   *weekend/news.ts*) change "$4" news ;;
   *"run test"*) [[ -z "\${DURING_TESTS:-}" ]] || bash -c "$DURING_TESTS" ;;
 esac
+if [[ "$(wc -l < "$LOG")" == "\${STOP_AT:-}" ]]; then kill -9 "$(cat "$STATE/pid")"; fi
 `;
 
 let dir: string;
@@ -100,7 +104,10 @@ const spawn = (command: string[], more: Record<string, string>) => {
   return { status, stdout, stderr, commands };
 };
 const auto = (args: string[] = [], more: Record<string, string> = {}) =>
-  spawn(["bash", at("app", SCRIPT), ...args], more);
+  spawn(
+    ["bash", "-c", 'echo $$ > "$STATE/pid"; exec bash "$@"', "-", at("app", SCRIPT), ...args],
+    more,
+  );
 
 /** The subjects of the commits on the remote's main, newest first. */
 const published = () => git("origin.git", "log", "--format=%s", "main").split("\n");
@@ -137,7 +144,7 @@ describe("auto.sh: what it does", () => {
       "public/data/races.json",
     ]);
     expect(git("origin.git", "log", "-1", "--format=%an <%ae>%n%b", "main")).toBe(
-      "Someone <someone@example.com>",
+      "Someone <someone@example.com>\nMade-by: scripts/weekend/auto.sh",
     );
     expect(changes()).toBe("");
     expect(runs().map((line) => line.replace(/^\S+/, "at"))).toEqual([
@@ -299,22 +306,41 @@ describe("auto.sh: what it pushes", () => {
 
   it("finishes what a stopped run left behind", () => {
     jobs("due", ["weather 1"]);
-    write("app", "data/weekends/2027-01/post_quali.json", "left\n");
-    writeFileSync(at("app/.weekend-unfinished.local"), "post_quali 1\n");
-    expect(auto().status).toBe(0);
-    expect(published()[0]).toBe("chore(data): round 1 post_quali, weather");
-    expect(publishedFiles()).toContain("data/weekends/2027-01/post_quali.json");
+    expect(auto([], { STOP_AT: "4" }).status).toBeNull();
+    expect(runs()).toHaveLength(1);
+    expect(published()).toEqual(["start"]);
+    jobs("due", ["post_quali 1"]);
+    const { status, stderr } = auto();
+    expect(stderr).toBe("");
+    expect(status).toBe(0);
+    expect(published()).toEqual(["chore(data): round 1 weather, post_quali", "start"]);
+    expect(publishedFiles()).toContain("data/weekends/2027-01/weather.json");
   });
 
   it("commits what a stopped run left when that is only the site's tables", () => {
-    jobs("due", []);
-    write("app", "public/data/races.json", "races\n1 weather\n");
+    jobs("due", ["weather 1"]);
+    expect(auto([], { STOP_AT: "4", ONLY_TABLES: "1" }).status).toBeNull();
     write("app", "data/weekends/2027-01/.weather.json.tmp", "half");
-    writeFileSync(at("app/.weekend-unfinished.local"), "weather 1\n");
+    jobs("due", []);
     const { status, stderr } = auto();
     expect(stderr).toBe("");
     expect(status).toBe(0);
     expect(publishedFiles()).toEqual(["public/data/races.json"]);
+  });
+
+  it.each([
+    ["merged", "--no-rebase"],
+    ["rebased", "--rebase"],
+  ])("pushes a waiting commit that a pull has %s", (_how, option) => {
+    jobs("due", ["weather 1"]);
+    auto([], { FAIL_ON: "run test" });
+    pushed("README.md", "new\n", "docs: readme");
+    git("app", "pull", "-q", "--no-edit", option, "origin", "main");
+    jobs("due", []);
+    const { status, stderr } = auto();
+    expect(stderr).toBe("");
+    expect(status).toBe(0);
+    expect(published()).toEqual(["chore(data): round 1 weather", "docs: readme", "start"]);
   });
 
   it("takes up the work after a run that was stopped in the middle of a rebase", () => {
@@ -406,8 +432,7 @@ describe("auto.sh: when it refuses", () => {
 
   it("does not rehearse on top of what a stopped run left", () => {
     jobs("due", ["weather 1"]);
-    write("app", "data/weekends/2027-01/post_quali.json", "left\n");
-    writeFileSync(at("app/.weekend-unfinished.local"), "post_quali 1\n");
+    auto([], { STOP_AT: "4" });
     const { status, stderr, commands } = auto(["--no-push"]);
     expect(status).toBe(1);
     expect(stderr).toContain("without --no-push");
@@ -421,9 +446,61 @@ describe("auto.sh: when it refuses", () => {
     refused("data/weekends/2027-01/news.json");
   });
 
-  it("does not publish other commits", () => {
+  it("does not publish what was changed by hand after a run that was stopped", () => {
+    jobs("due", ["weather 1"]);
+    auto([], { STOP_AT: "4" });
+    appendFileSync(at("app/public/data/races.json"), "by hand\n");
+    refused("public/data/races.json");
+    refused("not made by this script");
+  });
+
+  it("does not publish what a job had made when it was stopped halfway", () => {
+    jobs("due", ["weather 1"]);
+    auto([], { STOP_AT: "3" });
+    refused("data/weekends/2027-01/weather.json");
+    execFileSync("git", ["-C", at("app"), "stash", "-q", "-u"], { env: env() });
+    expect(auto().status).toBe(0);
+    expect(published()).toEqual(["chore(data): round 1 weather", "start"]);
+  });
+
+  it("does not publish what someone changes after the last job", () => {
+    jobs("due", ["weather 1"]);
+    const docker = `${DOCKER}[[ "$(wc -l < "$LOG")" != 4 ]] || echo mine >> public/data/races.json\n`;
+    writeFileSync(at("bin/docker"), docker);
+    const { status, stderr } = auto();
+    expect(status).toBe(1);
+    expect(stderr).toContain("not made by this script");
+    expect(published()).toEqual(["start"]);
+  });
+
+  it("does not publish other commits, also when they hold only race-weekend files", () => {
     commit("app", "src/x.ts", "x\n", "feat: x");
-    refused("src/x.ts");
+    refused("feat: x");
+    git("app", "reset", "-q", "--hard", "HEAD~");
+    commit("app", "public/data/races.json", "by hand\n", "chore(data): by hand");
+    refused("chore(data): by hand");
+  });
+
+  it("does not publish other files that were added to its commit", () => {
+    jobs("due", ["weather 1"]);
+    auto([], { FAIL_ON: "run test" });
+    write("app", "src/x.ts", "x\n");
+    git("app", "add", "-A");
+    git("app", "commit", "-q", "--amend", "--no-edit");
+    refused("chore(data): round 1 weather");
+  });
+
+  it("does not drop what someone changed while merging", () => {
+    jobs("due", ["weather 1"]);
+    auto([], { FAIL_ON: "run test" });
+    pushed("public/data/races.json", "other races\n", "chore(data): other");
+    expect(() => git("app", "pull", "-q", "--no-rebase", "origin", "main")).toThrow();
+    commit("app", "public/data/races.json", "both\n", "merge");
+    const { status, stderr } = auto();
+    expect(status).toBe(1);
+    expect(stderr).toContain("public/data/races.json");
+    expect(published()).toEqual(["chore(data): other", "start"]);
+    expect(git("app", "log", "-1", "--format=%s")).toBe("merge");
   });
 
   it("stops before the commit when the branch changed under it", () => {

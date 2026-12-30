@@ -16,8 +16,12 @@ OTHER_FILES=(. "${FILES[@]/#/:(exclude)}")
 LOCK=.weekend-lock.local
 RUNS=.weekend-runs.local              # one "<time> <job> <round>" per job done; due.ts reads it
 UNFINISHED=.weekend-unfinished.local  # there while files made here may not be committed; the jobs that made them
+MADE=.weekend-made.local              # those files as the jobs left them, "<hash> <file>" each
 UNPUSHED=.weekend-unpushed.local      # there while a commit made here may not be pushed
 REBASING=.weekend-rebase.local        # the commit that a rebase of this script started from
+
+# A line in every commit made here. Only those commits are pushed.
+MADE_BY="Made-by: scripts/weekend/auto.sh"
 
 usage() {
   cat >&2 <<END
@@ -62,6 +66,8 @@ do_jobs() {  # do_jobs LIST
       step "$job for round $round"
       code=0
       run_job "$job" "$round" || code=$?
+      # Before anything else: files that a run left without this note are not published.
+      if $PUSH; then made_files >"$MADE"; fi
       case "$code" in
         0)
           DONE=true
@@ -77,6 +83,28 @@ do_jobs() {  # do_jobs LIST
 }
 
 changed() { git status --porcelain --untracked-files=all -- "$@"; }
+
+made_files() {  # "<hash> <file>" of every changed race-weekend file
+  local entry file hash
+  git status --porcelain -z --untracked-files=all --no-renames -- "${FILES[@]}" |
+    while IFS= read -r -d '' entry; do
+      file="${entry:3}" hash=deleted
+      if [[ -e "$file" ]]; then hash="$(git hash-object -- "$file")" || return 1; fi
+      echo "$hash $file"
+    done
+}
+
+# The changed race-weekend files are what the jobs left, and not what a rehearsal or a person made of them.
+only_made_files() {
+  local files
+  files="$(made_files)" || return 1
+  if [[ ! -e "$MADE" || "$files" != "$(<"$MADE")" ]]; then
+    complain "these race-weekend files were not made by this script, or were changed since;" \
+      "commit and push them or put them away first:"
+    complain "$(changed "${FILES[@]}")"
+    return 1
+  fi
+}
 
 rebase_in_progress() {  # prints its folder
   local name dir
@@ -115,12 +143,16 @@ main_is_free() {
   fi
 }
 
-only_our_files() {  # only_our_files COMMIT: what would be pushed with it has no other files
-  local others
-  others="$(git log -m --format= --name-only "origin/main..$1" -- "${OTHER_FILES[@]}")" || return 1
-  if [[ -n "$others" ]]; then
-    complain "main has commits with other files that are not pushed; push them or move them to a branch first:"
-    complain "$others"
+only_our_commits() {  # only_our_commits COMMIT: what would be pushed with it was made here, and has no other files
+  local range="origin/main..$1" theirs amended merged
+  theirs="$(git log --no-merges --invert-grep -F --grep="$MADE_BY" --format='%h %s' "$range")" || return 1
+  amended="$(git log --no-merges -F --grep="$MADE_BY" --format='%h %s' "$range" -- "${OTHER_FILES[@]}")" || return 1
+  # The rebase drops a merge. That is right for one that git pull made, and loses what a person changed in it.
+  merged="$(git log --merges --remerge-diff --format= --name-only "$range")" || return 1
+  if [[ -n "$theirs$amended$merged" ]]; then
+    complain "main has commits that are not pushed and that this script did not make, or that were changed since;" \
+      "push them or move them to a branch first:"
+    printf '%s\n' "$theirs" "$amended" "$merged" | sed '/^$/d' >&2
     return 1
   fi
 }
@@ -131,7 +163,7 @@ sync() {
     complain "could not reach the remote repository"
     return 1
   fi
-  only_our_files HEAD || return 1
+  only_our_commits HEAD || return 1
   git rev-parse HEAD >"$REBASING" || return 1
   if ! git rebase -q origin/main; then
     undo_stopped_rebase || true
@@ -158,19 +190,20 @@ commit_files() {
   done
   touch "$UNPUSHED"
   # Everything staged: main_is_free has seen that there is nothing else.
-  git add -A -- "${there[@]}" && git commit -q -m "$(subject)" && rm -f "$UNFINISHED"
+  git add -A -- "${there[@]}" && git commit -q -m "$(subject)" -m "$MADE_BY" && rm -f "$UNFINISHED" "$MADE"
 }
 
 publish() {
   local tested
   step "publish"
   main_is_free || return 1
+  only_made_files || return 1
   if [[ -n "$(changed "${FILES[@]}")" ]]; then commit_files || return 1; fi
   if [[ "$(git rev-list --count origin/main..HEAD)" != 0 ]]; then
     sync || return 1
     # Pushed by its name: a commit that somebody makes here during the tests stays here.
     tested="$(git rev-parse HEAD)" || return 1
-    only_our_files "$tested" || return 1
+    only_our_commits "$tested" || return 1
     if ! in_app bun run test; then
       complain "the tests fail with the new files, so they are not pushed; the next run tries again"
       return 1
@@ -183,7 +216,7 @@ publish() {
   else
     echo "no file changed"
   fi
-  rm -f "$UNFINISHED" "$UNPUSHED"
+  rm -f "$UNFINISHED" "$MADE" "$UNPUSHED"
 }
 
 # A function, so that bash has read all of this file before the sync can change it.
@@ -216,17 +249,11 @@ main() {
   if $PUSH; then main_is_free || exit 1; fi
   local left
   left="$(changed "${FILES[@]}")"
-  # The note speaks for the files of that one run only, not for what a rehearsal or a person makes later.
-  if [[ -z "$left" ]]; then rm -f "$UNFINISHED"; fi
+  # The notes speak for the files of that one run only.
+  if [[ -z "$left" ]]; then rm -f "$UNFINISHED" "$MADE"; fi
   if $PUSH; then
-    if [[ -z "$left" ]]; then
-      sync || exit 1
-    elif [[ ! -e "$UNFINISHED" ]]; then
-      complain "these race-weekend files were not made by this script; commit them or put them away first:"
-      complain "$left"
-      exit 1
-    fi
-    touch "$UNFINISHED"
+    if [[ -z "$left" ]]; then sync || exit 1; else only_made_files || exit 1; fi
+    touch "$UNFINISHED" "$MADE"
   elif [[ -e "$UNFINISHED" ]]; then
     complain "a run was stopped before it could commit these files; run this without --no-push first:"
     complain "$left"
