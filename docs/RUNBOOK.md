@@ -188,6 +188,7 @@ After the results:
 | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | `PITWALL_DATA_TOKEN is not set`, `… PITWALL_DATA_TOKEN may have expired`   | Make a new token and store it as the secret ("Automatic runs on GitHub").                                                    |
 | `… is not the file that this script knows`                                 | The archive in `pitwall-data` was changed. Put the old one back, or change its name and checksum in `scripts/weekend/ci.sh`. |
+| `could not install the packages`                                           | Three tries failed, so the package registry is probably down. The next run tries again.                                      |
 | `the new files are pushed, but the Pages workflow could not be started: …` | Actions, `pages`, Run workflow.                                                                                              |
 | A message of `auto.sh` or of a step                                        | The tables below. Files that were not pushed are gone with the run, so skip what they say about cleaning up a clone.         |
 
