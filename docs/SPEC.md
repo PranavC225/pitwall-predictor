@@ -113,7 +113,7 @@ The model scores each driver in each race, then turns the scores into win and po
 | Conditions | Rain chance, air and track temperature, wind | Depends on stage |
 | Reliability | Team DNF rate, power-unit maker | 2026 only |
 | This weekend | Grid, gap to pole, practice long runs, sprint result | Current weekend |
-| News nudge | Upgrades, grid penalties, driver changes | Current race only |
+| News nudge | Upgrades, grid penalties, driver changes, and who gains from a rival's bad news | Current race only |
 
 **Era weighting.** Rows from 2026 carry full weight, 2022–2025 less, 2018–2021 least. Start with 1.0 / 0.3 / 0.1, then tune the weights on a walk-forward test over late-2026 races. The weights are relative to the season being predicted: 1.0 for its regulation era, 0.3 for the era before, 0.1 for the one before that. So for a 2025 race, 2022–2025 rows weigh 1.0 and 2018–2021 rows 0.3. Before 2023 only Jolpica results exist (no laps or weather), so older seasons feed only the driver-skill, experience and track features.
 
@@ -158,6 +158,10 @@ Decision: the simulator does not replace r3 at any stage. It is used for what-if
 - **Every other 2027 track:** OpenF1 data from 2023 or 2024 onward, and Jolpica results back to 2018.
 
 **News nudge.** An LLM reads news items (Perplexity results in the Lovable app, F1 news feeds for the static site) and pulls out structured events: team, race, type (upgrade, penalty, reliability, driver change), size (small, medium, large), confidence and source link. Each event shifts that team's pace score by a bounded amount. The app shows base odds and news-adjusted odds side by side and scores both, which turns "does news help?" into something you can measure. Each story counts once, however many reports of it are stored, and made-up sample items never count.
+
+**Who gains from a rival's bad news (static site, PRA-60).** For a story that is bad news, the model also names up to three drivers or teams who gain and how much (small, medium, large). It picks them from the race's drivers in the order of their latest base odds. The code checks the names, never lets a gain be larger than the story itself, and counts each gain as half of what a story of that size would do (`NEWS_GAIN_SHARE` in `src/lib/model.ts`). The half is an assumption, not a fitted number. The limit per factor and driver stays. The list is stored on the story as `helps` in the round's `news.json`, not as news of the rival. The Lovable app's news job does not ask for it.
+
+**Penalties after qualifying (PRA-60).** The after-qualifying odds use the official grid, which already has the grid penalties in it. A story of type `penalty` therefore moves the "with news" odds only before qualifying, for the driver and for those who gain. After it, the pages still show the story and mark it as not counted.
 
 **Strategy what-ifs (built 23 December 2026).** The strategy lab and `POST /api/public/simulate` run the race simulator, ported to TypeScript (`src/lib/sim-engine.ts`), on per-race settings that `python -m pitwall_model sim-export` writes to `data/sim/<season>-<round>-<stage>.json` (pace, team, grid or qualifying score per driver; circuit wear, pit loss, safety-car hazard; the pool of past strategies). `data/sim/fixtures/parity.json` holds the Python engine's odds on two fixed races, and `src/test/sim-engine.test.ts` checks the port matches them within Monte Carlo error.
 

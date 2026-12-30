@@ -90,7 +90,7 @@ To make the token: GitHub, your profile picture, Settings, Developer settings, P
 
 The workflow pushes to this repo with the token GitHub gives each run, so your token needs no write access.
 
-**Try it.** Actions, Race weekend, Run workflow, and leave the box "Only check the setup" ticked. It says what is due and fetches the private data, and changes nothing. If it is green, the data token works. To do what is due at once instead of at the next full run, take the tick out.
+**Try it.** Actions, Race weekend, Run workflow, and leave the box "Only check the setup" ticked. It says what is due, fetches the private data and asks the news model about one made-up story, and changes nothing. If it is green and has no warning about the news key, both secrets work. To do what is due at once instead of at the next full run, take the tick out.
 
 **Another news model.** Set the repository variables `NEWS_LLM_BASE_URL` and `NEWS_LLM_MODEL` (the tab next to the secrets), and put that provider's key in `NEWS_LLM_API_KEY`. The provider must take OpenAI-style chat requests with a JSON schema.
 
@@ -188,6 +188,7 @@ After the results:
 | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | `PITWALL_DATA_TOKEN is not set`, `… PITWALL_DATA_TOKEN may have expired`   | Make a new token and store it as the secret ("Automatic runs on GitHub").                                                    |
 | `… is not the file that this script knows`                                 | The archive in `pitwall-data` was changed. Put the old one back, or change its name and checksum in `scripts/weekend/ci.sh`. |
+| `the news model did not answer as it should: …`                            | The line above it says why: a wrong key, a wrong model name, or an answer the site cannot use. Try again, or another model.  |
 | `the new files are pushed, but the Pages workflow could not be started: …` | Actions, `pages`, Run workflow.                                                                                              |
 | A message of `auto.sh` or of a step                                        | The tables below. Files that were not pushed are gone with the run, so skip what they say about cleaning up a clone.         |
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The steps of .github/workflows/race-weekend.yml, which runs auto.sh without a computer at home (docs/RUNBOOK.md).
 #   scripts/weekend/ci.sh due      say whether anything is due; output due=true or due=false
+#   scripts/weekend/ci.sh news     ask the news model one question, to see that the key and the model's name are right
 #   scripts/weekend/ci.sh history  fetch the 2018-2026 data that the model needs from the private repository
 #   scripts/weekend/ci.sh run      do what is due, push it, deploy the site; output keep_notes=true when all is pushed
 # Only for GitHub Actions: it writes over .env.local. Anywhere else, run auto.sh.
@@ -27,18 +28,27 @@ three_times() {
   return 1
 }
 
+no_news_key() { echo "::warning::NEWS_LLM_API_KEY is not set, so no news is fetched (docs/RUNBOOK.md)"; }
+
 due() {
   if [[ -n "${NEWS_LLM_API_KEY:-}" ]]; then
     (umask 077 && printf '%s\n' "NEWS_LLM_BASE_URL=$NEWS_LLM_BASE_URL" "NEWS_LLM_MODEL=$NEWS_LLM_MODEL" \
       "NEWS_LLM_API_KEY=$NEWS_LLM_API_KEY" >.env.local)
   else
-    echo "::warning::NEWS_LLM_API_KEY is not set, so no news is fetched (docs/RUNBOOK.md)"
+    no_news_key
   fi
   docker compose run --rm -T dev timeout -k 60 1h bun install --frozen-lockfile </dev/null
   local list
   list="$(bash "$AUTO" --dry-run)" || fail "could not work out what is due"
   echo "$list"
   if [[ "$list" == "nothing is due" ]]; then output due=false; else output due=true; fi
+}
+
+# After due, which writes the settings.
+news() {
+  if [[ -z "${NEWS_LLM_API_KEY:-}" ]]; then no_news_key; return 0; fi
+  docker compose run --rm -T dev timeout -k 60 1h bun scripts/weekend/news-check.ts </dev/null ||
+    fail "the news model did not answer as it should: look at NEWS_LLM_API_KEY and the model's name (docs/RUNBOOK.md)"
 }
 
 history() {
@@ -92,6 +102,6 @@ export UID GID
 GID="$(id -g)"
 
 case "${1:-}" in
-  due | history | run) "$1" ;;
-  *) echo "usage: $0 due | history | run" >&2; exit 2 ;;
+  due | news | history | run) "$1" ;;
+  *) echo "usage: $0 due | news | history | run" >&2; exit 2 ;;
 esac
