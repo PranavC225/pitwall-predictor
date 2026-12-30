@@ -252,6 +252,28 @@ describe("static backend on synthetic tables", () => {
     ]);
   });
 
+  it("names Open-Meteo as the source of a real forecast, not of placeholders", async () => {
+    const day = (session: string, is_sample: boolean) => ({
+      id: session,
+      race_id: "r1",
+      session,
+      rain_prob: 0.2,
+      air_temp_c: 20,
+      track_temp_c: 30,
+      wind_kph: 10,
+      humidity: 0.5,
+      is_sample,
+    });
+    const weather = [day("saturday", true), day("sunday", false)];
+    const { weather: rows } = await createStaticBackend(
+      fromTables({ circuits, races: [race("r1", 2027, 1)], weather }),
+    ).race(1);
+    expect(rows.map((w) => [w.session, w.source])).toEqual([
+      ["saturday", undefined],
+      ["sunday", "open-meteo"],
+    ]);
+  });
+
   it("throws notFound for a round the season lacks", async () => {
     await expect(backend.race(9)).rejects.toSatisfy(isNotFound);
   });

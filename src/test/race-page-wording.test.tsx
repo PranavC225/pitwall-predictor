@@ -51,6 +51,19 @@ describe("the weather card", () => {
     expect(screen.queryByText(/not a forecast/)).toBeNull();
   });
 
+  it("credits Open-Meteo, with its licence, next to a forecast that comes from there", () => {
+    const forecast: WeatherRow = { ...day("sunday", 0.02, false), source: "open-meteo" };
+    render(<WeatherCard weather={[forecast]} climatology={0.02} />);
+    const href = (name: string) => screen.getByRole("link", { name }).getAttribute("href");
+    expect(href("Open-Meteo")).toBe("https://open-meteo.com/");
+    expect(href("CC BY 4.0")).toBe("https://creativecommons.org/licenses/by/4.0/");
+  });
+
+  it("credits nobody for weather without a source", () => {
+    render(<WeatherCard weather={[day("sunday", 0.02, false)]} climatology={0.02} />);
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
   it("draws the rain cloud only when rain is a real possibility", () => {
     const { container } = render(
       <WeatherCard
