@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { pointsFor } from "@/lib/results-core";
-import { HIR, LINEUP, LINEUP_TEAMS } from "./lineup";
+import { HIR, LINEUP, LINEUP_TEAMS, SWAPPED } from "./lineup";
 
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
@@ -114,6 +114,15 @@ describe("POST /api/admin/results", () => {
       p_sprint: b.sprint,
     });
     expect(mocks.runPredict).toHaveBeenCalledWith("race-1", { laterScored: true });
+  });
+
+  it("does not store a line-up driver named for another team as a reserve", async () => {
+    const res = await handleResults(request({ ...weekend(), reserves: SWAPPED }));
+    expect(res.status).toBe(200);
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      "ingest_results",
+      expect.objectContaining({ p_reserves: [] }),
+    );
   });
 
   it("answers 500 when storing fails, and does not re-score", async () => {

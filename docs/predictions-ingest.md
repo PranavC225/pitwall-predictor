@@ -17,7 +17,7 @@ The Python model (`actors/f1-model`) sends its odds to the app as JSON, one POST
 | `model_version` | string | `pitwall-model/<feature round>@<git commit>`, e.g. `pitwall-model/r3@7d38484`. |
 | `generated_at` | string | When the odds were computed, RFC 3339 in UTC, e.g. `2027-03-09T06:00:00Z`. |
 | `drivers` | array | One entry per driver entered for the race: the season line-up, with any reserve in place of the driver he replaces. |
-| `reserves` | array, optional | The drivers in `drivers` who are not on the season line-up, with their name, team and number. See Reserves below. |
+| `reserves` | array, optional | The drivers in `drivers` who are not on the season line-up, or who drive for another team than their line-up team, with their name, team and number. See Reserves below. |
 
 Each entry in `drivers`:
 
@@ -79,7 +79,7 @@ The numbers only show the format; they are not predictions. A real request lists
 
 ### Reserves
 
-`reserves` names every driver in the request who is not on the season line-up: a reserve standing in for a line-up driver of his team that weekend. It is left out when no reserve drives.
+`reserves` names every driver in the request who is not on the season line-up: a reserve standing in for a line-up driver of his team that weekend. It also names a line-up driver who drives for another team than his line-up team that weekend, for example after two teams swap drivers during the season. It is left out when there is neither.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -94,7 +94,7 @@ The numbers only show the format; they are not predictions. A real request lists
 ]
 ```
 
-**Where the drivers come from.** `pre_season` always sends the season line-up (`actors/f1-model/lineup_2027.csv`). From race week on, the sender uses the weekend's entry list from OpenF1 once it exists: the drivers of Qualifying for `post_quali`; for `race_week`, the latest of Qualifying, Sprint Qualifying, Sprint, Practice 3 and Practice 2, and the season line-up, with a printed warning, until OpenF1 has one (usually the case on a Monday). Practice 1 is never used, since teams lend seats to rookies there. A driver not on the season line-up is a reserve of the team whose line-up drivers share his OpenF1 team name.
+**Where the drivers come from.** `pre_season` always sends the season line-up (`actors/f1-model/lineup_2027.csv`). From race week on, the sender uses the weekend's entry list from OpenF1 once it exists: the drivers of Qualifying for `post_quali`; for `race_week`, the latest of Qualifying, Sprint Qualifying, Sprint, Practice 3 and Practice 2, and the season line-up, with a printed warning, until OpenF1 has one (usually the case on a Monday). Practice 1 is never used, since teams lend seats to rookies there. A driver's team is the line-up team of the same name as his OpenF1 team; if no line-up team has that name, it is the team of the line-up drivers entered under it. If those drivers belong to more than one team, the sender stops and sends nothing. A line-up driver without an OpenF1 team keeps his line-up team.
 
 ## Factor names and labels
 
@@ -138,19 +138,19 @@ The app accepts a request only if every rule holds. On any failure it stores not
 
 1. The body is valid against `docs/predictions-ingest.schema.json`.
 2. `season` and `round` name an existing race in `races`.
-3. **Line-up:** every driver in `drivers` appears once and is either on the season's line-up or named in `reserves`. Each team has exactly two drivers, a reserve counting for the team `reserves` gives him; so a line-up driver may be missing only when a reserve of his team stands in. Every driver in `reserves` is in `drivers`, is not on the season line-up, names a team on it, and is listed once. For 2027 the line-up is `actors/f1-model/lineup_2027.csv`, which the app's `drivers` table matches.
+3. **Line-up:** every driver in `drivers` appears once and is either on the season's line-up or named in `reserves`. Each team has exactly two drivers, a driver counting for the team `reserves` gives him, else for his line-up team; so a line-up driver may be missing only when another driver has his seat. Every driver in `reserves` is in `drivers`, names a team on the season line-up, is not on the line-up for that same team, and is listed once. For 2027 the line-up is `actors/f1-model/lineup_2027.csv`, which the app's `drivers` table matches.
 4. **Probabilities:** each `p_win` and `p_podium` is strictly between 0 and 1.
 5. **Win sums to 1:** the sum of `p_win` over the drivers is 1, within 1e-6.
 6. **Podium sums to 3:** the sum of `p_podium` over the drivers is 3, within 1e-6.
 7. **Podium covers win:** each driver's `p_podium` is at least their `p_win`, within 1e-9. The model guarantees this; finishing first is a podium.
 8. **Factors:** each factor's `contribution` equals `value × weight`, within 1e-6. A driver's factor names are unique.
 
-Rules 3 to 8 are beyond what JSON Schema can express, so the app checks them in code. Rule 7 was added on top of the requested rules. Rule 3 took its reserve form on 18 December 2026.
+Rules 3 to 8 are beyond what JSON Schema can express, so the app checks them in code. Rule 7 was added on top of the requested rules. Rule 3 took its reserve form on 18 December 2026, and has let a line-up driver drive for another team since 30 December 2026.
 
 ## What the app stores
 
 - **Replacement:** a valid request replaces the stored predictions for its race and stage, with `variant` = `base`, in one transaction. The `news` variant stays the app's own: the app clears it in the same transaction, then refreshes the whole race in a second all-or-nothing step: a news variant for every stage the model has sent (the capped news adjustment added in log-odds, then renormalised so win sums to 1 and podium to 3) and the race's scores. Once a race has model odds at any stage, the app removes its built-in placeholder odds and creates no more for it; stages the model has not sent show when their odds are due.
-- **Reserves:** before the predictions, each driver in `reserves` whose `driver_code` the app does not know is added to `drivers` as a reserve of the team named (`full_name`, `driver_number`, the team's id, marked as a reserve). A known reserve is reused, with his number updated. A reserve never joins the season line-up.
+- **Reserves:** before the predictions, each driver in `reserves` whose `driver_code` the app does not know is added to `drivers` as a reserve of the team named (`full_name`, `driver_number`, the team's id, marked as a reserve). A known reserve is reused, with his number updated. A reserve never joins the season line-up. A line-up driver named in `reserves` is not stored again: he keeps his line-up team in `drivers`, so the site goes on showing him under it.
 - **Predictions:** one `predictions` row per driver, with `driver_id` looked up by `driver_code`, and `model_version` and `generated_at` from the request.
 - **Factors:** one `prediction_factors` row per factor, with `factor`, `value`, `weight`, `contribution`, `raw_value` and `field_mean`.
 - **Responses:**

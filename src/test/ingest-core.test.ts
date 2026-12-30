@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { factorLabel, isKnownFactor } from "@/lib/format";
 import { bearerToken, validateIngest } from "@/lib/ingest-core";
-import { HIR, LINEUP, LINEUP_TEAMS } from "./lineup";
+import { HIR, LINEUP, LINEUP_TEAMS, SWAPPED } from "./lineup";
 
 const ctx = { raceFound: true, lineup: LINEUP_TEAMS };
 
@@ -91,6 +91,21 @@ describe("prediction ingest validation", () => {
     ]);
     const withReserve = { ...b, reserves: [HIR] };
     expect(validateIngest(withReserve, ctx)).toEqual({ ok: true, data: withReserve });
+  });
+
+  it("rule 3: a line-up driver named for another team counts for that team", () => {
+    const swap = { ...body(), reserves: SWAPPED };
+    expect(validateIngest(swap, ctx)).toEqual({ ok: true, data: swap });
+    // Only one of the two named: his new team has three drivers and his own has one.
+    expect(errorsOf({ ...body(), reserves: [SWAPPED[1]] })).toEqual([
+      "Rule 3 (line-up): Racing Bulls has 1 driver (LIN), not two.",
+      "Rule 3 (line-up): Red Bull Racing has 3 drivers (HAD, LAW, VER), not two.",
+    ]);
+    // A reserve may take the seat he left.
+    const b = body();
+    b.drivers.find((d) => d.driver_code === "HAD")!.driver_code = "HIR";
+    const left = { ...b, reserves: [SWAPPED[1]!, { ...HIR, team: "Racing Bulls" }] };
+    expect(validateIngest(left, ctx)).toEqual({ ok: true, data: left });
   });
 
   it("rule 3: a reserve must drive, be off the line-up, name a line-up team, be listed once", () => {

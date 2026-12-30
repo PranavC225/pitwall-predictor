@@ -15,7 +15,8 @@ DOCS = Path(os.environ.get('PITWALL_DOCS', '../../docs'))
 DATA = Path(os.environ.get('PITWALL_DATA', 'data'))
 LINEUP = pd.DataFrame({'driver_id': ['d1', 'd2', 'd3', 'd4'], 'driver_code': ['DAA', 'DBB', 'DCC', 'DDD'],
                        'driver_number': [1, 2, 3, 4], 'constructor_id': ['red', 'red', 'blue', 'blue'],
-                       'team': ['Red', 'Red', 'Blue', 'Blue']})
+                       'team': ['Red', 'Red', 'Blue', 'Blue'],
+                       'full_name': ['Ada Aa', 'Bo Bb', 'Cy Cc', 'Di Dd']})
 TEAMS = entries.teams(LINEUP)
 RACE_ID = '2027-05-alpha'
 RES = {'driver_code': 'RES', 'full_name': 'Rae Serve', 'team': 'Blue', 'driver_number': 45}
@@ -70,6 +71,63 @@ def test_the_line_up_rule_catches(codes, reserves, expected):
 ])
 def test_a_bad_reserve_entry_is_caught(reserve, used, expected):
     assert any(expected in e for e in entries.reserve_errors([reserve], used, TEAMS, 3))
+
+
+def moved(code: str, team: str, number: int) -> dict:
+    name = LINEUP.set_index('driver_code').loc[code, 'full_name']
+    return {'driver_code': code, 'full_name': name, 'team': team, 'driver_number': number}
+
+
+SWAP = [moved('DBB', 'Blue', 12), moved('DCC', 'Red', 13)]
+
+
+def test_a_line_up_driver_may_drive_for_another_team():
+    codes = ['DAA', 'DBB', 'DCC', 'DDD']
+    assert entries.lineup_errors(codes, SWAP, TEAMS, 3) == []
+    assert entries.reserve_errors(SWAP, set(codes), TEAMS, 3) == []
+    # One of the two alone leaves three drivers in one team and one in the other; the one who moved is not missing.
+    assert entries.lineup_errors(codes, SWAP[:1], TEAMS, 3) == [
+        'rule 3: Blue has 3 drivers (DBB, DCC, DDD), not 2', 'rule 3: Red has 1 drivers (DAA), not 2']
+
+
+# OpenF1's name for a team is the line-up's, or one only OpenF1 uses ('Blue Team').
+@pytest.mark.parametrize('red,blue', [('Red', 'Blue'), ('Red', 'Blue Team'), ('Red Racing', 'Blue')])
+def test_two_drivers_who_swap_teams_are_entered_for_the_new_ones(tmp_path, red, blue):
+    drivers = [(11, 'DAA', red), (12, 'DBB', blue), (13, 'DCC', red), (14, 'DDD', blue)]
+    out = write_openf1(tmp_path, {'Qualifying': drivers})
+    entered, reserves, note = entries.entry_list(out, RACE_ID, 'post_quali', LINEUP, {})
+    assert reserves == SWAP
+    assert entered['driver_id'].tolist() == ['d1', 'd2', 'd3', 'd4']
+    assert entered['constructor_id'].tolist() == ['red', 'blue', 'red', 'blue']
+    assert note == ('entry list from OpenF1 (Qualifying); not in the season team: DBB (Bo Bb, Blue), '
+                    'DCC (Cy Cc, Red)')
+
+
+def test_a_reserve_takes_the_seat_of_a_driver_who_moved(tmp_path):
+    # DCC moves to Red in place of DBB, who is out; RES drives DCC's car.
+    drivers = [(11, 'DAA', 'Red'), (13, 'DCC', 'Red'), (45, 'RES', 'Blue'), (14, 'DDD', 'Blue')]
+    out = write_openf1(tmp_path, {'Qualifying': drivers})
+    entered, reserves, note = entries.entry_list(out, RACE_ID, 'post_quali', LINEUP, {})
+    assert reserves == [SWAP[1], RES]
+    assert entered['constructor_id'].tolist() == ['red', 'red', 'blue', 'blue']
+    assert note.endswith('(Qualifying); reserves: RES (Rae Serve, Blue); not in the season team: DCC (Cy Cc, Red)')
+    codes = entered['driver_code'].tolist()
+    assert entries.lineup_errors(codes, reserves, TEAMS, 3) + entries.reserve_errors(reserves, set(codes), TEAMS, 3) == []
+
+
+def test_a_line_up_driver_without_an_openf1_team_keeps_his_own(tmp_path):
+    drivers = [(11, 'DAA', 'Red'), (12, 'DBB', 'Red'), (13, 'DCC', 'Blue'), (14, 'DDD', None)]
+    out = write_openf1(tmp_path, {'Qualifying': drivers})
+    entered, reserves, _ = entries.entry_list(out, RACE_ID, 'post_quali', LINEUP, {})
+    assert reserves == [] and entered['constructor_id'].tolist() == ['red', 'red', 'blue', 'blue']
+
+
+def test_two_team_names_nobody_can_tell_apart_stop(tmp_path):
+    # Both teams have a new name and two drivers swapped: nothing says which name is which team.
+    drivers = [(11, 'DAA', 'X'), (12, 'DBB', 'Y'), (13, 'DCC', 'X'), (14, 'DDD', 'Y')]
+    out = write_openf1(tmp_path, {'Qualifying': drivers})
+    with pytest.raises(ValueError, match="OpenF1's team 'X' is not a line-up team, and its drivers DAA, DCC"):
+        entries.entry_list(out, RACE_ID, 'post_quali', LINEUP, {})
 
 
 def test_race_week_falls_back_to_the_season_line_up_with_a_warning(tmp_path):

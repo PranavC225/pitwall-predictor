@@ -98,14 +98,17 @@ export function applyModelRequests(
   };
 
   // store_reserves: a new driver gets the column defaults, a known reserve only the number.
+  // A line-up driver named for another team drives for it that weekend; his row stays.
   const storeReserves = (round: number, reserves: Reserve[] = []) => {
     for (const r of reserves) {
       const team = out.teams.find((t) => t.name === r.team);
       if (!team)
         throw new Error(`round ${round}: reserve ${r.driver_code}: no team named ${r.team}`);
       const have = driverByCode.get(r.driver_code);
-      if (have && !have.is_reserve)
+      if (have && !have.is_reserve) {
+        if (have.team_id !== team.id) continue;
         throw new Error(`round ${round}: reserve ${r.driver_code} is on the season line-up`);
+      }
       driverByCode.set(
         r.driver_code,
         have

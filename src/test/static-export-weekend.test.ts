@@ -18,7 +18,7 @@ import {
 import { STATIC_TABLES } from "@/lib/data/static";
 import { checkWeekend, readWeekends, type Weekend } from "@/lib/data/weekends";
 import { pointsFor, type ResultEntry, type ResultsBody } from "@/lib/results-core";
-import { HIR } from "./lineup";
+import { HIR, SWAPPED } from "./lineup";
 
 // Race weekends on the static site (docs/work/PRA-59-static-race-weekends.md, AC-1 to AC-6).
 const BACKUP = path.resolve("data/app-export/2026-12-18");
@@ -249,6 +249,20 @@ describe.skipIf(!existsSync(BACKUP) || !existsSync(REQUESTS))("weekend folders",
     expect(
       out.predictions.filter((p) => p.driver_id === hir).map((p) => `${p.stage} ${p.variant}`),
     ).toHaveLength(2);
+  });
+
+  it("leave a line-up driver in his season team when a weekend names him for another", () => {
+    const files = { post_quali: request(1, "post_quali"), results: results(1) };
+    const moved = {
+      post_quali: { ...files.post_quali, reserves: SWAPPED },
+      results: { ...files.results, reserves: SWAPPED },
+    };
+    // Same drivers, odds and results as without the names: only the check of the teams differs.
+    expect(run(weekend(1, moved))).toEqual(run(weekend(1, files)));
+    const own = { ...SWAPPED[0]!, team: "Red Bull Racing" };
+    expect(() => run(weekend(1, { results: { ...files.results, reserves: [own] } }))).toThrow(
+      "reserve HAD is on the season line-up",
+    );
   });
 
   it("store the forecast in place of the placeholder weather", () => {

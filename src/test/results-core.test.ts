@@ -5,7 +5,7 @@ import {
   validateResults,
   type ResultEntry,
 } from "@/lib/results-core";
-import { HIR, LINEUP, LINEUP_TEAMS } from "./lineup";
+import { HIR, LINEUP, LINEUP_TEAMS, SWAPPED } from "./lineup";
 
 const ctx = { raceFound: true, isSprint: false, lineup: LINEUP_TEAMS };
 const sprintCtx = { ...ctx, isSprint: true };
@@ -89,6 +89,14 @@ describe("results ingest validation", () => {
     const twice = body();
     twice.race[1]!.driver_code = twice.race[0]!.driver_code;
     expect(errorsOf(twice)[0]).toBe("Rule 4 (line-up, race): repeated: ALB.");
+  });
+
+  it("rule 4: a line-up driver named for another team counts for it in both lists", () => {
+    const swap = { ...sprintBody(), reserves: SWAPPED };
+    expect(validateResults(swap, sprintCtx)).toEqual({ ok: true, data: swap });
+    expect(errorsOf({ ...body(), reserves: [{ ...SWAPPED[0], team: "Red Bull Racing" }] })).toEqual(
+      ["Rule 4 (line-up): reserve HAD is on the season line-up."],
+    );
   });
 
   it("rule 5: classified positions are unique and start at 1; a gap is allowed", () => {

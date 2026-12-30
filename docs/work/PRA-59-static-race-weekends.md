@@ -39,6 +39,7 @@ Before round 1
 
 - [x] AC-14: A command compares `calendar_2027.csv` and `lineup_2027.csv` with Jolpica and lists every difference. It says so when Jolpica has no 2027 data yet.
 - [ ] AC-15: A rehearsal of a whole weekend (race week, qualifying, results with a reserve and a sprint, export, static build, browser check) passes in a scratch copy. No rehearsal output is committed.
+- [x] AC-16 (added after the first rehearsal stopped on it): A line-up driver who drives for another team that weekend is sent and stored with the team he drove for. His season line-up entry does not change. Team names the sender cannot match to one line-up team stop it.
 
 Out of scope: installing a cron job or a GitHub Actions workflow (documented, Pranav installs one), pushing or merging this branch, `replay-export` and `quali-export` after each round, a newer backup of the Lovable app, live timing during sessions.
 

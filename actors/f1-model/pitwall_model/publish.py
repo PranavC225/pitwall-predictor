@@ -47,7 +47,7 @@ def load_schema(docs: Path) -> dict[str, Any]:
 
 
 def load_lineup(path: Path) -> pd.DataFrame:
-    return pd.read_csv(path)[['driver_id', 'driver_code', 'driver_number', 'constructor_id', 'team']]
+    return pd.read_csv(path)[['driver_id', 'driver_code', 'full_name', 'driver_number', 'constructor_id', 'team']]
 
 
 def load_calendar(path: Path) -> pd.DataFrame:
