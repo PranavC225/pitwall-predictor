@@ -26,6 +26,7 @@ import pandas as pd
 from jsonschema import Draft202012Validator, FormatChecker
 
 from . import backtest, entries, features
+from .entries import NotOutYet
 
 STAGES = features.STAGES
 TOP_FACTORS = 5
@@ -36,10 +37,6 @@ NOT_OUT_YET = 75  # exit code: the collector does not have the session yet, try 
 LOCAL_HOSTS = {'localhost', '127.0.0.1', '::1'}
 # Names this sender honestly; Cloudflare in front of the app refuses Python's default (error 1010).
 USER_AGENT = 'pitwall-model-publisher/1.0 (+https://github.com/PranavC225/pitwall-predictor)'
-
-
-class NotOutYet(ValueError):
-    """The collector's data has no row of a session this needs yet."""
 
 
 def load_schema(docs: Path) -> dict[str, Any]:

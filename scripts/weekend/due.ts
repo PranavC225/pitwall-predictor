@@ -1,27 +1,34 @@
 // Says what auto.sh has to do now: one "<job> <round>" per line, in the order to do it (src/lib/data/due.ts). Changes
-// nothing. Runs in the dev container:
-//   docker compose run --rm dev bun scripts/weekend/due.ts [--now TIME]
+// nothing. With --late it says which races start before long and have no post_quali odds: one round number per line.
+// Runs in the dev container:
+//   docker compose run --rm dev bun scripts/weekend/due.ts [--late] [--now TIME]
 import { existsSync, readFileSync } from "node:fs";
-import { due, parseRuns } from "../../src/lib/data/due";
+import { due, parseRuns, withoutOdds, type DueInput } from "../../src/lib/data/due";
 import { parseSchedule } from "../../src/lib/data/schedule";
 import { newsConfig } from "../../src/lib/data/weekend-news";
 import { STORE_PATHS } from "../../src/lib/data/weekend-store";
 import { readWeekendFolders, weekendDir } from "../../src/lib/data/weekends";
-import { main, readNow, SEASON } from "./run";
+import { main, readDue, SEASON } from "./run";
 
 /** auto.sh writes this one. */
 const RUNS = ".weekend-runs.local";
 
-const now = readNow("due.ts [--now TIME]");
+const { now, late } = readDue("due.ts [--late] [--now TIME]");
 
 await main(() => {
   const { rounds } = parseSchedule(JSON.parse(readFileSync(STORE_PATHS.schedule, "utf8")));
   const folders = new Map(
     readWeekendFolders(STORE_PATHS.weekends).map(({ dir, files }) => [dir, files]),
   );
+  const stored: DueInput["stored"] = (job, round) =>
+    job in (folders.get(weekendDir(SEASON, round)) ?? {});
+  if (late) {
+    for (const round of withoutOdds({ rounds, stored, now })) console.log(round);
+    return;
+  }
   const jobs = due({
     rounds,
-    stored: (job, round) => job in (folders.get(weekendDir(SEASON, round)) ?? {}),
+    stored,
     lastRun: parseRuns(existsSync(RUNS) ? readFileSync(RUNS, "utf8") : "", now),
     now,
   });

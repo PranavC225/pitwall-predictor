@@ -43,11 +43,14 @@ function readLine<T extends NonNullable<ParseArgsConfig["options"]>>(usage: stri
   }
 }
 
-/** [--now TIME], for a command that changes nothing. */
-export function readNow(usage: string): Date {
-  const { values, positionals, refuse, time } = readLine(usage, { now: { type: "string" } });
+/** [--late] [--now TIME], for due.ts, which changes nothing. */
+export function readDue(usage: string): { now: Date; late: boolean } {
+  const { values, positionals, refuse, time } = readLine(usage, {
+    now: { type: "string" },
+    late: { type: "boolean", default: false },
+  });
   if (positionals.length > 0) refuse(`${positionals.join(" ")}: takes no files`);
-  return time(values.now);
+  return { now: time(values.now), late: values.late };
 }
 
 /**

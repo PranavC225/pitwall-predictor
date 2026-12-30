@@ -37,7 +37,8 @@ due() {
   else
     no_news_key
   fi
-  docker compose run --rm -T dev timeout -k 60 1h bun install --frozen-lockfile </dev/null
+  three_times docker compose run --rm -T dev timeout -k 60 1h bun install --frozen-lockfile </dev/null ||
+    fail "could not install the packages"
   local list
   list="$(bash "$AUTO" --dry-run)" || fail "could not work out what is due"
   echo "$list"

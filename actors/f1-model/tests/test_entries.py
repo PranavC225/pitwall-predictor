@@ -146,7 +146,7 @@ def test_practice_1_is_never_the_entry_list(tmp_path):
 
 def test_post_quali_needs_the_qualifying_entry_list(tmp_path):
     out = write_openf1(tmp_path, {'Practice 2': REGULAR})
-    with pytest.raises(ValueError, match='OpenF1 has no Qualifying entry list'):
+    with pytest.raises(entries.NotOutYet, match='OpenF1 has no Qualifying entry list'):  # try again, no failure
         entries.entry_list(out, RACE_ID, 'post_quali', LINEUP, {})
 
 

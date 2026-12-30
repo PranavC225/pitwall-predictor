@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { due, parseRuns, type DueInput, type Job } from "@/lib/data/due";
+import { due, parseRuns, withoutOdds, type DueInput, type Job } from "@/lib/data/due";
 import { parseSchedule } from "@/lib/data/schedule";
 
 // What scripts/weekend/auto.sh does at which time (docs/work/PRA-59-static-race-weekends.md, AC-12).
@@ -118,6 +118,22 @@ describe("due", () => {
   });
 });
 
+describe("withoutOdds", () => {
+  const without = (now: Date, stored: string[] = []) =>
+    withoutOdds({ rounds, stored: (job, round) => stored.includes(`${job} ${round}`), now });
+
+  it("names a race from 3 hours before it until its start, while it has no post_quali odds", () => {
+    expect(without(after(first.race, -3.1))).toEqual([]);
+    expect(without(after(first.race, -3))).toEqual([1]);
+    expect(without(after(second.race, -1), ["post_quali 1"])).toEqual([2]);
+    expect(without(after(first.race, 0))).toEqual([]);
+  });
+
+  it("does not name a race that has them", () => {
+    expect(without(after(first.race, -1), ["post_quali 1"])).toEqual([]);
+  });
+});
+
 describe("parseRuns", () => {
   const text = [
     "2027-03-10T10:00:00Z weather 1",
@@ -185,6 +201,14 @@ describe("due.ts", () => {
     expect(stderr).toContain("no news: ");
     expect(status).toBe(0);
     expect(run(["--now", after(first.race, -30 * 24).toISOString()], {}).stderr).toBe("");
+  });
+
+  it("with --late, prints the races about to start without post_quali odds", () => {
+    const now = ["--late", "--now", after(first.race, -1).toISOString()];
+    const { status, stdout, stderr } = folder("jolpica")(now, {});
+    expect([status, stdout, stderr]).toEqual([0, "1\n", ""]);
+    const odds = { "data/weekends/2027-01/post_quali.json": "{}" };
+    expect(folder("jolpica", odds)(now, {}).stdout).toBe("");
   });
 
   it("warns when the start of a race it works for is an estimate", () => {

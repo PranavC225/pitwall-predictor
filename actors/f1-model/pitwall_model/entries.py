@@ -22,6 +22,10 @@ ENTRY_SESSIONS = {
 COLUMNS = ['driver_id', 'driver_code', 'driver_number', 'constructor_id']
 
 
+class NotOutYet(ValueError):
+    """The collector's data has no row of a session this needs yet."""
+
+
 def teams(lineup: pd.DataFrame) -> dict[str, str]:
     """driver_code -> team, the season line-up as the validators need it."""
     return dict(zip(lineup['driver_code'], lineup['team'], strict=True))
@@ -103,7 +107,7 @@ def entry_list(out: Path, race_id: str, stage: str, lineup: pd.DataFrame,
         if stage == 'race_week':
             return (lineup[COLUMNS].copy(), [],
                     f'warning: OpenF1 has no entry list for {race_id} yet; using the season line-up')
-        raise ValueError(f'OpenF1 has no {ENTRY_SESSIONS[stage][0]} entry list for {race_id} yet')
+        raise NotOutYet(f'OpenF1 has no {ENTRY_SESSIONS[stage][0]} entry list for {race_id} yet')
     team_of = dict(zip(lineup['constructor_id'], lineup['team'], strict=True))
     rows, reserves = [], []
     for row in entered.to_dict('records'):

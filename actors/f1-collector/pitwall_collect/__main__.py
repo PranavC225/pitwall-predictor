@@ -14,6 +14,7 @@ other finished rounds first. Any other failure is a traceback and exit 1.
 import argparse
 import asyncio
 import sys
+from datetime import date
 from pathlib import Path
 
 from . import collect, telemetry
@@ -37,7 +38,7 @@ async def _collect(args: argparse.Namespace) -> None:
             _print(await collect.collect_weekend(args.out, season, args.round, refresh=args.refresh,
                                                  before_race=args.before_race, after_practice=args.after_practice))
         else:
-            for report in await collect.collect_season(args.out, season, refresh=args.refresh):
+            for report in await collect.collect_season(args.out, season, refresh=args.refresh, today=args.today):
                 _print(report)
 
 
@@ -68,6 +69,8 @@ def cli(argv: list[str]) -> None:
         if name == 'collect':
             command.add_argument('--to-season', type=int, help='last season, for several seasons in one go')
             command.add_argument('--refresh', action='store_true', help='fetch again even if a snapshot exists')
+            command.add_argument('--today', type=date.fromisoformat,
+                                 help='for a rehearsal: the day that decides which races are finished')
             stage = command.add_mutually_exclusive_group()
             stage.add_argument('--before-race', action='store_true',
                                help='the race has not been run yet: needs qualifying, not results (with --round)')
