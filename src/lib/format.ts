@@ -30,8 +30,8 @@ export const STAGE_LABEL: Record<string, string> = {
 const raceWeekStarts = (race: { start_date: string }) =>
   startOfWeek(parseISO(race.start_date), { weekStartsOn: 1 });
 /**
- * After each result every later race gets new race-week odds, ahead of its own race week. The round after which these
- * were made, or null when they are from race week itself.
+ * From the season's third result on, each result gives every later race new race-week odds, ahead of its own race week.
+ * The round after which these were made, or null when they are from race week itself.
  */
 export function outlookRound(
   race: { start_date: string },

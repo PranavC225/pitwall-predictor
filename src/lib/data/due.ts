@@ -21,6 +21,12 @@ const LAST_LOOK = 3 * HOUR;
 const RESULT_CAN_CHANGE = 72 * HOUR;
 /** How long a forecast, the news and a fresh result count as new. Odds follow the sessions instead. */
 const AGAIN = 12 * HOUR;
+/**
+ * How many races of the season must have a result before the later races get new odds. After one or two, those odds
+ * were no better than the season-start ones over 2023 to 2025, and one bad race moved them far
+ * (docs/work/PRA-62-later-races.md, Backtest).
+ */
+const RACES_BEFORE_OUTLOOK = 3;
 
 export type DueInput = {
   rounds: RoundTimes[];
@@ -30,8 +36,8 @@ export type DueInput = {
   now: Date;
 };
 
-const latestResult = ({ rounds, stored }: Pick<DueInput, "rounds" | "stored">): number =>
-  Math.max(0, ...rounds.map(({ round }) => round).filter((round) => stored("results", round)));
+const withResult = ({ rounds, stored }: Pick<DueInput, "rounds" | "stored">): number[] =>
+  rounds.map(({ round }) => round).filter((round) => stored("results", round));
 
 /**
  * The start of a race's race week, 00:00 UTC on its Monday. The app calls race_week odds made from then on "Race week"
@@ -41,12 +47,13 @@ export const raceWeekMonday = (race: string): number =>
   Math.floor((Date.parse(race) - RACE_WEEK_STARTS) / DAY) * DAY;
 
 /**
- * The races after the latest one with a result that need new odds because of it. A race gets none from the Monday of
+ * The races after the latest one with a result that need new odds because of it, once enough races have one. A race gets none from the Monday of
  * its race week on: its race-week odds come that day, and the app tells the two apart by the day they were made.
  */
 export const outlookRounds = ({ rounds, stored, now }: Omit<DueInput, "lastRun">): number[] => {
-  const latest = latestResult({ rounds, stored });
-  if (!latest) return [];
+  const raced = withResult({ rounds, stored });
+  if (raced.length < RACES_BEFORE_OUTLOOK) return [];
+  const latest = Math.max(...raced);
   return rounds
     .filter(
       ({ round, race }) =>
@@ -96,7 +103,7 @@ export function due(input: DueInput): { job: Job; round: number }[] {
   });
   // Last: a race weekend's own jobs are more urgent.
   if (outlookRounds(input).length > 0)
-    jobs.push({ job: "outlook", round: latestResult({ rounds, stored }) });
+    jobs.push({ job: "outlook", round: Math.max(...withResult({ rounds, stored })) });
   return jobs;
 }
 

@@ -1,18 +1,18 @@
-# PRA-62: New odds for every remaining race after each result
+# PRA-62: New odds for every remaining race after each result, from the third race on
 
 Linear: PRA-62 | Branch: feat/PRA-62-later-races | Status: In Progress
 
 ## Intent
 
 A race result changes only the next race's odds today. Every later race keeps its season-start odds until its own race
-week, however the season goes. After each result the race-weekend workflow should make new odds for every remaining
-race, from the points, results and form so far.
+week, however the season goes. After each result, from the season's third on, the race-weekend workflow should make new
+odds for every remaining race, from the points, results and form so far.
 
 ## Spec
 
 Words: the **outlook** odds of a race are those made after another race's result, before its own race week.
 
-- [x] AC-1: Once a race has a stored result, a job `outlook` is due. It makes odds for every later race that is not in
+- [x] AC-1: Once three races of the season have a stored result, a job `outlook` is due. It makes odds for every later race that is not in
       its race week yet and has no `race_week` odds, in the GitHub workflow, with no computer of ours needed.
 - [x] AC-2: The job is done once: it is not due again until a stored result is added or changed. A correction by the
       stewards makes it due again.
@@ -66,6 +66,11 @@ After one or two races the new odds are not better than the season-start ones, a
 takes a favourite most of the way down at every later round. There are only three seasons, so three first races, behind
 the first row.
 
+Decision: the later races get new odds from the season's third result on. Until then they keep their season-start odds,
+and the next race still gets its own race-week odds. This limit was chosen after seeing the table above, not by the rule
+fixed first, so the table does not prove it. It counts races with a result, not round numbers: a cancelled race teaches
+the model nothing.
+
 ## Plan
 
 1. `data/weekends/<season>-<round>/outlook.json`, in the later race's folder:
@@ -73,7 +78,7 @@ the first row.
    result stored when it was made, so that `due` can tell whether it is up to date without comparing times.
 2. `weekends.ts` checks the file. The export uses it as the race's `race_week` odds only while there is no
    `race_week.json`.
-3. `due.ts`: `outlookRounds` lists the races to do; the job `outlook` belongs to the latest round with a result.
+3. `due.ts`: `outlookRounds` lists the races to do, none before the third result of the season; the job `outlook` belongs to the latest round with a result.
 4. `weekend-store.ts`: all races are stored in one call, with their simulator settings, and the tables are built once.
    The `outlook.json` files are written last, because they are what says a race is done: a run that broke off is due
    again. A race whose race week began (Monday 00:00 UTC) before its odds were made is left out. The settings stay as
@@ -94,5 +99,8 @@ clock, from round 1's race week to the evening after round 2.
 | Round 2's Monday      | yes    | Only round 2's `race_week` odds (44 rows), in place of its outlook odds               |
 | Round 2's Sunday      | yes    | New outlook odds for rounds 3 to 24; rounds 1 and 2 and the scores already there kept |
 | The same Sunday again | no     | Nothing                                                                               |
+
+This was before the start moved to the third result: now these steps make no outlook odds until round 3's Sunday. What
+the job does once it is due has not changed.
 
 The 1056 `pre_season` rows stayed the same throughout. The pages were looked at in a browser after round 1.

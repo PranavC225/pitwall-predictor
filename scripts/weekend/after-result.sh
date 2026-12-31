@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Once round N's result is on the site: new odds for every later race whose race week has not begun.
+# Once round N's result is on the site: new odds for every later race whose race week has not begun. Before the season's
+# third result it makes none (src/lib/data/due.ts).
 #   scripts/weekend/after-result.sh --round N [--dry-run]
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 

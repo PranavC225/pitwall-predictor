@@ -15,9 +15,9 @@ import type { ModelRequest } from "@/lib/data/export";
 import { pointsFor } from "@/lib/results-core";
 
 // docs/work/PRA-62-later-races.md, AC-1 and AC-2, with the commands as after-result.sh runs them and the site's own
-// season: a stored result makes the later races due, storing their odds ends that, and a corrected result starts it
-// again. Round 1 has been raced, whenever this test runs; rounds 2 to 24 are far away.
-const LATER = Array.from({ length: 23 }, (_, i) => i + 2);
+// season: the third stored result makes the later races due, storing their odds ends that, and a corrected result starts
+// it again. Rounds 1 to 3 have been raced, whenever this test runs; rounds 4 to 24 are far away.
+const LATER = Array.from({ length: 21 }, (_, i) => i + 4);
 const MODEL = "actors/f1-model/out";
 
 let cwd: string;
@@ -38,10 +38,10 @@ const lines = (text: string) => text.split("\n").filter(Boolean);
 const preSeason = (round: number): ModelRequest =>
   json(`data/model-requests/pre_season/2027-${round}-pre_season.json`);
 
-/** Round 1's result, with its sprint: the drivers in the order of its request, the last of them out if so asked. */
-const storeResult = (lastIsOut = false) => {
+/** A round's result, with its sprint if it has one: the drivers in the order of its request, the last of them out if so asked. */
+const storeResult = (round = 1, lastIsOut = false) => {
   const finish = (session: "race" | "sprint") =>
-    preSeason(1).drivers.map((d, i, { length }) => {
+    preSeason(round).drivers.map((d, i, { length }) => {
       const out = lastIsOut && i === length - 1;
       return {
         driver_code: d.driver_code,
@@ -51,13 +51,14 @@ const storeResult = (lastIsOut = false) => {
         points: pointsFor(session, i + 1),
       };
     });
+  const races = json("public/data/races.json") as { round: number; is_sprint: boolean }[];
   const file = write("in/results.json", {
     season: 2027,
-    round: 1,
+    round,
     race: finish("race"),
-    sprint: finish("sprint"),
+    ...(races.find((r) => r.round === round)!.is_sprint && { sprint: finish("sprint") }),
   });
-  const { status, stderr } = run("store.ts", "--round", "1", `results=${file}`);
+  const { status, stderr } = run("store.ts", "--round", `${round}`, `results=${file}`);
   expect(stderr).toBe("");
   expect(status).toBe(0);
 };
@@ -71,8 +72,9 @@ const model = (rounds: number[]) => {
     write(`${MODEL}/sim/${name}`, { ...settings, stage: "race_week", generated_at });
   }
 };
-const outlook = (...args: (string | number)[]) =>
-  run("outlook.ts", "--round", "1", ...args.map(String));
+const outlookAfter = (round: number, ...args: (string | number)[]) =>
+  run("outlook.ts", "--round", `${round}`, ...args.map(String));
+const outlook = (...args: (string | number)[]) => outlookAfter(1, ...args);
 const dueJobs = () => lines(run("due.ts").stdout);
 const dueRounds = () => lines(run("due.ts", "--outlook").stdout).map(Number);
 
@@ -86,7 +88,7 @@ beforeEach(() => {
     season: number;
     rounds: { round: number; practice: string; qualifying: string; race: string }[];
   };
-  const year = (time: string, round: number) => time.replace("2027", round === 1 ? "2026" : "2099");
+  const year = (time: string, round: number) => time.replace("2027", round <= 3 ? "2026" : "2099");
   write("data/schedule/2027.json", {
     season,
     rounds: rounds.map((r) => ({
@@ -100,62 +102,65 @@ beforeEach(() => {
 });
 
 describe("outlook.ts", () => {
-  it("ends what a stored result makes due, until that result is corrected", () => {
-    expect(dueRounds()).toEqual([]);
-    storeResult();
-    expect(dueJobs()).toContain("outlook 1");
+  it("ends what the third stored result makes due, until a result is corrected", () => {
+    for (const round of [1, 2]) {
+      storeResult(round);
+      expect(dueRounds(), `after round ${round}`).toEqual([]);
+    }
+    storeResult(3);
+    expect(dueJobs()).toContain("outlook 3");
     expect(dueRounds()).toEqual(LATER);
 
     model(LATER);
     const before = dueJobs();
-    const first = outlook(...LATER);
+    const first = outlookAfter(3, ...LATER);
     expect(first.stderr).toBe("");
     expect(first.status).toBe(0);
     expect(first.stdout).toContain("wrote data/weekends/2027-24/outlook.json\n");
     expect(dueRounds()).toEqual([]);
-    expect(dueJobs()).toEqual(before.filter((job) => job !== "outlook 1"));
+    expect(dueJobs()).toEqual(before.filter((job) => job !== "outlook 3"));
     const odds = json(at("public/data/predictions.json")) as { race_id: string; stage: string }[];
     const races = new Set(odds.filter((p) => p.stage === "race_week").map((p) => p.race_id));
-    expect(races.size).toBe(23);
-    expect(outlook(...LATER).stdout).toBe("no change\n");
+    expect(races.size).toBe(LATER.length);
+    expect(outlookAfter(3, ...LATER).stdout).toBe("no change\n");
 
-    storeResult(true);
+    storeResult(3, true);
     expect(dueRounds()).toEqual(LATER);
   }, 60_000);
 
   it("is refused for a round that is not the latest one with a result", () => {
     storeResult();
     write("data/weekends/2027-02/results.json", json(at("data/weekends/2027-01/results.json")));
-    model([3]);
-    const { status, stderr } = outlook(3);
+    model([4]);
+    const { status, stderr } = outlook(4);
     expect(status).toBe(1);
     expect(stderr).toMatch(/round 2 has a result too/);
-    expect(existsSync(at("data/weekends/2027-03"))).toBe(false);
+    expect(existsSync(at("data/weekends/2027-04"))).toBe(false);
   });
 
   it("--dry-run writes nothing", () => {
     storeResult();
-    model([2, 3]);
-    const { status, stdout } = outlook("--dry-run", 2, 3);
+    model([4, 5]);
+    const { status, stdout } = outlook("--dry-run", 4, 5);
     expect(status).toBe(0);
-    expect(stdout).toContain("would write data/weekends/2027-02/outlook.json\n");
-    expect(existsSync(at("data/weekends/2027-02"))).toBe(false);
+    expect(stdout).toContain("would write data/weekends/2027-04/outlook.json\n");
+    expect(existsSync(at("data/weekends/2027-04"))).toBe(false);
   });
 
   it("needs the result, the rounds after it, and all their files", () => {
-    model([2]);
-    const early = outlook(2);
+    model([4]);
+    const early = outlook(4);
     expect(early.status).toBe(1);
     expect(early.stderr).toMatch(/round 1 has no result on the site/);
     storeResult();
-    for (const rounds of [[], [1], [2, 1], ["two"]]) {
+    for (const rounds of [[], [1], [4, 1], ["two"]]) {
       const { status, stderr } = outlook(...rounds);
       expect(status).toBe(2);
       expect(stderr).toMatch(/needs the rounds after 1 to store odds for/);
     }
-    const missing = outlook(2, 3);
+    const missing = outlook(4, 5);
     expect(missing.status).toBe(1);
-    expect(missing.stderr).toMatch(/2027-3-race_week\.json/);
-    expect(existsSync(at("data/weekends/2027-02"))).toBe(false);
+    expect(missing.stderr).toMatch(/2027-5-race_week\.json/);
+    expect(existsSync(at("data/weekends/2027-04"))).toBe(false);
   });
 });

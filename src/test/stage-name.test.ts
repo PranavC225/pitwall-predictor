@@ -65,14 +65,14 @@ describe("the name of a stage's odds", () => {
 
   it("agrees with the automation about the day race week starts, for every round", () => {
     const { rounds } = parseSchedule(read("data/schedule/2027.json"));
-    const only1 = (job: string, n: number) => job === "results" && n === 1;
-    for (const { round: n, race } of rounds.slice(1)) {
+    const three = (job: string, n: number) => job === "results" && n <= 3;
+    for (const { round: n, race } of rounds.slice(3)) {
       // From eight to five days before the race, an hour at a time.
       for (let hours = 8 * 24; hours > 5 * 24; hours--) {
         const now = new Date(Date.parse(race) - hours * 3_600_000);
-        // No result to work from before round 1 has been raced.
-        if (now.getTime() < Date.parse(rounds[0]!.race)) continue;
-        const outlook = outlookRounds({ rounds, stored: only1, now }).includes(n);
+        // Too few results to work from before round 3 has been raced.
+        if (now.getTime() < Date.parse(rounds[2]!.race)) continue;
+        const outlook = outlookRounds({ rounds, stored: three, now }).includes(n);
         const name = stageName("race_week", round(n), now.toISOString(), cal());
         expect(name !== "Race week", `round ${n} at ${now.toISOString()}`).toBe(outlook);
       }
