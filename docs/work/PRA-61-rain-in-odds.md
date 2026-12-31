@@ -13,11 +13,11 @@ temperature comes late; they should get a forecast without it.
 
 - [x] AC-1: A forecast that lacks only the ground's temperature is stored and shown without it, and a later fetch fills
       it in.
-- [ ] AC-2: The effect of rain on the odds is measured on past races, wet and dry, by the rule below. The rule was
+- [x] AC-2: The effect of rain on the odds is measured on past races, wet and dry, by the rule below. The rule was
       written down before the first score.
-- [ ] AC-3: Only if the rule passes: a higher rain chance for Sunday changes the "With news" odds, and win and podium
+- AC-3 (not built, the rule failed): Only if the rule passes: a higher rain chance for Sunday changes the "With news" odds, and win and podium
       chances still add up to one and three.
-- [ ] AC-4: Only if the rule passes: at the rain chance the model's odds already assume, nothing changes.
+- AC-4 (not built, the rule failed): Only if the rule passes: at the rain chance the model's odds already assume, nothing changes.
 
 Out of scope: a rain input in the Python model, fitting the simulator's rain numbers, races that start wet or dry out.
 
@@ -54,3 +54,31 @@ disorder?), and the most frequent wet winner at the reference skill (the values 
 known).
 
 Eight wet races are few: a pass is weak evidence, and the interval says so.
+
+## Result (31 December 2026): the rule fails, rain stays out of the odds
+
+Change in the mean win Brier score against the model's own odds. Lower is better, so a plus is worse.
+
+| Condition | Races | Race week | After qualifying |
+| --- | --- | --- | --- |
+| 1. Perfect foresight, wet races | 8 | +1.3% (fails) | +5.3% (fails) |
+| 1. Same, one race left out | 7 | -7.6% to +8.9% | -2.6% to +10.5% |
+| 2. Archived forecast, wet races | 6 | +1.5% (fails) | +1.5% (fails) |
+| 2. Archived forecast, all races | 43 | +0.3% (fails) | +1.0% (fails) |
+| 3. Perfect foresight, all races | 70 | +0.6% (passes) | +1.03% (fails, limit 1%) |
+
+Every 95% interval includes zero, so this shows no gain, not proven harm. Even knowing for certain that it would rain,
+the shift did not improve the win odds.
+
+- Why: the shift mostly moves chances to Verstappen, who has the highest wet skill. That was right at Monaco,
+  Zandvoort and Montreal, and wrong at Melbourne, Silverstone 2025 and Spa, which McLaren won.
+- All drivers at the same wet skill: +0.5% at both stages on the wet races. The disorder rain brings does not help
+  either.
+- Verstappen, the most frequent wet winner, at the reference skill: -3.0% after qualifying and -0.1% in race week, both
+  with intervals that include zero.
+- Podium scores: race week is better (-4.2% on the wet races, -0.7% with the archived forecast on all 43), after
+  qualifying is mixed (+1.3% and -0.4%). All four intervals include zero, and podiums had no say in the rule.
+
+How the runs were made: rain is drawn per simulated race, so each race got one all-dry and one all-wet run of 20,000,
+mixed by the rain chance. That equals a run at that chance with less noise: a direct run at 0.5 differed by at most
+0.0025.

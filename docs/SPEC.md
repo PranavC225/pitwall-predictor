@@ -151,6 +151,8 @@ The decision rule was fixed and pushed before the first score (`pitwall_model/si
 
 Decision: the simulator does not replace r3 at any stage. It is used for what-ifs only (strategy, safety-car and weather scenarios), as changes on top of r3's odds. Every scored version is logged in `reports/simulator-runs.json`.
 
+The weather forecast is shown on the race page but does not change the published odds. Moving them by the forecast rain chance and `wet_skill` was tested on 2023–2025 and did not improve the win odds, not even when the wet races were known in advance (31 December 2026, `docs/work/PRA-61-rain-in-odds.md`).
+
 **History gaps at 2027 tracks.** Checked against the collected sources on 17 December 2026; the circuit map is `actors/f1-collector/circuits_map.csv`.
 
 - **Portimão and Istanbul:** Jolpica results for 2020–2021 only. Both are before OpenF1, so there are no laps, stints or weather there. Pace and degradation features for these two tracks must come from similar tracks.
