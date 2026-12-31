@@ -37,3 +37,8 @@ export const HIR = {
   team: "Haas F1 Team",
   driver_number: 50,
 };
+/** Lawson (Racing Bulls) and Hadjar (Red Bull Racing) in each other's cars. */
+export const SWAPPED = [
+  { driver_code: "HAD", full_name: "Isack Hadjar", team: "Racing Bulls", driver_number: 6 },
+  { driver_code: "LAW", full_name: "Liam Lawson", team: "Red Bull Racing", driver_number: 30 },
+];

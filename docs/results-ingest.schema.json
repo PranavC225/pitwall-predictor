@@ -27,7 +27,7 @@
       "$ref": "#/$defs/session"
     },
     "reserves": {
-      "description": "Absent or empty when no reserve drives.",
+      "description": "Absent or empty when no reserve drives and every line-up driver is in his own team.",
       "type": "array",
       "maxItems": 11,
       "items": {
@@ -93,7 +93,7 @@
       }
     },
     "reserve": {
-      "description": "A driver not on the season line-up who drives this weekend, standing in for a driver of the team given. The app stores him as a reserve of that team.",
+      "description": "A driver not on the season line-up who drives this weekend, standing in for a driver of the team given; the app stores him as a reserve of that team. Or a line-up driver who drives for another team, the one given, this weekend; the app leaves him in his line-up team.",
       "type": "object",
       "additionalProperties": false,
       "required": [

@@ -257,8 +257,8 @@ export function createStaticBackend(load: LoadTable): Backend {
           ),
         weather: weather
           .filter((w) => w.race_id === race.id)
-          .map((w): WeatherRow =>
-            pick(w, [
+          .map((w): WeatherRow => ({
+            ...pick(w, [
               "session",
               "rain_prob",
               "air_temp_c",
@@ -267,7 +267,9 @@ export function createStaticBackend(load: LoadTable): Backend {
               "humidity",
               "is_sample",
             ]),
-          ),
+            // The backup has placeholders only; every real forecast comes from scripts/weekend/weather.ts.
+            ...(!w.is_sample && { source: "open-meteo" }),
+          })),
         // Newest first; like Postgres's DESC, rows without a date come first.
         news: news
           .filter((n) => n.race_id === race.id || n.race_id === null)

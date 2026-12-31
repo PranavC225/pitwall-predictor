@@ -65,7 +65,7 @@ Features and the walk-forward backtest select history by race date, not by stage
 
 ## Data sources
 
-v1 runs on free sources that need no login: OpenF1 for laps, tyres, pit stops and weather from 2023 onward, and Jolpica for results back to 1950. FastF1 comes back only if an F1TV subscription is added later. Everything else plugs in through Lovable connectors. ("F1FastAPI" is read here as FastF1 for the data plus FastAPI for serving.)
+v1 runs on free sources that need no login: OpenF1 for laps, tyres, pit stops and weather from 2023 onward, and Jolpica for results back to 1950. FastF1 comes back only if an F1TV subscription is added later. Everything else plugs into the Lovable app through its connectors; the static site takes its forecast from Open-Meteo and its news from public feeds. ("F1FastAPI" is read here as FastF1 for the data plus FastAPI for serving.)
 
 | Source | What it gives | Access | Used for |
 | --- | --- | --- | --- |
@@ -75,6 +75,8 @@ v1 runs on free sources that need no login: OpenF1 for laps, tyres, pit stops an
 | [TracingInsights 2026](https://github.com/TracingInsights/2026) | 2026 session data as JSON, updated after each session | Public GitHub repo | Quick bootstrap before the Python pipeline exists |
 | Google Maps Platform (Lovable connector) | Maps, geocoding, weather and air quality | Lovable connector | Venue map, race-week forecast |
 | Perplexity (Lovable connector) | Cited answers from the live web | Lovable connector | News feed and upgrade-event extraction |
+| [Open-Meteo](https://open-meteo.com/) | Hourly forecast: rain chance, air and ground temperature, wind, humidity | Free REST, no key, non-commercial use only; data CC BY 4.0, with a link next to it | Race-week forecast on the static site |
+| Public F1 news feeds (`src/lib/data/news-feeds.ts`) and an LLM behind an OpenAI-compatible API | Stories of the last week; the LLM labels them | Feeds need no login; the LLM needs a key in `.env.local` | News on the static site |
 | Firecrawl (Lovable connector) | Page scraping and structured extraction | Lovable connector | Optional: team press releases |
 | Betting odds | Bookmaker win and podium prices | Not chosen yet | Benchmark on the scoreboard |
 
@@ -155,7 +157,7 @@ Decision: the simulator does not replace r3 at any stage. It is used for what-if
 - **Madring:** one race of history (2026), in both sources.
 - **Every other 2027 track:** OpenF1 data from 2023 or 2024 onward, and Jolpica results back to 2018.
 
-**News nudge.** An LLM reads Perplexity results and pulls out structured events: team, race, type (upgrade, penalty, reliability, driver change), size (small, medium, large), confidence and source link. Each event shifts that team's pace score by a bounded amount. The app shows base odds and news-adjusted odds side by side and scores both, which turns "does news help?" into something you can measure. Each story counts once, however many reports of it are stored, and made-up sample items never count.
+**News nudge.** An LLM reads news items (Perplexity results in the Lovable app, F1 news feeds for the static site) and pulls out structured events: team, race, type (upgrade, penalty, reliability, driver change), size (small, medium, large), confidence and source link. Each event shifts that team's pace score by a bounded amount. The app shows base odds and news-adjusted odds side by side and scores both, which turns "does news help?" into something you can measure. Each story counts once, however many reports of it are stored, and made-up sample items never count.
 
 **Strategy what-ifs (built 23 December 2026).** The strategy lab and `POST /api/public/simulate` run the race simulator, ported to TypeScript (`src/lib/sim-engine.ts`), on per-race settings that `python -m pitwall_model sim-export` writes to `data/sim/<season>-<round>-<stage>.json` (pace, team, grid or qualifying score per driver; circuit wear, pit loss, safety-car hazard; the pool of past strategies). `data/sim/fixtures/parity.json` holds the Python engine's odds on two fixed races, and `src/test/sim-engine.test.ts` checks the port matches them within Monte Carlo error.
 
@@ -227,15 +229,17 @@ flowchart TB
 
 The app only ever reads the database; the strategy lab runs the race simulator in the browser on settings files the Python side exports (Strategy what-ifs, above), and the public simulate endpoint runs the same code on the server. Whatever produces the predictions, first a heuristic edge function and later the Python model, can change without touching the screens. The Python model writes through the app's ingest endpoint (`docs/predictions-ingest.md`), not straight into the database; the heuristic only fills races and stages the model has not sent. Apify was the one unverified piece; it passed on 17 December 2026, when Lovable's Apify connector ran the private Python Actor actors/openf1-laps.
 
+The diagram shows the Lovable app. The static site has no database: on a race weekend `scripts/weekend/` runs the same collector and model, stores their requests, the results, the forecast and the news in `data/weekends/<season>-<round>/`, and rebuilds `public/data/` with the rules of the app's database functions. `scripts/weekend/auto.sh` starts what is due after each session and pushes the files (`docs/RUNBOOK.md`). `.github/workflows/race-weekend.yml` runs it on GitHub, so no computer at home is needed.
+
 ## Hosting
 
 Decided 18 December 2026. The Lovable plan ends on 31 December 2026, so a static version of the app goes live on GitHub Pages before then. The plan, its steps and their status are in `docs/MIGRATION.md`.
 
 - **One codebase, two data sources.** Every data read goes through `src/lib/queries.ts`, which picks a backend at build time: `VITE_DATA_SOURCE=supabase` (the Lovable build, unchanged) or `VITE_DATA_SOURCE=static` (JSON files under `public/data/`).
 - **The static build makes no server calls.** The strategy lab runs the race simulator in a Web Worker, as it does in the Lovable build. Admin controls (run model, fetch news, enter results) are hidden. Deep links such as `/race/7` work on GitHub Pages.
-- **Static data comes from files, not the app's database.** An export script writes `public/data/*.json` from the backup of the app's tables (`data/app-export/`) and from the model's publish output, so pre-season odds come straight from `pitwall-model/r3`.
+- **Static data comes from files, not the app's database.** An export script writes `public/data/*.json` from the backup of the app's tables (`data/app-export/`), from the model's publish output, so pre-season odds come straight from `pitwall-model/r3`, and from the race weekends stored in `data/weekends/`.
 - **Deployment** is a GitHub Actions workflow that builds and deploys on every push to main. A second workflow, run by hand, rebuilds the pre-season odds and commits `public/data/`. Both use only `GITHUB_TOKEN`.
-- **What stops with Lovable:** the database, the server functions (predict, simulate, ingest), the scheduled jobs and the Perplexity and Google Maps calls. The static site shows the last exported news and weather.
+- **What stops with Lovable:** the database, the server functions (predict, simulate, ingest), the scheduled jobs and the Perplexity and Google Maps calls. The weekend scripts replace them for the static site: odds, results, scores, news and weather (PRA-59).
 
 ## App screens
 

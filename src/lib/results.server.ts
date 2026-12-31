@@ -2,7 +2,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { checkAdminToken } from "./admin-token";
 import { bearerToken } from "./ingest-core";
 import { seasonLineup } from "./ingest.server";
-import type { Reserve } from "./lineup-core";
+import { offLineup, type Reserve } from "./lineup-core";
 import { runPredict } from "./predict.server";
 import {
   resultsRaceKey,
@@ -139,7 +139,7 @@ export async function handleResults(request: Request): Promise<Response> {
 
   const saved = await storeAndRescore(
     loaded.race.id,
-    data.reserves ?? [],
+    offLineup(data.reserves ?? [], loaded.ctx.lineup),
     data.race,
     // On a weekend without a sprint the empty list clears anything stored by mistake.
     data.sprint ?? [],

@@ -30,8 +30,18 @@ export function reserveTeams(reserves: unknown): Map<string, string> {
 }
 
 /**
- * The reserves half of the rule: every reserve drives (is in `driven`), is not on the season
- * line-up, names a team on it, and is listed once.
+ * The entries of `reserves` that are reserves. A line-up driver in it drives for another team
+ * that weekend: the check needs his name there, but he is stored already, under his own team.
+ */
+export function offLineup(reserves: Reserve[], lineup: LineupDriver[]): Reserve[] {
+  const onLineup = new Set(lineup.map((d) => d.code));
+  return reserves.filter((r) => !onLineup.has(r.driver_code));
+}
+
+/**
+ * The reserves half of the rule: every reserve drives (is in `driven`), names a team of the
+ * season line-up, is not on the line-up for that team, and is listed once. A line-up driver who
+ * is named for another team drives for it that weekend.
  */
 export function reserveErrors(
   rule: string,
@@ -42,8 +52,8 @@ export function reserveErrors(
 ): string[] {
   if (!Array.isArray(reserves)) return [];
   const errors: string[] = [];
-  const onLineup = new Set(lineup.map((d) => d.code));
-  const teams = new Set(lineup.map((d) => d.team));
+  const teamOf = new Map(lineup.map((d) => [d.code, d.team]));
+  const teams = new Set(teamOf.values());
   const seen = new Set<string>();
   for (const r of reserves) {
     if (!isObj(r)) continue;
@@ -52,7 +62,8 @@ export function reserveErrors(
     if (typeof code !== "string") continue;
     if (seen.has(code)) errors.push(`${rule}: reserve ${code} is listed more than once.`);
     seen.add(code);
-    if (onLineup.has(code)) errors.push(`${rule}: reserve ${code} is on the season line-up.`);
+    if (typeof team === "string" && teamOf.get(code) === team)
+      errors.push(`${rule}: reserve ${code} is on the season line-up.`);
     if (typeof team === "string" && !teams.has(team))
       errors.push(`${rule}: reserve ${code} names a team that is not on the line-up: ${team}.`);
     if (!driven.has(code)) errors.push(`${rule}: reserve ${code} is not in ${drivenWhere}.`);
@@ -62,8 +73,8 @@ export function reserveErrors(
 
 /**
  * The drivers half of the rule, for one list of driver codes: each appears once, is on the
- * line-up or named in `reserves`, and every team has exactly two drivers, a reserve counting
- * for the team `reserves` gives him.
+ * line-up or named in `reserves`, and every team has exactly two drivers, a driver counting for
+ * the team `reserves` gives him, else for his line-up team.
  */
 export function lineupErrors(
   rule: string,
@@ -76,8 +87,7 @@ export function lineupErrors(
   for (const c of codes) counts.set(c, (counts.get(c) ?? 0) + 1);
   const teamOf = new Map(lineup.map((d) => [d.code, d.team]));
   const repeated = [...counts].filter(([, n]) => n > 1).map(([c]) => c);
-  // A line-up driver counts for his line-up team even if `reserves` also names him.
-  const teamFor = (c: string) => teamOf.get(c) ?? reserves.get(c);
+  const teamFor = (c: string) => reserves.get(c) ?? teamOf.get(c);
   const outside = [...counts.keys()].filter((c) => teamFor(c) === undefined);
   if (repeated.length) errors.push(`${rule}: repeated: ${repeated.sort().join(", ")}.`);
   if (outside.length)

@@ -1,11 +1,7 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { buildNewsRows, skipExistingNews, type NewsEventInsert } from "./news-core";
-import {
-  classifyTeamNews,
-  OutOfCreditsError,
-  searchTeamNews,
-  type NewsRace,
-} from "./news-sources.server";
+import type { NewsRace } from "./news-prompt";
+import { classifyTeamNews, OutOfCreditsError, searchTeamNews } from "./news-sources.server";
 import { runPredict } from "./predict.server";
 
 export interface FetchNewsSummary {

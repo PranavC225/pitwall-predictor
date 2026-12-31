@@ -2,7 +2,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { checkAdminToken } from "./admin-token";
 import { isKnownFactor } from "./format";
 import { bearerToken, ingestRaceKey, validateIngest } from "./ingest-core";
-import type { LineupDriver } from "./lineup-core";
+import { offLineup, type LineupDriver } from "./lineup-core";
 import { runPredict } from "./predict.server";
 
 /** The season line-up from the drivers table: everyone who is not a reserve. */
@@ -57,12 +57,9 @@ export async function handleIngest(request: Request): Promise<Response> {
     return Response.json({ error: "Could not store predictions" }, { status: 500 });
   }
   const race = raceR.data;
-  const drivers = driversR.data;
+  const lineup = seasonLineup(driversR.data);
 
-  const checked = validateIngest(body, {
-    raceFound: race !== null,
-    lineup: seasonLineup(drivers),
-  });
+  const checked = validateIngest(body, { raceFound: race !== null, lineup });
   if (!checked.ok) return Response.json({ errors: checked.errors }, { status: 422 });
   if (!race) return Response.json({ errors: ["Rule 2 (race): race not found."] }, { status: 422 });
   const data = checked.data;
@@ -82,7 +79,7 @@ export async function handleIngest(request: Request): Promise<Response> {
     p_model_version: data.model_version,
     p_generated_at: data.generated_at,
     // Reserves are stored first, in the same transaction; drivers are looked up by code there.
-    p_reserves: data.reserves ?? [],
+    p_reserves: offLineup(data.reserves ?? [], lineup),
     p_drivers: data.drivers.map((d) => ({
       driver_code: d.driver_code,
       p_win: d.p_win,

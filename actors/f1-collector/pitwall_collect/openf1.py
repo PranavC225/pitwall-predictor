@@ -37,6 +37,9 @@ INT_COLUMNS = frozenset({
     'sector', 'qualifying_phase',
 })
 
+# Whose drivers are the ones who race. Teams run reserve drivers in Practice 1.
+RACE_DRIVER_SESSIONS = ('Practice 2', 'Practice 3', 'Sprint Qualifying', 'Sprint', 'Qualifying', 'Race')
+
 
 class OpenF1Error(Exception):
     """A weekend OpenF1 cannot give us."""
@@ -84,3 +87,9 @@ def tables_from_snapshot(data: dict[str, Any], race: dict[str, Any]) -> dict[str
         rows = payload if isinstance(payload, list) else []
         tables[endpoint] = [{**keys, **row} for row in rows if isinstance(row, dict)]
     return tables
+
+
+def has_race_drivers(tables: dict[str, list[dict[str, Any]]]) -> bool:
+    """Whether a session that shows who races is in the tables, with its drivers."""
+    sessions = {s.get('session_key') for s in tables['sessions'] if s.get('session_name') in RACE_DRIVER_SESSIONS}
+    return any(d.get('session_key') in sessions for d in tables['drivers'])

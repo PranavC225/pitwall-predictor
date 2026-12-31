@@ -45,7 +45,7 @@ export interface NewsEventInsert {
   is_sample: false;
 }
 
-function httpUrl(raw: string): string | null {
+export function httpUrl(raw: string): string | null {
   try {
     const u = new URL(raw.trim());
     return u.protocol === "https:" || u.protocol === "http:" ? u.href : null;

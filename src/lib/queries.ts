@@ -101,6 +101,8 @@ export interface WeatherRow {
   wind_kph: number;
   humidity: number;
   is_sample: boolean;
+  /** Set by the static site only: Open-Meteo's licence asks for a link next to its data. */
+  source?: "open-meteo";
 }
 export interface NewsRow {
   id: string;

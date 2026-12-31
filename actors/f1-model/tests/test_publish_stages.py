@@ -48,8 +48,8 @@ def test_a_race_not_run_yet_is_predicted(pre_race, stage, capsys):
         assert "grid from Jolpica's qualifying order" in capsys.readouterr().out
 
 
-def test_the_grid_comes_from_the_openf1_starting_grid_when_there_is_one(pre_race, tmp_path):
-    out = tmp_path / 'collector'
+def with_starting_grid(pre_race: Path, out: Path) -> Path:
+    """A copy of the collector data in which OpenF1 has the starting grid too."""
     shutil.copytree(pre_race, out)
     sessions = pd.read_parquet(out / 'parquet' / 'openf1' / 'sessions' / '2026-03.parquet')
     key = int(sessions.loc[sessions['session_name'] == 'Qualifying', 'session_key'].iloc[0])
@@ -62,16 +62,41 @@ def test_the_grid_comes_from_the_openf1_starting_grid_when_there_is_one(pre_race
         folder = out / 'parquet' / 'openf1' / table
         folder.mkdir(parents=True, exist_ok=True)
         pd.DataFrame(rows).to_parquet(folder / '2026-03.parquet', index=False)
+    return out
+
+
+def test_the_grid_comes_from_the_openf1_starting_grid_when_there_is_one(pre_race, tmp_path):
+    out = with_starting_grid(pre_race, tmp_path / 'collector')
     grid, source = publish.live_grid(out, PRE_RACE, LINEUP)
     assert source == 'the OpenF1 starting grid'
     assert dict(zip(grid['driver_id'], grid['grid'], strict=True)) == {'d1': 4, 'd2': 3, 'd3': 2, 'd4': 1}
+
+
+def test_a_file_beside_the_request_says_that_the_grid_is_not_the_official_one(pre_race, tmp_path, monkeypatch):
+    # Four drivers are no valid request, and the synthetic qualifying has no OpenF1 entry list.
+    monkeypatch.setattr(publish, 'validate', lambda *_: [])
+    monkeypatch.setattr(publish.entries, 'entry_list', lambda *_: (LINEUP, [], None))
+    calendar = pd.DataFrame({'season': [2026], 'round': [3], 'name': ['Beta GP'], 'app_slug': ['beta'],
+                             'start_date': ['2026-03-27'], 'race_date': [str(race(pre_race)['date'])[:10]],
+                             'is_sprint': [False], 'circuit_id': [race(pre_race)['circuit_id']]})
+    requests = tmp_path / 'requests'
+
+    def write(out: Path, stage: str) -> list[str]:
+        assert publish.run(out, calendar, LINEUP.assign(team=LINEUP['constructor_id']), {}, stage, None, 'v',
+                           dry_run=True, out_dir=requests) == 0
+        return sorted(path.name for path in requests.glob(f'*{stage}*'))
+
+    assert write(pre_race, 'race_week') == ['2026-3-race_week.json']
+    assert write(pre_race, 'post_quali') == ['2026-3-post_quali.json', '2026-3-post_quali.provisional']
+    official = with_starting_grid(pre_race, tmp_path / 'collector')
+    assert write(official, 'post_quali') == ['2026-3-post_quali.json']
 
 
 def test_post_quali_without_qualifying_stops(pre_race, tmp_path):
     out = tmp_path / 'collector'
     shutil.copytree(pre_race, out)
     (out / 'parquet' / 'jolpica' / 'qualifying' / '2026-03.parquet').unlink()
-    with pytest.raises(ValueError, match='no qualifying for 2026-03-beta'):
+    with pytest.raises(publish.NotOutYet, match='no qualifying for 2026-03-beta'):
         publish.live_grid(out, PRE_RACE, LINEUP)
 
 

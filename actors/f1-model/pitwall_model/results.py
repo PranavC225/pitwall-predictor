@@ -81,33 +81,43 @@ def build(out: Path, race: dict[str, Any], lineup: pd.DataFrame) -> dict[str, An
     season, round_number = int(race['season']), int(race['round'])
     race_id = f"{season}-{round_number:02d}-{race['circuit_id']}"
     codes = dict(zip(lineup['driver_id'], lineup['driver_code'], strict=True))
-    team_of = dict(zip(lineup['constructor_id'], lineup['team'], strict=False))
+    names = dict(zip(lineup['driver_id'], lineup['full_name'], strict=True))
+    home = dict(zip(lineup['driver_id'], lineup['constructor_id'], strict=True))
+    team_of = dict(zip(lineup['constructor_id'], lineup['team'], strict=True))
     reserves: dict[str, dict[str, Any]] = {}
+    drove_for: dict[str, str] = {}
     request: dict[str, Any] = {'season': season, 'round': round_number}
     sessions = ('race', 'sprint') if _bool(race['is_sprint']) else ('race',)
     for session in sessions:
         rows = _weekend(out, TABLES[session], season, round_number)
         if rows.empty:
-            raise ValueError(f'no {session} result in the collector data for {season} round {round_number} yet')
+            raise publish.NotOutYet(f'no {session} result in the collector data for {season} round {round_number} yet')
         found = set(rows['race_id'])
         if found != {race_id}:
             raise ValueError(f"the collector's {season} round {round_number} is {sorted(found)}, "
                              f'the calendar says {race_id}')
-        for row in rows[~rows['driver_id'].isin(lineup['driver_id'])].to_dict('records'):
-            if row['driver_id'] not in reserves:
-                reserves[row['driver_id']] = reserve(out, race_id, row, team_of)
+        for row in rows.to_dict('records'):
+            driver_id, constructor = row['driver_id'], row['constructor_id']
+            if drove_for.setdefault(driver_id, constructor) != constructor:
+                raise ValueError(f"{row['driver_code']} ({driver_id}) drove for {drove_for[driver_id]} in the race and "
+                                 f'{constructor} in the sprint; the request has one team per driver')
+            if driver_id not in reserves and home.get(driver_id) != constructor:
+                reserves[driver_id] = reserve(out, race_id, row | {'driver_code': codes.get(driver_id, row['driver_code'])},
+                                              team_of, names.get(driver_id))
         request[session] = session_entries(rows, session, codes | {k: r['driver_code'] for k, r in reserves.items()})
     if reserves:
         request['reserves'] = list(reserves.values())
     return request
 
 
-def reserve(out: Path, race_id: str, row: dict[str, Any], team_of: dict[str, str]) -> dict[str, Any]:
-    """A Jolpica entrant who is not on the season line-up: his team from his constructor, his name from the
-    weekend's OpenF1 entry list."""
+def reserve(out: Path, race_id: str, row: dict[str, Any], team_of: dict[str, str], name: str | None) -> dict[str, Any]:
+    """A Jolpica entrant who is not on the season line-up, or on it for another team: his team from his constructor,
+    his name from the line-up (`name`) or else from the weekend's OpenF1 entry list."""
     code, number = row['driver_code'], int(row['driver_number'])
     if row['constructor_id'] not in team_of:
         raise ValueError(f"reserve {code} ({row['driver_id']}): constructor {row['constructor_id']!r} is not on the line-up")
+    if name is not None:
+        return {'driver_code': code, 'full_name': name, 'team': team_of[row['constructor_id']], 'driver_number': number}
     entered, _ = entries.openf1_drivers(out, race_id, ('Race', 'Sprint', 'Qualifying', 'Sprint Qualifying'))
     match = entered[(entered['name_acronym'] == code) | (entered['driver_number'] == number)]
     if match.empty:
@@ -208,7 +218,7 @@ def run(out: Path, calendar: pd.DataFrame, lineup: pd.DataFrame, schema: dict[st
             request = build(out, race, lineup)
         except ValueError as error:
             print(f'{label}: {error}; nothing was written or sent.')
-            return 1
+            return publish.NOT_OUT_YET if isinstance(error, publish.NotOutYet) else 1
         errors = validate(json.loads(json.dumps(request)), schema, codes, sprint)
         if errors:
             print(f'{label}: fails local validation; nothing was written or sent.')

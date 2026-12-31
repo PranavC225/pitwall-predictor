@@ -7,7 +7,8 @@ Live site: https://pranavc225.github.io/pitwall-predictor/
 ## Architecture
 
 - **Static site on GitHub Pages.** The React app (TanStack Start, built in SPA mode) reads JSON files from `public/data/` and runs the strategy lab's race simulations in a Web Worker in the browser. It makes no server calls. `.github/workflows/pages.yml` runs the tests, builds the site, checks every route in headless Chromium and deploys it on every push to `main`.
-- **Collector and model on GitHub Actions.** `actors/f1-collector` (Python) downloads race data from OpenF1 and Jolpica for 2018–2026. `actors/f1-model` (Python, logistic regression) trains on it and writes one request per race. `.github/workflows/preseason.yml`, run by hand, does both. It then turns the requests into `public/data/`, using the same rules as the app's database functions. It commits the result only if the odds changed. Race-weekend updates follow `docs/RUNBOOK.md`.
+- **Collector and model on GitHub Actions.** `actors/f1-collector` (Python) downloads race data from OpenF1 and Jolpica for 2018–2026. `actors/f1-model` (Python, logistic regression) trains on it and writes one request per race. `.github/workflows/preseason.yml`, run by hand, does both. It then turns the requests into `public/data/`, using the same rules as the app's database functions. It commits the result only if the odds changed.
+- **Race weekends by script.** `scripts/weekend/auto.sh` works out from the calendar what is due: race-week odds, odds after qualifying, weather, news or results. It makes the files, runs the tests, commits and pushes, which deploys the site. `.github/workflows/race-weekend.yml` runs it on GitHub every hour, and it does nothing when nothing is due. You can also run it by hand (`docs/RUNBOOK.md`).
 - **Lovable site as fallback.** The same codebase also builds the original Lovable app, backed by Supabase (`VITE_DATA_SOURCE=supabase`, the default). The static build sets `VITE_DATA_SOURCE=static`. One data layer (`src/lib/data/`) serves both, so the pages are the same code.
 
 `docs/SPEC.md` has the product spec, and `docs/MIGRATION.md` the move to the static site.
@@ -52,6 +53,9 @@ cd ../..
 # Turn the model's requests into the static site's data
 docker compose run --rm dev bun scripts/static/export-data.ts \
   --backup data/app-export/2026-12-18 --requests data/model-requests/pre_season --stage pre_season
+
+# What is due this race weekend; without --dry-run it does it, commits and pushes
+bash scripts/weekend/auto.sh --dry-run
 ```
 
 The two actors' READMEs list their other commands.
@@ -60,6 +64,8 @@ The two actors' READMEs list their other commands.
 
 - [OpenF1](https://openf1.org): laps, tyres, pit stops, race control messages, qualifying telemetry and session weather from 2023. The race replay files in `data/replay/` and the qualifying laps in `public/data/quali/` are derived from it and are under its licence, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) (non-commercial, share alike).
 - [Jolpica F1 API](https://github.com/jolpica/jolpica-f1) (the Ergast successor): schedules, results, qualifying and standings.
+- [Open-Meteo](https://open-meteo.com/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); the free API is for non-commercial use): the forecast of each race weekend.
+- The F1 news feeds listed in `src/lib/data/news-feeds.ts`: headlines, short summaries and links to the stories.
 - [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits) (MIT): circuit outlines. The licence is in `data/tracks/LICENSE-f1-circuits.md`.
 - [f1db](https://github.com/f1db/f1db) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)): the number of corners at each circuit. This project placed the corner numbers in `data/corners.json` itself; they are not official.
 - Fonts are self-hosted under the SIL Open Font License (`public/fonts/`).

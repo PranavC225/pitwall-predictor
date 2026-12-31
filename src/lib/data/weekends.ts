@@ -1,0 +1,190 @@
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import path from "node:path";
+import { z } from "zod";
+import { validateIngest, type IngestBody } from "@/lib/ingest-core";
+import { FACTORS, NEWS_DIRECTIONS, NEWS_SIZES, NEWS_TYPES } from "@/lib/model";
+import type { NewsEventInsert } from "@/lib/news-core";
+import { validateResults, type ResultsBody } from "@/lib/results-core";
+import type { ExportTables } from "./export";
+
+// The inputs of one race weekend for the static site: data/weekends/<season>-<round>/<file>.json, every file
+// optional (docs/work/PRA-59-static-race-weekends.md, AC-1). The export reads them all and writes none.
+export const WEEKEND_FILES = ["race_week", "post_quali", "results", "news", "weather"] as const;
+export type WeekendFile = (typeof WEEKEND_FILES)[number];
+
+export const WEATHER_SESSIONS = ["friday", "saturday", "sunday"] as const;
+
+const time = z.iso.datetime({ offset: false });
+const fraction = z.number().min(0).max(1);
+
+const weatherFile = z.strictObject({
+  fetched_at: time,
+  source: z.string().min(1),
+  sessions: z
+    .array(
+      z.strictObject({
+        session: z.enum(WEATHER_SESSIONS),
+        rain_prob: fraction,
+        air_temp_c: z.number(),
+        track_temp_c: z.number(),
+        wind_kph: z.number().min(0),
+        humidity: fraction,
+      }),
+    )
+    .refine(
+      (s) => s.length === 3 && new Set(s.map((x) => x.session)).size === 3,
+      "must be friday, saturday and sunday, once each",
+    ),
+});
+export type WeatherFile = z.infer<typeof weatherFile>;
+
+const newsFile = z.strictObject({
+  fetched_at: time,
+  /** The stories the model did not keep, so that it is not asked about them again. The site has no use for them. */
+  left_out: z.array(z.strictObject({ team_id: z.string(), source_url: z.string() })),
+  rows: z.array(
+    z.strictObject({
+      race_id: z.string(),
+      team_id: z.string(),
+      driver_id: z.string().nullable(),
+      type: z.enum(NEWS_TYPES),
+      size: z.enum(NEWS_SIZES),
+      direction: z.enum(NEWS_DIRECTIONS),
+      factor: z.enum(FACTORS),
+      confidence: fraction,
+      headline: z.string().min(1),
+      summary: z.string(),
+      source_name: z.string(),
+      source_url: z.url({ protocol: /^https?$/ }),
+      published_at: time,
+      stage: z.literal("race_week"),
+      is_sample: z.literal(false),
+    }),
+  ),
+});
+export type NewsFile = {
+  fetched_at: string;
+  left_out: { team_id: string; source_url: string }[];
+  rows: NewsEventInsert[];
+};
+
+export type Weekend = {
+  season: number;
+  round: number;
+  requests: IngestBody[];
+  results?: ResultsBody;
+  news?: NewsFile;
+  weather?: WeatherFile;
+};
+
+export const weekendDir = (season: number, round: number): string =>
+  `${season}-${String(round).padStart(2, "0")}`;
+
+/** Checks the files of one weekend folder, keyed by name without .json. Throws an error that names the file. */
+export function checkWeekend(
+  dir: string,
+  files: Record<string, unknown>,
+  tables: ExportTables,
+): Weekend {
+  const m = /^(\d{4})-(\d{2})$/.exec(dir);
+  if (!m) throw new Error(`${dir}: not a <season>-<round> folder such as 2027-01`);
+  const season = Number(m[1]);
+  const round = Number(m[2]);
+  const race = tables.races.find((r) => r.season === season && r.round === round);
+  if (!race) throw new Error(`${dir}: no race for season ${season} round ${round}`);
+
+  const refuse = (file: string, errors: string[]): never => {
+    throw new Error(`${dir}/${file}.json: ${errors.join(" ")}`);
+  };
+  const parse = <T>(file: string, schema: z.ZodType<T>, body: unknown): T => {
+    const p = schema.safeParse(body);
+    if (p.success) return p.data;
+    return refuse(
+      file,
+      p.error.issues.map((i) => `${i.path.join(".") || "file"}: ${i.message}.`),
+    );
+  };
+  /** Before the endpoint's rules, which would judge a file in the wrong folder by the wrong race. */
+  const mustBeFor = (file: string, stage?: string) => {
+    const b = files[file];
+    if (typeof b !== "object" || b === null) return;
+    const has = b as Record<string, unknown>;
+    if (has["season"] !== season || has["round"] !== round || has["stage"] !== stage)
+      refuse(file, [`is for ${has["season"]} round ${has["round"]} ${has["stage"] ?? ""}`.trim()]);
+  };
+  const known: readonly string[] = WEEKEND_FILES;
+  for (const file of Object.keys(files))
+    if (!known.includes(file)) refuse(file, [`not one of ${WEEKEND_FILES.join(", ")}`]);
+
+  const teamName = new Map(tables.teams.map((t) => [t.id, t.name]));
+  const teamOf = new Map(tables.drivers.map((d) => [d.id, d.team_id]));
+  const lineup = tables.drivers
+    .filter((d) => !d.is_reserve)
+    .map((d) => ({ code: d.code, team: teamName.get(d.team_id) ?? "" }));
+
+  const weekend: Weekend = { season, round, requests: [] };
+  for (const stage of ["race_week", "post_quali"] as const) {
+    if (!(stage in files)) continue;
+    mustBeFor(stage, stage);
+    const checked = validateIngest(files[stage], { raceFound: true, lineup });
+    if (!checked.ok) return refuse(stage, checked.errors);
+    weekend.requests.push(checked.data);
+  }
+  if ("results" in files) {
+    mustBeFor("results");
+    const checked = validateResults(files["results"], {
+      raceFound: true,
+      isSprint: race.is_sprint,
+      lineup,
+    });
+    if (!checked.ok) return refuse("results", checked.errors);
+    weekend.results = checked.data;
+  }
+  if ("news" in files) {
+    const news = parse("news", newsFile, files["news"]);
+    for (const row of news.rows) {
+      if (row.race_id !== race.id)
+        refuse("news", [`${row.source_url} belongs to another race (${row.race_id})`]);
+      if (!teamName.has(row.team_id))
+        refuse("news", [`${row.source_url} names an unknown team (${row.team_id})`]);
+      if (row.driver_id !== null && teamOf.get(row.driver_id) !== row.team_id)
+        refuse("news", [`${row.source_url} names a driver not on that team (${row.driver_id})`]);
+    }
+    weekend.news = news;
+  }
+  if ("weather" in files) weekend.weather = parse("weather", weatherFile, files["weather"]);
+  return weekend;
+}
+
+/** The files of one weekend folder by name without .json, not checked yet. */
+export type WeekendFolder = { dir: string; files: Record<string, unknown> };
+
+/**
+ * The weekend folders under `root` in round order. No folder at all is a season not started yet; a file the reader
+ * would otherwise pass over (results.JSON, or one outside a round's folder) is an error.
+ */
+export function readWeekendFolders(root: string): WeekendFolder[] {
+  if (!existsSync(root)) return [];
+  const names = (dir: string) =>
+    readdirSync(dir)
+      .filter((n) => !n.startsWith("."))
+      .sort();
+  return names(root).map((dir) => {
+    if (!statSync(path.join(root, dir)).isDirectory())
+      throw new Error(`${dir}: not a <season>-<round> folder such as 2027-01`);
+    const files: Record<string, unknown> = {};
+    for (const name of names(path.join(root, dir))) {
+      if (!name.endsWith(".json")) throw new Error(`${dir}/${name}: not a .json file`);
+      try {
+        files[name.slice(0, -5)] = JSON.parse(readFileSync(path.join(root, dir, name), "utf8"));
+      } catch (e) {
+        throw new Error(`${dir}/${name}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    return { dir, files };
+  });
+}
+
+/** The weekend folders under `root`, read and checked, in round order. */
+export const readWeekends = (root: string, tables: ExportTables): Weekend[] =>
+  readWeekendFolders(root).map(({ dir, files }) => checkWeekend(dir, files, tables));

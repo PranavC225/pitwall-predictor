@@ -9,6 +9,8 @@ import {
   type ModelRequest,
 } from "@/lib/data/export";
 import { STATIC_TABLES } from "@/lib/data/static";
+import { readWeekends } from "@/lib/data/weekends";
+import { HIR } from "./lineup";
 
 // The backup of the app's tables (docs/MIGRATION.md, step 1) and the model's pre-season requests (step 4).
 const BACKUP = path.resolve("data/app-export/2026-12-18");
@@ -83,6 +85,7 @@ describe("stableId and pgTime", () => {
 
   it("writes UTC timestamps the way PostgREST does", () => {
     expect(pgTime("2026-12-18T10:55:59Z")).toBe("2026-12-18T10:55:59+00:00");
+    expect(pgTime("2026-12-18T10:55:59.000Z")).toBe("2026-12-18T10:55:59+00:00");
     expect(pgTime("2026-12-18T10:55:59+00:00")).toBe("2026-12-18T10:55:59+00:00");
   });
 });
@@ -104,7 +107,7 @@ describe.skipIf(!existsSync(BACKUP))("export on the 18 December 2026 backup", ()
   });
 
   it.skipIf(!existsSync(REQUESTS))(
-    "is what public/data/ holds: the export of the model's tracked requests",
+    "is what public/data/ holds: the export of the model's tracked requests and race weekends",
     () => {
       // The pre-season rebuild workflow (step 6) replaces the requests and public/data/ together, so the odds may
       // move away from the backup's; the files must still be the export of the requests. (On 18 December 2026 the
@@ -113,11 +116,13 @@ describe.skipIf(!existsSync(BACKUP))("export on the 18 December 2026 backup", ()
         .filter((n) => n.endsWith(".json"))
         .map((n) => read(REQUESTS, n) as ModelRequest);
       expect(requests).toHaveLength(24);
-      const out = applyModelRequests(backup(), read(BACKUP, "odds.json"), requests);
+      const weekends = readWeekends(path.resolve("data/weekends"), backup());
+      const out = applyModelRequests(backup(), read(BACKUP, "odds.json"), requests, weekends);
       const published = path.resolve("public/data");
       // The export runs on Bun and this test on Node, whose Math.exp and Math.log can differ in the last bit:
       // numbers within 1e-12, everything else exact.
-      for (const t of ["predictions", "prediction_factors", "scores"] as const) {
+      // Circuits get their outlines from data/tracks/ on top (withTracks).
+      for (const t of STATIC_TABLES.filter((name) => name !== "circuits")) {
         const file = read(published, `${t}.json`) as Record<string, unknown>[];
         const rows = out[t] as unknown as Record<string, unknown>[];
         expect(file).toHaveLength(rows.length);
@@ -163,7 +168,16 @@ describe.skipIf(!existsSync(BACKUP))("export on the 18 December 2026 backup", ()
         }),
         /unknown driver code ZZZ/,
       ],
-      ["reserves", (r: ModelRequest) => ({ ...r, reserves: [{}] }), /reserves are not supported/],
+      [
+        "a reserve for a team that does not exist",
+        (r: ModelRequest) => ({ ...r, reserves: [{ ...HIR, team: "Lotus" }] }),
+        /reserve HIR: no team named Lotus/,
+      ],
+      [
+        "a reserve who is on the line-up",
+        (r: ModelRequest) => ({ ...r, reserves: [{ ...HIR, driver_code: "BEA" }] }),
+        /reserve BEA is on the season line-up/,
+      ],
       [
         "a non-model version",
         (r: ModelRequest) => ({ ...r, model_version: "x" }),

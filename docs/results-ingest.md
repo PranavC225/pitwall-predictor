@@ -18,7 +18,7 @@ The data comes from Jolpica through the collector (`actors/f1-collector`, tables
 | `round` | integer | Round number in the app's `races` table for that season. |
 | `race` | array | The race result: one entry per driver who took part: the season line-up, with any reserve in place of the driver he replaced. |
 | `sprint` | array | The sprint result, in the same shape. Present on a sprint weekend, absent otherwise. |
-| `reserves` | array, optional | The drivers in `race` or `sprint` who are not on the season line-up: `driver_code`, `full_name`, `team` and `driver_number`, exactly as in `docs/predictions-ingest.md` (Reserves). Left out when no reserve drove. |
+| `reserves` | array, optional | The drivers in `race` or `sprint` who are not on the season line-up, or who drove for another team than their line-up team: `driver_code`, `full_name`, `team` and `driver_number`, exactly as in `docs/predictions-ingest.md` (Reserves). Left out when there is neither. |
 
 Each entry in `race` and `sprint`:
 
@@ -32,7 +32,7 @@ Each entry in `race` and `sprint`:
 
 The entries are sent in finishing order, classified drivers first; the order carries no meaning.
 
-**Where the drivers come from.** Jolpica's result lists say who drove. A driver not on the season line-up is a reserve: his team is the line-up team of his constructor, and his name comes from the weekend's OpenF1 entry list (Race, Sprint, Qualifying or Sprint Qualifying). If OpenF1 has no entry naming him, the sender stops and sends nothing. For example, 2026 round 19 (Mexico City) is sent with Hirakawa for Haas in place of Ocon:
+**Where the drivers come from.** Jolpica's result lists say who drove. A driver not on the season line-up is a reserve: his team is the line-up team of his constructor, and his name comes from the weekend's OpenF1 entry list (Race, Sprint, Qualifying or Sprint Qualifying). If OpenF1 has no entry naming him, the sender stops and sends nothing. A line-up driver whose constructor in the result is not his line-up team is named in `reserves` too, with the team he drove for. One weekend has one team per driver: if a driver changes team between the sprint and the race, the sender stops and sends nothing. For example, 2026 round 19 (Mexico City) is sent with Hirakawa for Haas in place of Ocon:
 
 ```json
 "reserves": [
@@ -80,7 +80,7 @@ The app accepts a request only if every rule holds. On any failure it stores not
 1. The body is valid against `docs/results-ingest.schema.json`.
 2. `season` and `round` name an existing race in `races`.
 3. **Sprint:** a `sprint` list is present if and only if the race is a sprint weekend (`races.is_sprint`).
-4. **Line-up:** in `race`, and in `sprint` if present, every driver appears once and is either on the season's line-up or named in `reserves`. Each team has exactly two drivers per list, a reserve counting for the team `reserves` gives him; so a line-up driver may be missing only when a reserve of his team stands in. Every driver in `reserves` drives in `race` or `sprint`, is not on the season line-up, names a team on it, and is listed once. For 2027 the line-up is `actors/f1-model/lineup_2027.csv`, which the app's `drivers` table matches.
+4. **Line-up:** in `race`, and in `sprint` if present, every driver appears once and is either on the season's line-up or named in `reserves`. Each team has exactly two drivers per list, a driver counting for the team `reserves` gives him, else for his line-up team; so a line-up driver may be missing only when another driver has his seat. Every driver in `reserves` drives in `race` or `sprint`, names a team on the season line-up, is not on the line-up for that same team, and is listed once. For 2027 the line-up is `actors/f1-model/lineup_2027.csv`, which the app's `drivers` table matches.
 5. **Classified positions:** in each list, the non-null `finish_position` values are unique and the smallest is 1. They need not run 1 to k without a gap: after a post-race disqualification Jolpica can leave one (2023 United States: 1–15, 19, 20; 2024 Belgium: 1–18, 20).
 6. **Grid:** in each list, the non-null `grid` values are unique. Several pit-lane starters all have `null`.
 7. **Points:** each entry's `points` equals the 2025+ table for its `finish_position`, within 1e-9. Race: 25, 18, 15, 12, 10, 8, 6, 4, 2, 1 for positions 1–10; sprint: 8, 7, 6, 5, 4, 3, 2, 1 for positions 1–8; 0 otherwise, and 0 when not classified. There is no fastest-lap point.
@@ -94,7 +94,7 @@ Rules 2 to 8 are beyond what JSON Schema can express, so the app checks them in 
 
 - **Replacement:** a valid request replaces the stored results of that race (race and sprint), in one transaction. Sending the same weekend again is safe; that is how a result changed by the stewards after the race is corrected.
 - **Race results:** one `results` row per driver: `grid_position` ← `grid`, `finish_position`, `status`, and `points` (a new column), with `driver_id` looked up by `driver_code` and `is_sample` false.
-- **Reserves:** stored before the results, as in `docs/predictions-ingest.md`: a driver in `reserves` whom the app does not know is added to `drivers` as a reserve of the team named; a known one is reused.
+- **Reserves:** stored before the results, as in `docs/predictions-ingest.md`: a driver in `reserves` whom the app does not know is added to `drivers` as a reserve of the team named; a known one is reused; a line-up driver who drove for another team keeps his line-up team.
 - **Sprint results:** the same shape in `sprint_results`.
 - **After storing:** the app rescores the race (its scoreboard of base and news odds against the result), and the season's later rounds that already have a result, since their championship-order baseline counts this weekend's race and sprint points.
 - **Responses:**
@@ -113,7 +113,7 @@ An admin can enter or correct a result by hand on the race page (unlock admin by
 - **Rule 3** only refuses a sprint result on a weekend without a sprint; a race can be saved before or after its sprint.
 - **Reduced points:** when the admin ticks "reduced points", rule 7 accepts any points from 0 up to the full table value for the position (still 0 when not classified). Without the tick, points follow the position.
 
-A reserve can be chosen in a seat only if the app already knows him (stored from an earlier request's `reserves`).
+A reserve can be chosen in a seat only if the app already knows him (stored from an earlier request's `reserves`). The form cannot enter a line-up driver in another team's car.
 
 ## Open points for the app
 

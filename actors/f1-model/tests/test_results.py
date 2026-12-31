@@ -161,6 +161,67 @@ def test_a_reserve_is_sent_with_his_name_team_and_number(tmp_path, schema):
                for e in check({k: v for k, v in request.items() if k != 'reserves'}, schema))
 
 
+def swapped(out: Path, sessions: tuple[str, ...] = ('race', 'sprint')) -> Path:
+    """Rows 1 and 2 of the line-up's first two teams drive each other's cars in these sessions."""
+    for session in sessions:
+        path = out / 'parquet' / 'jolpica' / results.TABLES[session] / '2027-01.parquet'
+        df = pd.read_parquet(path)
+        df.loc[[1, 2], 'constructor_id'] = df.loc[[2, 1], 'constructor_id'].to_list()
+        df.to_parquet(path, index=False)
+    return out
+
+
+def test_line_up_drivers_in_each_others_cars_are_sent_with_the_team_they_drove_for(tmp_path, schema):
+    request = results.build(swapped(write_weekend(tmp_path)), bahrain(), LINEUP)  # no OpenF1 data is needed
+    one, two = (LINEUP.iloc[i] for i in (1, 2))
+    assert one['team'] != two['team']
+    assert request['reserves'] == [
+        {'driver_code': d['driver_code'], 'full_name': d['full_name'], 'team': other['team'],
+         'driver_number': d['driver_number']} for d, other in ((one, two), (two, one))]
+    assert check(request, schema) == []
+    assert any('has 3 drivers' in e for e in check({**request, 'reserves': request['reserves'][:1]}, schema))
+
+
+@pytest.mark.parametrize('session', ['race', 'sprint'])
+def test_a_driver_with_two_teams_in_one_weekend_stops(tmp_path, session):
+    # A swap in one session only keeps two drivers per team, so the request's rules cannot see it.
+    out = swapped(write_weekend(tmp_path), (session,))
+    with pytest.raises(ValueError, match=f"{LINEUP.iloc[1]['driver_code']} .* in the race and .* in the sprint"):
+        results.build(out, bahrain(), LINEUP)
+
+
+def test_a_line_up_driver_who_moves_keeps_the_line_ups_code(tmp_path, schema):
+    out = swapped(write_weekend(tmp_path))
+    for table in results.TABLES.values():
+        path = out / 'parquet' / 'jolpica' / table / '2027-01.parquet'
+        df = pd.read_parquet(path)
+        df.loc[1, 'driver_code'] = 'ZZZ'
+        df.to_parquet(path, index=False)
+    request = results.build(out, bahrain(), LINEUP)
+    assert [r['driver_code'] for r in request['reserves']] == [LINEUP.iloc[i]['driver_code'] for i in (1, 2)]
+    assert check(request, schema) == []
+
+
+def test_a_line_up_driver_with_another_driver_id_is_not_taken_for_a_move(tmp_path, schema):
+    # The line-up file has a wrong id for a rookie: Jolpica's row matches nobody, but his code is on the line-up.
+    out = write_weekend(tmp_path)
+    for table in results.TABLES.values():
+        path = out / 'parquet' / 'jolpica' / table / '2027-01.parquet'
+        df = pd.read_parquet(path)
+        df.loc[5, 'driver_id'] = 'another_id'
+        df.to_parquet(path, index=False)
+    code = LINEUP.iloc[5]['driver_code']
+    for table, rows in (('sessions', [{'race_id': '2027-01-bahrain', 'session_key': 9, 'session_name': 'Race'}]),
+                        ('drivers', [{'race_id': '2027-01-bahrain', 'session_key': 9, 'name_acronym': code,
+                                      'driver_number': int(LINEUP.iloc[5]['driver_number']), 'first_name': 'A',
+                                      'last_name': 'B', 'full_name': 'A B', 'team_name': 'T'}])):
+        folder = out / 'parquet' / 'openf1' / table
+        folder.mkdir(parents=True)
+        pd.DataFrame(rows).to_parquet(folder / '2027-01.parquet', index=False)
+    errors = check(results.build(out, bahrain(), LINEUP), schema)
+    assert errors == [f'rule 4: reserve {code} is on the season line-up']
+
+
 @pytest.mark.parametrize('text,status,expected', [
     ('1', 'Finished', 'finished'), ('14', 'Lapped', 'finished'), ('12', '+1 Lap', 'finished'),
     ('17', 'Retired', 'dnf'), ('R', 'Retired', 'dnf'), ('R', 'Did not start', 'dns'), ('W', 'Did not start', 'dns'),
@@ -177,14 +238,14 @@ def test_an_unknown_position_text_stops_the_build():
 def test_no_result_yet_stops_and_writes_nothing(tmp_path, schema, capsys):
     out = write_weekend(tmp_path / 'collector')
     code = results.run(out, CALENDAR, LINEUP, schema, [1, 2], dry_run=True, out_dir=tmp_path / 'requests')
-    assert code == 1
+    assert code == publish.NOT_OUT_YET == 75  # the weekend scripts try again later; 1 is a failure
     assert not (tmp_path / 'requests').exists()
     assert 'no race result in the collector data for 2027 round 2 yet' in capsys.readouterr().out
 
 
 def test_a_sprint_weekend_without_its_sprint_result_stops(tmp_path, schema, capsys):
     out = write_weekend(tmp_path / 'collector', sprint=False)
-    assert results.run(out, CALENDAR, LINEUP, schema, [1], dry_run=True, out_dir=tmp_path / 'requests') == 1
+    assert results.run(out, CALENDAR, LINEUP, schema, [1], dry_run=True, out_dir=tmp_path / 'requests') == publish.NOT_OUT_YET
     assert 'no sprint result' in capsys.readouterr().out
 
 

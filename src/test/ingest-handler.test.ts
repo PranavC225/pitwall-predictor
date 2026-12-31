@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { HIR, LINEUP, LINEUP_TEAMS } from "./lineup";
+import { HIR, LINEUP, LINEUP_TEAMS, SWAPPED } from "./lineup";
 
 const mocks = vi.hoisted(() => ({ rpc: vi.fn(), runPredict: vi.fn() }));
 vi.mock("@/integrations/supabase/client.server", () => ({
@@ -29,7 +29,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({
 vi.mock("@/lib/predict.server", () => ({ runPredict: mocks.runPredict }));
 import { handleIngest } from "@/lib/ingest.server";
 
-const request = (reserve = false) =>
+const request = (reserve = false, reserves: unknown[] = [HIR]) =>
   new Request("http://app.test/api/admin/predictions", {
     method: "POST",
     headers: { authorization: "Bearer test-ingest-token", "content-type": "application/json" },
@@ -39,7 +39,7 @@ const request = (reserve = false) =>
       stage: "pre_season",
       model_version: "pitwall-model/r3@7d38484",
       generated_at: "2026-12-18T09:31:23Z",
-      ...(reserve ? { reserves: [HIR] } : {}),
+      ...(reserve ? { reserves } : {}),
       drivers: LINEUP.map((code) => ({
         driver_code: reserve && code === "CAM" ? "HIR" : code,
         p_win: 1 / LINEUP.length,
@@ -86,6 +86,14 @@ describe("ingest: the refresh after storing", () => {
     expect(args.p_reserves).toEqual([HIR]);
     expect(args.p_drivers.map((d) => d.driver_code)).toContain("HIR");
     expect(args.p_drivers.map((d) => d.driver_code)).not.toContain("CAM");
+  });
+
+  it("does not store a line-up driver named for another team as a reserve", async () => {
+    mocks.runPredict.mockResolvedValue({});
+    const res = await handleIngest(request(true, [...SWAPPED, HIR]));
+    expect(res.status).toBe(200);
+    const [, args] = mocks.rpc.mock.calls[0] as [string, { p_reserves: unknown }];
+    expect(args.p_reserves).toEqual([HIR]);
   });
 
   it("answers 500 with the reason, not 200, when the refresh fails", async () => {

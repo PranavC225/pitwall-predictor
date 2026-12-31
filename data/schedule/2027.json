@@ -1,0 +1,269 @@
+{
+  "season": 2027,
+  "rounds": [
+    {
+      "round": 1,
+      "slug": "bahrain",
+      "lat": 26.0325,
+      "lon": 50.5106,
+      "timezone": "Asia/Bahrain",
+      "practice": "2027-03-12T11:30:00Z",
+      "qualifying": "2027-03-13T16:00:00Z",
+      "race": "2027-03-14T15:00:00Z",
+      "source": "estimate 2025"
+    },
+    {
+      "round": 2,
+      "slug": "jeddah",
+      "lat": 21.6319,
+      "lon": 39.1044,
+      "timezone": "Asia/Riyadh",
+      "practice": "2027-03-19T13:30:00Z",
+      "qualifying": "2027-03-20T17:00:00Z",
+      "race": "2027-03-21T17:00:00Z",
+      "source": "estimate 2025"
+    },
+    {
+      "round": 3,
+      "slug": "albert-park",
+      "lat": -37.8497,
+      "lon": 144.968,
+      "timezone": "Australia/Melbourne",
+      "practice": "2027-04-02T01:30:00Z",
+      "qualifying": "2027-04-03T05:00:00Z",
+      "race": "2027-04-04T05:00:00Z",
+      "source": "estimate 2026"
+    },
+    {
+      "round": 4,
+      "slug": "suzuka",
+      "lat": 34.8431,
+      "lon": 136.541,
+      "timezone": "Asia/Tokyo",
+      "practice": "2027-04-09T02:30:00Z",
+      "qualifying": "2027-04-10T06:00:00Z",
+      "race": "2027-04-11T05:00:00Z",
+      "source": "estimate 2026"
+    },
+    {
+      "round": 5,
+      "slug": "shanghai",
+      "lat": 31.3389,
+      "lon": 121.22,
+      "timezone": "Asia/Shanghai",
+      "practice": "2027-04-16T03:30:00Z",
+      "qualifying": "2027-04-17T07:00:00Z",
+      "race": "2027-04-18T07:00:00Z",
+      "source": "estimate 2026"
+    },
+    {
+      "round": 6,
+      "slug": "miami",
+      "lat": 25.9581,
+      "lon": -80.2389,
+      "timezone": "America/New_York",
+      "practice": "2027-04-30T16:00:00Z",
+      "qualifying": "2027-05-01T20:00:00Z",
+      "race": "2027-05-02T20:00:00Z",
+      "source": "estimate 2026"
+    },
+    {
+      "round": 7,
+      "slug": "montreal",
+      "lat": 45.5,
+      "lon": -73.5228,
+      "timezone": "America/Toronto",
+      "practice": "2027-05-21T16:30:00Z",
+      "qualifying": "2027-05-22T20:00:00Z",
+      "race": "2027-05-23T20:00:00Z",
+      "source": "estimate 2026"
+    },
+    {
+      "round": 8,
+      "slug": "monaco",
+      "lat": 43.7347,
+      "lon": 7.42056,
+      "timezone": "Europe/Monaco",
+      "practice": "2027-06-04T11:30:00Z",
+      "qualifying": "2027-06-05T14:00:00Z",
+      "race": "2027-06-06T13:00:00Z",
+      "source": "estimate 2026"
+    },
+    {
+      "round": 9,
+      "slug": "portimao",
+      "lat": 37.227,
+      "lon": -8.6267,
+      "timezone": "Europe/Lisbon",
+      "practice": "2027-06-18T12:30:00Z",
+      "qualifying": "2027-06-19T14:00:00Z",
+      "race": "2027-06-20T14:00:00Z",
+      "source": "estimate 2021"
+    },
+    {
+      "round": 10,
+      "slug": "silverstone",
+      "lat": 52.0786,
+      "lon": -1.01694,
+      "timezone": "Europe/London",
+      "practice": "2027-07-02T11:30:00Z",
+      "qualifying": "2027-07-03T15:00:00Z",
+      "race": "2027-07-04T14:00:00Z",
+      "source": "estimate 2026"
+    },
+    {
+      "round": 11,
+      "slug": "red-bull-ring",
+      "lat": 47.2197,
+      "lon": 14.7647,
+      "timezone": "Europe/Vienna",
+      "practice": "2027-07-09T11:30:00Z",
+      "qualifying": "2027-07-10T14:00:00Z",
+      "race": "2027-07-11T13:00:00Z",
+      "source": "estimate 2026"
+    },
+    {
+      "round": 12,
+      "slug": "spa",
+      "lat": 50.4372,
+      "lon": 5.97139,
+      "timezone": "Europe/Brussels",
+      "practice": "2027-07-23T11:30:00Z",
+      "qualifying": "2027-07-24T14:00:00Z",
+      "race": "2027-07-25T13:00:00Z",
+      "source": "estimate 2026"
+    },
+    {
+      "round": 13,
+      "slug": "hungaroring",
+      "lat": 47.5789,
+      "lon": 19.2486,
+      "timezone": "Europe/Budapest",
+      "practice": "2027-07-30T11:30:00Z",
+      "qualifying": "2027-07-31T14:00:00Z",
+      "race": "2027-08-01T13:00:00Z",
+      "source": "estimate 2026"
+    },
+    {
+      "round": 14,
+      "slug": "monza",
+      "lat": 45.6156,
+      "lon": 9.28111,
+      "timezone": "Europe/Rome",
+      "practice": "2027-09-03T10:30:00Z",
+      "qualifying": "2027-09-04T14:00:00Z",
+      "race": "2027-09-05T13:00:00Z",
+      "source": "estimate 2026"
+    },
+    {
+      "round": 15,
+      "slug": "madring",
+      "lat": 40.46528,
+      "lon": -3.61528,
+      "timezone": "Europe/Madrid",
+      "practice": "2027-09-10T11:30:00Z",
+      "qualifying": "2027-09-11T14:00:00Z",
+      "race": "2027-09-12T13:00:00Z",
+      "source": "estimate 2026"
+    },
+    {
+      "round": 16,
+      "slug": "baku",
+      "lat": 40.3725,
+      "lon": 49.8533,
+      "timezone": "Asia/Baku",
+      "practice": "2027-09-24T08:30:00Z",
+      "qualifying": "2027-09-25T12:00:00Z",
+      "race": "2027-09-26T11:00:00Z",
+      "source": "estimate 2026"
+    },
+    {
+      "round": 17,
+      "slug": "istanbul",
+      "lat": 40.9517,
+      "lon": 29.405,
+      "timezone": "Europe/Istanbul",
+      "practice": "2027-10-01T10:30:00Z",
+      "qualifying": "2027-10-02T12:00:00Z",
+      "race": "2027-10-03T12:00:00Z",
+      "source": "estimate 2021"
+    },
+    {
+      "round": 18,
+      "slug": "marina-bay",
+      "lat": 1.2914,
+      "lon": 103.864,
+      "timezone": "Asia/Singapore",
+      "practice": "2027-10-08T08:30:00Z",
+      "qualifying": "2027-10-09T13:00:00Z",
+      "race": "2027-10-10T12:00:00Z",
+      "source": "estimate 2026"
+    },
+    {
+      "round": 19,
+      "slug": "cota",
+      "lat": 30.1328,
+      "lon": -97.6411,
+      "timezone": "America/Chicago",
+      "practice": "2027-10-22T17:30:00Z",
+      "qualifying": "2027-10-23T21:00:00Z",
+      "race": "2027-10-24T20:00:00Z",
+      "source": "estimate 2026"
+    },
+    {
+      "round": 20,
+      "slug": "mexico-city",
+      "lat": 19.4042,
+      "lon": -99.0907,
+      "timezone": "America/Mexico_City",
+      "practice": "2027-10-29T18:30:00Z",
+      "qualifying": "2027-10-30T21:00:00Z",
+      "race": "2027-10-31T20:00:00Z",
+      "source": "estimate 2026"
+    },
+    {
+      "round": 21,
+      "slug": "interlagos",
+      "lat": -23.7036,
+      "lon": -46.6997,
+      "timezone": "America/Sao_Paulo",
+      "practice": "2027-11-05T15:30:00Z",
+      "qualifying": "2027-11-06T18:00:00Z",
+      "race": "2027-11-07T17:00:00Z",
+      "source": "estimate 2026"
+    },
+    {
+      "round": 22,
+      "slug": "las-vegas",
+      "lat": 36.1147,
+      "lon": -115.173,
+      "timezone": "America/Los_Angeles",
+      "practice": "2027-11-19T00:30:00Z",
+      "qualifying": "2027-11-20T04:00:00Z",
+      "race": "2027-11-21T04:00:00Z",
+      "source": "estimate 2026"
+    },
+    {
+      "round": 23,
+      "slug": "lusail",
+      "lat": 25.49,
+      "lon": 51.4542,
+      "timezone": "Asia/Qatar",
+      "practice": "2027-12-03T13:30:00Z",
+      "qualifying": "2027-12-04T18:00:00Z",
+      "race": "2027-12-05T16:00:00Z",
+      "source": "estimate 2026"
+    },
+    {
+      "round": 24,
+      "slug": "yas-marina",
+      "lat": 24.4672,
+      "lon": 54.6031,
+      "timezone": "Asia/Dubai",
+      "practice": "2027-12-10T09:30:00Z",
+      "qualifying": "2027-12-11T14:00:00Z",
+      "race": "2027-12-12T13:00:00Z",
+      "source": "estimate 2026"
+    }
+  ]
+}

@@ -15,6 +15,7 @@ export function WeatherCard({
 }) {
   const rows = [...weather].sort((a, b) => ORDER.indexOf(a.session) - ORDER.indexOf(b.session));
   const sample = rows.some((r) => r.is_sample);
+  const openMeteo = rows.some((r) => r.source === "open-meteo");
   return (
     <section className="panel p-4" aria-labelledby="weather-heading">
       <div className="flex items-center justify-between gap-2">
@@ -68,6 +69,23 @@ export function WeatherCard({
         {sample ? "Placeholder numbers, not a forecast. " : ""}
         Rain chance, air / track temperature and wind. Typical rain chance at this circuit:{" "}
         <span className="num text-foreground">{Math.round(climatology * 100)}%</span>.
+        {openMeteo && (
+          <>
+            {" "}
+            Forecast derived from{" "}
+            <a className="underline hover:text-foreground" href="https://open-meteo.com/">
+              Open-Meteo
+            </a>{" "}
+            data,{" "}
+            <a
+              className="underline hover:text-foreground"
+              href="https://creativecommons.org/licenses/by/4.0/"
+            >
+              CC BY 4.0
+            </a>
+            .
+          </>
+        )}
       </p>
     </section>
   );
