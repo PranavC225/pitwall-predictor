@@ -110,7 +110,7 @@ The model scores each driver in each race, then turns the scores into win and po
 | Driver skill | Teammate head-to-heads in qualifying and races, wet-race record, positions gained | All eras, decayed by age |
 | Experience | Career starts (log-scaled), starts and podiums at this track, seasons in F1 | All eras |
 | Track | Street, high-speed or technical; overtaking difficulty; safety-car rate; pole-to-win conversion | All eras, per circuit |
-| Conditions | Rain chance, air and track temperature, wind | Depends on stage |
+| Conditions | Rain chance, air and track temperature (on the static site missing until the forecast has it, about six days ahead), wind | Depends on stage |
 | Reliability | Team DNF rate, power-unit maker | 2026 only |
 | This weekend | Grid, gap to pole, practice long runs, sprint result | Current weekend |
 | News nudge | Upgrades, grid penalties, driver changes, and who gains from a rival's bad news | Current race only |

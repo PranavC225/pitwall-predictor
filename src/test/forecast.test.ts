@@ -148,15 +148,41 @@ describe("a race weekend's forecast", () => {
     });
   });
 
-  it("gives nothing when an hour of a session has no value", () => {
+  it.each([
+    "precipitation_probability",
+    "temperature_2m",
+    "relative_humidity_2m",
+    "wind_speed_10m",
+  ])("gives nothing when an hour of a session has no %s", (value) => {
     const result = weekendForecast(
       answer((h, at) => {
-        h["soil_temperature_0cm"]![at("2027-03-14T16:00:00Z")] = null;
+        h[value]![at("2027-03-14T16:00:00Z")] = null;
       }),
       times,
       now,
     );
     expect(result).toEqual({ missing: "no forecast yet for sunday, 2027-03-14T15:00:00Z" });
+  });
+
+  // At some circuits the ground's temperature is forecast for a week, the rest for sixteen days.
+  it("goes without the ground's temperature on a day that lacks an hour of it", () => {
+    const result = weekendForecast(
+      answer((h, at) => {
+        const i = at("2027-03-14T16:00:00Z");
+        h["soil_temperature_0cm"]!.splice(i, 3, 41, null, null);
+      }),
+      times,
+      now,
+    );
+    expect(session(result, "saturday")?.track_temp_c).toBe(35);
+    expect(session(result, "sunday")).toEqual({
+      session: "sunday",
+      rain_prob: 0,
+      air_temp_c: 25,
+      track_temp_c: null,
+      wind_kph: 10,
+      humidity: 0.5,
+    });
   });
 
   it("refuses an answer in other units, or of another shape", () => {

@@ -30,7 +30,8 @@ globalThis.fetch = async (url, init) => {
       },
       hourly: {
         time: HOURS, precipitation_probability: same(process.env.NOT_YET ? null : 20), temperature_2m: same(25),
-        relative_humidity_2m: same(50), wind_speed_10m: same(10), soil_temperature_0cm: same(35),
+        relative_humidity_2m: same(50), wind_speed_10m: same(10),
+        soil_temperature_0cm: same(process.env.NO_GROUND ? null : 35),
       },
     });
   if (!url.startsWith("https://llm.example/"))
@@ -225,6 +226,25 @@ describe("weather.ts", () => {
     expect(site.filter((w) => w.race_id === race?.id).map((w) => w.rain_prob)).toEqual([
       0.2, 0.2, 0.2,
     ]);
+  });
+
+  it("stores a forecast without the ground's temperature, and a later one with it", () => {
+    const { weather, read } = folder();
+    const ground = () => {
+      const id = (read("public/data/races.json") as { id: string; round: number }[]).find(
+        (r) => r.round === 2,
+      )?.id;
+      return (read("public/data/weather.json") as { race_id: string; track_temp_c: unknown }[])
+        .filter((w) => w.race_id === id)
+        .map((w) => w.track_temp_c);
+    };
+    const { status, stdout } = weather([], { NO_GROUND: "1" });
+    expect(status).toBe(0);
+    expect(stdout).toContain("sunday: rain 20%, air 25, ground not known yet\n");
+    expect(ground()).toEqual([null, null, null]);
+
+    expect(weather([]).status).toBe(0);
+    expect(ground()).toEqual([35, 35, 35]);
   });
 
   it("has its own exit code when the forecast does not reach the weekend yet", () => {

@@ -27,7 +27,7 @@ const weatherFile = z.strictObject({
         session: z.enum(WEATHER_SESSIONS),
         rain_prob: fraction,
         air_temp_c: z.number(),
-        track_temp_c: z.number(),
+        track_temp_c: z.number().nullable(),
         wind_kph: z.number().min(0),
         humidity: fraction,
       }),
