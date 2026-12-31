@@ -7,7 +7,7 @@ import { CircuitOutline } from "@/components/circuit-outline";
 import { RouteNotFound } from "@/components/route-states";
 import { RunModelButton } from "@/components/run-model-button";
 import { SeasonOutlook } from "@/components/season-outlook";
-import { dateRange, nextRound, pad2, pct, STAGE_LABEL, todayISO } from "@/lib/format";
+import { dateRange, nextRound, pad2, pct, stageName, todayISO } from "@/lib/format";
 import { expectedTotals, latestStageOdds } from "@/lib/model";
 import { calendarQuery, driversQuery, seasonOddsQuery } from "@/lib/queries";
 
@@ -46,14 +46,15 @@ function SeasonPage() {
 
   // Only the Python model's odds count here, each race at the latest stage it has sent.
   const latest = latestStageOdds(seasonOdds);
-  const topFor = (raceId: string) => {
-    const race = latest.get(raceId);
-    if (!race) return null;
-    const top = race.odds.flatMap((o) => {
+  const topFor = (race: (typeof cal.races)[number]) => {
+    const sent = latest.get(race.id);
+    if (!sent) return null;
+    const top = sent.odds.flatMap((o) => {
       const driver = driverById.get(o.driver_id);
       return driver ? [{ driver, p_win: o.p_win }] : [];
     });
-    return top.length ? { stage: race.stage, top: top.slice(0, 3) } : null;
+    const stage = stageName(sent.stage, race, sent.odds[0]?.generated_at, cal.races);
+    return top.length ? { stage, top: top.slice(0, 3) } : null;
   };
 
   return (
@@ -102,7 +103,7 @@ function SeasonPage() {
       )}
       <ol className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {cal.races.map((race) => {
-          const odds = topFor(race.id);
+          const odds = topFor(race);
           const fav = odds?.top[0];
           const isNext = race.round === next;
           return (
@@ -159,11 +160,7 @@ function SeasonPage() {
                 <div className="mt-4 border-t border-border pt-3">
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="label-caps">Win odds</span>
-                    {odds && (
-                      <span className="text-xs text-muted-foreground">
-                        {STAGE_LABEL[odds.stage] ?? odds.stage}
-                      </span>
-                    )}
+                    {odds && <span className="text-xs text-muted-foreground">{odds.stage}</span>}
                   </div>
                   {odds && fav ? (
                     <>

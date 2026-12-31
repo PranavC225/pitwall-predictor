@@ -326,7 +326,9 @@ export function createStaticBackend(load: LoadTable): Backend {
             season.has(p.race_id),
         )
         .sort((a, b) => byText(a.id, b.id))
-        .map((p) => pick(p, ["race_id", "stage", "driver_id", "p_win", "p_podium"]));
+        .map((p) =>
+          pick(p, ["race_id", "stage", "driver_id", "p_win", "p_podium", "generated_at"]),
+        );
     },
 
     async preSeasonOdds(driverIds: string[]): Promise<SeasonOdds> {

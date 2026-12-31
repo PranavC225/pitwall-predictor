@@ -80,7 +80,7 @@ afterEach(cleanup);
 async function open() {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <StrategyLab detail={detail} drivers={drivers} stage="pre_season" />
+      <StrategyLab detail={detail} drivers={drivers} stage="pre_season" stageName="Pre-season" />
     </QueryClientProvider>,
   );
   await waitFor(() => expect(runButton()).toBeEnabled());

@@ -11,7 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { nextRound, pad2, STAGE_LABEL, todayISO } from "@/lib/format";
+import { nextRound, pad2, stageName, todayISO } from "@/lib/format";
 import { labSetupSearch, readSetup, setupText, type LabSetupSearch } from "@/lib/lab-setup";
 import { defaultStage, isStage, STAGES, type Stage } from "@/lib/model";
 import { calendarQuery, driversQuery, raceQuery } from "@/lib/queries";
@@ -115,6 +115,10 @@ function LabPage() {
   const stage: Stage = isStage(search.stage)
     ? search.stage
     : defaultStage(new Set(detail.predictions.map((p) => p.stage)), false);
+  const nameOf = (s: Stage) => {
+    const base = detail.predictions.find((p) => p.stage === s && p.variant === "base");
+    return stageName(s, detail.race, base?.generated_at, cal.races);
+  };
   const { opened, write } = useSetupInAddress(round, stage);
 
   // Without the weather the lab would start from the wrong rain chance and not say so.
@@ -174,7 +178,7 @@ function LabPage() {
               <SelectContent>
                 {STAGES.map((s) => (
                   <SelectItem key={s} value={s}>
-                    {STAGE_LABEL[s]}
+                    {nameOf(s)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -188,6 +192,7 @@ function LabPage() {
         detail={detail}
         drivers={drivers}
         stage={stage}
+        stageName={nameOf(stage)}
         setup={readSetup(
           search,
           drivers.map((d) => d.code),

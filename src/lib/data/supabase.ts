@@ -166,7 +166,7 @@ export const supabaseBackend: Backend = {
     for (let from = 0; ;) {
       const { data, error } = await supabase
         .from("predictions")
-        .select("race_id,stage,driver_id,p_win,p_podium,races!inner(season)")
+        .select("race_id,stage,driver_id,p_win,p_podium,generated_at,races!inner(season)")
         .eq("variant", "base")
         .like("model_version", `${MODEL_VERSION_PREFIX}%`)
         .eq("races.season", 2027)
@@ -181,6 +181,7 @@ export const supabaseBackend: Backend = {
           driver_id: p.driver_id,
           p_win: p.p_win,
           p_podium: p.p_podium,
+          generated_at: p.generated_at,
         });
       from += data.length;
     }

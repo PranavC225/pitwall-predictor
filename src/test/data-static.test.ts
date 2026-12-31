@@ -177,10 +177,15 @@ describe("static backend on synthetic tables", () => {
 
   it("seasonOdds: the model's base odds of 2027 races at every stage, in id order", async () => {
     // p3 is a news variant, p4 placeholder odds; neither counts.
-    expect(await backend.seasonOdds()).toEqual([
-      { race_id: "r1", stage: "pre_season", driver_id: "d1", p_win: 0.3, p_podium: 0.5 },
-      { race_id: "r1", stage: "pre_season", driver_id: "d2", p_win: 0.7, p_podium: 0.5 },
-    ]);
+    const row = (race_id: string, driver_id: string, p_win: number) => ({
+      race_id,
+      stage: "pre_season",
+      driver_id,
+      p_win,
+      p_podium: 0.5,
+      generated_at: null,
+    });
+    expect(await backend.seasonOdds()).toEqual([row("r1", "d1", 0.3), row("r1", "d2", 0.7)]);
     const staged = createStaticBackend(
       fromTables({
         races: [race("r1", 2027, 1), race("old", 2026, 1)],

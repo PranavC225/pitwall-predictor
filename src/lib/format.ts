@@ -27,6 +27,29 @@ export const STAGE_LABEL: Record<string, string> = {
   race_week: "Race week",
   post_quali: "Post-quali",
 };
+const raceWeekStarts = (race: { start_date: string }) =>
+  startOfWeek(parseISO(race.start_date), { weekStartsOn: 1 });
+/**
+ * After each result every later race gets new race-week odds, ahead of its own race week. The round after which these
+ * were made, or null when they are from race week itself.
+ */
+export function outlookRound(
+  race: { start_date: string },
+  madeAt: string | null | undefined,
+  races: readonly { round: number; race_date: string }[],
+): number | null {
+  if (!madeAt) return null;
+  const made = new Date(madeAt).toISOString().slice(0, 10);
+  if (made >= format(raceWeekStarts(race), "yyyy-MM-dd")) return null;
+  return Math.max(0, ...races.filter((r) => r.race_date <= made).map((r) => r.round)) || null;
+}
+/** A stage's name for a visitor: "After round 3" for a later race's odds, "Race week" from its race week on. */
+export function stageName(stage: string, ...made: Parameters<typeof outlookRound>): string {
+  const round = stage === "race_week" ? outlookRound(...made) : null;
+  return round ? `After round ${round}` : (STAGE_LABEL[stage] ?? stage);
+}
+/** What a change in the odds counts from: "since Pre-season", "since round 3". */
+export const sinceStage = (name: string) => `since ${name.replace(/^After /, "")}`;
 /**
  * What a stage shows while the model has not sent its odds: when they are due, from the
  * race's own dates. Race week opens on the Monday before the weekend; qualifying is the day
@@ -34,8 +57,7 @@ export const STAGE_LABEL: Record<string, string> = {
  */
 export function stageArrival(stage: string, race: { start_date: string; race_date: string }) {
   const day = (d: Date) => format(d, "EEEE d MMMM yyyy");
-  if (stage === "race_week")
-    return `Race-week odds arrive on ${day(startOfWeek(parseISO(race.start_date), { weekStartsOn: 1 }))}`;
+  if (stage === "race_week") return `Race-week odds arrive on ${day(raceWeekStarts(race))}`;
   if (stage === "post_quali")
     return `Post-qualifying odds arrive after qualifying on ${day(addDays(parseISO(race.race_date), -1))}`;
   return "Pre-season odds have not arrived yet";

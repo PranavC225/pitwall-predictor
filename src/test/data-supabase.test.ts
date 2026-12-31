@@ -202,18 +202,24 @@ describe("Supabase backend queries", () => {
       driver_id: "d1",
       p_win: 0.2,
       p_podium: 0.5,
-      races: { season: 2027 },
+      generated_at: "2027-03-15T09:00:00+00:00",
     });
+    const sent = (odds: object) => ({ ...odds, races: { season: 2027 } });
     state.respond = (q) => {
       const from = q.chain.find(([m]) => m === "range")?.[1][0];
       return {
-        data: from === 0 ? [row("r1", "pre_season")] : from === 1 ? [row("r1", "post_quali")] : [],
+        data:
+          from === 0
+            ? [sent(row("r1", "pre_season"))]
+            : from === 1
+              ? [sent(row("r1", "post_quali"))]
+              : [],
         error: null,
       };
     };
     expect(await supabaseBackend.seasonOdds()).toEqual([
-      { race_id: "r1", stage: "pre_season", driver_id: "d1", p_win: 0.2, p_podium: 0.5 },
-      { race_id: "r1", stage: "post_quali", driver_id: "d1", p_win: 0.2, p_podium: 0.5 },
+      row("r1", "pre_season"),
+      row("r1", "post_quali"),
     ]);
     expect(state.queries.map((q) => q.table)).toEqual([
       "predictions",
@@ -226,7 +232,7 @@ describe("Supabase backend queries", () => {
       ["range", [2, 1001]],
     ]);
     expect(state.queries[0]?.chain.slice(0, -1)).toEqual([
-      ["select", ["race_id,stage,driver_id,p_win,p_podium,races!inner(season)"]],
+      ["select", ["race_id,stage,driver_id,p_win,p_podium,generated_at,races!inner(season)"]],
       ["eq", ["variant", "base"]],
       ["like", ["model_version", "pitwall-model/%"]],
       ["eq", ["races.season", 2027]],

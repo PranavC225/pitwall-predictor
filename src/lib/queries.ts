@@ -193,6 +193,7 @@ export interface StageOddsRow {
   driver_id: string;
   p_win: number;
   p_podium: number;
+  generated_at: string | null;
 }
 /** The Python model's base odds for every 2027 race at every stage it has sent; the Season page's top 3 and outlook. */
 export const seasonOddsQuery = queryOptions({
