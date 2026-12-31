@@ -12,17 +12,17 @@ race, from the points, results and form so far.
 
 Words: the **outlook** odds of a race are those made after another race's result, before its own race week.
 
-- [ ] AC-1: Once a race has a stored result, a job `outlook` is due. It makes odds for every later race that is not in
+- [x] AC-1: Once a race has a stored result, a job `outlook` is due. It makes odds for every later race that is not in
       its race week yet and has no `race_week` odds, in the GitHub workflow, with no computer of ours needed.
-- [ ] AC-2: The job is done once: it is not due again until a stored result is added or changed. A correction by the
+- [x] AC-2: The job is done once: it is not due again until a stored result is added or changed. A correction by the
       stewards makes it due again.
-- [ ] AC-3: A race with outlook odds still gets its own `race_week` odds in its race week, and they replace the outlook
+- [x] AC-3: A race with outlook odds still gets its own `race_week` odds in its race week, and they replace the outlook
       odds, also when the numbers are the same. Practice still waits for the real `race_week` odds.
-- [ ] AC-4: The outlook odds are shown as `race_week` stage odds, with "After round N" in place of "Race week" on the
+- [x] AC-4: The outlook odds are shown as `race_week` stage odds, with "After round N" in place of "Race week" on the
       home, race and lab pages. The race page still says when the race week odds come.
-- [ ] AC-5: The driver and team pages show each race's latest odds, as the Season page does.
-- [ ] AC-6: The `pre_season` odds and their scores do not change.
-- [ ] AC-7: The outlook odds were measured on past races by a rule written down before the first score (below).
+- [x] AC-5: The driver and team pages show each race's latest odds, as the Season page does.
+- [x] AC-6: The `pre_season` odds and their scores do not change.
+- [x] AC-7: The outlook odds were measured on past races by a rule written down before the first score (below).
 
 Out of scope: a new stage in the database, new model features, mid-season driver swaps before a race has an entry list
 (later races use the season's line-up), odds changed by news or weather for later races.
@@ -82,3 +82,17 @@ the first row.
    `auto.sh` runs it. Only the latest round with a result makes odds for later races; for an earlier one it does nothing.
 6. The app: one helper for the label, and the latest odds per race on the driver and team pages (both data sources).
 7. `docs/SPEC.md`, `docs/RUNBOOK.md`, `docs/predictions-ingest.md`.
+
+## Rehearsal
+
+The whole job (`scripts/weekend/auto.sh`) ran on a copy of the repo with its own remote, made-up results and a set
+clock, from round 1's race week to the evening after round 2.
+
+| Step | Commit | What changed |
+| --- | --- | --- |
+| Round 1's Sunday | yes | Outlook odds for rounds 2 to 24 |
+| Round 2's Monday | yes | Only round 2's `race_week` odds (44 rows), in place of its outlook odds |
+| Round 2's Sunday | yes | New outlook odds for rounds 3 to 24; rounds 1 and 2 and the scores already there kept |
+| The same Sunday again | no | Nothing |
+
+The 1056 `pre_season` rows stayed the same throughout. The pages were looked at in a browser after round 1.
