@@ -88,11 +88,11 @@ the first row.
 The whole job (`scripts/weekend/auto.sh`) ran on a copy of the repo with its own remote, made-up results and a set
 clock, from round 1's race week to the evening after round 2.
 
-| Step | Commit | What changed |
-| --- | --- | --- |
-| Round 1's Sunday | yes | Outlook odds for rounds 2 to 24 |
-| Round 2's Monday | yes | Only round 2's `race_week` odds (44 rows), in place of its outlook odds |
-| Round 2's Sunday | yes | New outlook odds for rounds 3 to 24; rounds 1 and 2 and the scores already there kept |
-| The same Sunday again | no | Nothing |
+| Step                  | Commit | What changed                                                                          |
+| --------------------- | ------ | ------------------------------------------------------------------------------------- |
+| Round 1's Sunday      | yes    | Outlook odds for rounds 2 to 24                                                       |
+| Round 2's Monday      | yes    | Only round 2's `race_week` odds (44 rows), in place of its outlook odds               |
+| Round 2's Sunday      | yes    | New outlook odds for rounds 3 to 24; rounds 1 and 2 and the scores already there kept |
+| The same Sunday again | no     | Nothing                                                                               |
 
 The 1056 `pre_season` rows stayed the same throughout. The pages were looked at in a browser after round 1.
