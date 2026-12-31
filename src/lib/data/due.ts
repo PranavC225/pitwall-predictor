@@ -22,9 +22,9 @@ const RESULT_CAN_CHANGE = 72 * HOUR;
 /** How long a forecast, the news and a fresh result count as new. Odds follow the sessions instead. */
 const AGAIN = 12 * HOUR;
 /**
- * How many races of the season must have a result before the later races get new odds. After one or two, those odds
- * were no better than the season-start ones over 2023 to 2025, and one bad race moved them far
- * (docs/work/PRA-62-later-races.md, Backtest).
+ * How many races of the season must have a result before the later races get new odds. After one or two, over 2023 to
+ * 2025, those odds gained little on wins and were worse on podiums than the season-start ones, and one bad race moved
+ * them far (docs/work/PRA-62-later-races.md, Backtest).
  */
 const RACES_BEFORE_OUTLOOK = 3;
 

@@ -62,9 +62,9 @@ distances together.
 | 4 to 6            | -12.7%            | -0.4%                |
 | 7 or more         | -11.7%            | -4.3%                |
 
-After one or two races the new odds are not better than the season-start ones, although they can move far: one bad race
-takes a favourite most of the way down at every later round. There are only three seasons, so three first races, behind
-the first row.
+After one or two races the new odds gain little on wins and are worse on podiums than the season-start ones, although
+they can move far: one bad race takes a favourite most of the way down at every later round. There are only three
+seasons, so three first races, behind the first row.
 
 Decision: the later races get new odds from the season's third result on. Until then they keep their season-start odds,
 and the next race still gets its own race-week odds. This limit was chosen after seeing the table above, not by the rule
