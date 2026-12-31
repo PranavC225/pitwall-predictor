@@ -3,7 +3,7 @@ import { createFileRoute, notFound } from "@tanstack/react-router";
 import { DriverProfile, oddsCeiling } from "@/components/driver-profile";
 import { NotFoundPanel } from "@/components/route-states";
 import { teamSlug } from "@/lib/format";
-import { calendarQuery, driversQuery, preSeasonOddsQuery, type DriverLite } from "@/lib/queries";
+import { calendarQuery, driversQuery, latestOddsQuery, type DriverLite } from "@/lib/queries";
 
 /** A team's drivers: the line-up first, then reserves, each by code. */
 const teamDrivers = (drivers: DriverLite[], slug: string) =>
@@ -20,7 +20,7 @@ export const Route = createFileRoute("/team/$slug")({
     const mine = teamDrivers(drivers, params.slug);
     const team = mine[0]?.team;
     if (!team) throw notFound();
-    await context.queryClient.ensureQueryData(preSeasonOddsQuery(mine.map((d) => d.id)));
+    await context.queryClient.ensureQueryData(latestOddsQuery(mine.map((d) => d.id)));
     return {
       name: team.name,
       drivers: mine.filter((d) => !d.is_reserve).map((d) => d.name),
@@ -30,7 +30,7 @@ export const Route = createFileRoute("/team/$slug")({
     if (!loaderData)
       return { meta: [{ title: "Team — Pitwall 2027" }, { name: "robots", content: "noindex" }] };
     const title = `${loaderData.name} — Pitwall 2027`;
-    const description = `${loaderData.name} in 2027: ${loaderData.drivers.join(" and ")} side by side, with pre-season win and podium odds for every race.`;
+    const description = `${loaderData.name} in 2027: ${loaderData.drivers.join(" and ")} side by side, with the latest win and podium odds for every race.`;
     return {
       meta: [
         { title },
@@ -63,7 +63,7 @@ function TeamPage() {
   const mine = teamDrivers(drivers, slug);
   const team = mine[0]?.team;
   if (!team) throw notFound();
-  const { data: season } = useSuspenseQuery(preSeasonOddsQuery(mine.map((d) => d.id)));
+  const { data: season } = useSuspenseQuery(latestOddsQuery(mine.map((d) => d.id)));
   const lineup = mine.filter((d) => !d.is_reserve);
   const reserves = mine.filter((d) => d.is_reserve);
   // One scale for the whole team, so the charts compare.
@@ -117,7 +117,8 @@ function TeamPage() {
         </section>
       )}
       <p className="mt-4 px-1 text-xs text-muted-foreground">
-        Both charts share one scale. Odds are the model's pre-season odds, before any news.
+        Both charts share one scale. Each race shows the model's latest odds for it, before any
+        news.
       </p>
     </div>
   );

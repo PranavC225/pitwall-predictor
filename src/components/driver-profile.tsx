@@ -42,7 +42,7 @@ function OddsChart({
     <div
       className="mt-3 h-64 w-full"
       role="img"
-      aria-label={`${driver.name}: pre-season win and podium odds for ${odds.length} of ${races.length} races. Win is the solid line with dots, podium the dashed line; the numbers are in the table below.`}
+      aria-label={`${driver.name}: latest win and podium odds for ${odds.length} of ${races.length} races. Win is the solid line with dots, podium the dashed line; the numbers are in the table below.`}
       data-testid={`odds-chart-${driver.code}`}
     >
       <ResponsiveContainer width="100%" height="100%">
@@ -126,13 +126,11 @@ function OddsTable({
       <div
         className="mt-2 max-h-72 overflow-y-auto border-t border-border"
         role="region"
-        aria-label={`${driver.name}: pre-season odds table, scrolls`}
+        aria-label={`${driver.name}: latest odds table, scrolls`}
         tabIndex={0}
       >
         <table className="w-full text-left">
-          <caption className="sr-only">
-            {driver.name}: pre-season win and podium odds by round
-          </caption>
+          <caption className="sr-only">{driver.name}: latest win and podium odds by round</caption>
           <thead>
             <tr className="border-b border-border">
               <th scope="col" className="label-caps py-1.5 pr-2 font-normal">
@@ -170,7 +168,7 @@ function OddsTable({
   );
 }
 
-/** One driver: who he is, his pre-season odds over the season, and his most frequent top factors. */
+/** One driver: who he is, his latest odds for each race, and his most frequent top factors. */
 export function DriverProfile({
   driver,
   races,
@@ -180,7 +178,7 @@ export function DriverProfile({
 }: {
   driver: DriverLite;
   races: RaceLite[];
-  /** Pre-season odds and factors; rows of other drivers are ignored. */
+  /** Latest odds and factors for each race; rows of other drivers are ignored. */
   season: SeasonOdds;
   /** Top of the chart's scale, so charts shown side by side compare. */
   yMax: number;
@@ -244,7 +242,7 @@ export function DriverProfile({
 
       <div className="mt-4 border-t border-border pt-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="label-caps">Pre-season odds by round</h3>
+          <h3 className="label-caps">Latest odds by round</h3>
           <p className="flex items-center gap-3 text-xs text-muted-foreground">
             <span className="flex items-center gap-1.5">
               <span className="h-0.5 w-4" style={{ backgroundColor: color }} aria-hidden /> Win
@@ -261,7 +259,7 @@ export function DriverProfile({
         </div>
         {odds.length === 0 ? (
           <p className="mt-3 py-10 text-center text-sm text-muted-foreground">
-            The model has sent no pre-season odds for {driver.name}.
+            The model has sent no odds for {driver.name}.
           </p>
         ) : (
           <>

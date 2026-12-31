@@ -178,12 +178,12 @@ export interface SeasonOdds {
   odds: SeasonOddsRow[];
   factors: SeasonFactorRow[];
 }
-/** The Python model's pre-season base odds and stored top factors for these drivers, over the 2027 races. */
-export const preSeasonOddsQuery = (driverIds: string[]) => {
+/** The Python model's latest base odds and stored top factors for these drivers, for each 2027 race. */
+export const latestOddsQuery = (driverIds: string[]) => {
   const ids = [...driverIds].sort();
   return queryOptions({
-    queryKey: ["pre-season-odds", ids],
-    queryFn: (): Promise<SeasonOdds> => within(PAGE_LIMIT_MS, () => backend.preSeasonOdds(ids)),
+    queryKey: ["latest-odds", ids],
+    queryFn: (): Promise<SeasonOdds> => within(PAGE_LIMIT_MS, () => backend.latestOdds(ids)),
   });
 };
 

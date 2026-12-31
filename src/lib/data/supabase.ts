@@ -1,7 +1,7 @@
 import { notFound } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { sideLoader } from "@/lib/loading";
-import { MODEL_VERSION_PREFIX } from "@/lib/model";
+import { latestStageOdds, MODEL_VERSION_PREFIX, type StageOdds } from "@/lib/model";
 import { circuitOutline } from "@/lib/tracks";
 import type {
   Calendar,
@@ -188,34 +188,33 @@ export const supabaseBackend: Backend = {
     return out;
   },
 
-  preSeasonOdds: async (driverIds: string[]): Promise<SeasonOdds> => {
+  latestOdds: async (driverIds: string[]): Promise<SeasonOdds> => {
     const out: SeasonOdds = { odds: [], factors: [] };
     if (driverIds.length === 0) return out;
-    const owner = new Map<string, { driver_id: string; race_id: string }>();
+    // Every driver's rows, so odds from before someone lost his seat are not kept for him.
+    const base: (StageOdds & { id: string })[] = [];
     // Continue until empty, even when the service returns fewer rows than requested.
     for (let from = 0; ;) {
       const { data, error } = await supabase
         .from("predictions")
-        .select("id,race_id,driver_id,p_win,p_podium,races!inner(season)")
-        .eq("stage", "pre_season")
+        .select("id,race_id,stage,driver_id,p_win,p_podium,races!inner(season)")
         .eq("variant", "base")
         .like("model_version", `${MODEL_VERSION_PREFIX}%`)
         .eq("races.season", 2027)
-        .in("driver_id", driverIds)
         .order("id")
         .range(from, from + 999);
-      if (error) fail("pre-season odds", error.message);
+      if (error) fail("latest odds", error.message);
       if (data.length === 0) break;
-      for (const p of data) {
-        owner.set(p.id, { driver_id: p.driver_id, race_id: p.race_id });
-        out.odds.push({
-          driver_id: p.driver_id,
-          race_id: p.race_id,
-          p_win: p.p_win,
-          p_podium: p.p_podium,
-        });
-      }
+      base.push(...data);
       from += data.length;
+    }
+    const latest = latestStageOdds(base);
+    const owner = new Map<string, { driver_id: string; race_id: string }>();
+    for (const p of base) {
+      if (!driverIds.includes(p.driver_id) || latest.get(p.race_id)?.stage !== p.stage) continue;
+      const { driver_id, race_id, p_win, p_podium } = p;
+      owner.set(p.id, { driver_id, race_id });
+      out.odds.push({ driver_id, race_id, p_win, p_podium });
     }
     const ids = [...owner.keys()];
     // 100 ids per request keeps the address short.
@@ -228,7 +227,7 @@ export const supabaseBackend: Backend = {
           .in("prediction_id", chunk)
           .order("id")
           .range(from, from + 999);
-        if (error) fail("pre-season factors", error.message);
+        if (error) fail("latest factors", error.message);
         if (data.length === 0) break;
         for (const f of data) {
           const o = owner.get(f.prediction_id);
