@@ -8,7 +8,7 @@ scripts/weekend/auto.sh
 
 It works out what is due from the calendar and the stored files, does that, runs the tests, commits the new files and pushes them to `main`. GitHub Actions runs it for you ("Automatic runs on GitHub" below); no computer at home is needed. Every step can also be run by hand.
 
-Odds follow events: the previous race's result, the practice day, qualifying, and a last look at the grid. Weather and news follow the clock.
+Odds follow events: a race's result, the practice day, qualifying, and a last look at the grid. Weather and news follow the clock.
 
 | When                                                                                                                      | What is due                                                   | Command for this step alone                                            |
 | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------- |
@@ -17,7 +17,10 @@ Odds follow events: the previous race's result, the practice day, qualifying, an
 | 2 hours after qualifying starts, and again 3 hours before the race. Until the official starting grid is out, at every run | `post_quali` odds                                             | `scripts/weekend/after-quali.sh --round N`                             |
 | Every 12 hours, from 6 days before the race until its start                                                               | Weather                                                       | `docker compose run --rm dev bun scripts/weekend/weather.ts --round N` |
 | The same                                                                                                                  | News, if there is a key for it                                | `docker compose run --rm dev bun scripts/weekend/news.ts --round N`    |
+| Once, when a race's result is stored or changes, from the season's third result on                                        | New odds for every later race not yet in its race week        | `scripts/weekend/after-result.sh --round N`                            |
 | From 3 hours after the race starts; when stored, again every 12 hours for 3 days                                          | Race and sprint result, and the scores                        | `scripts/weekend/after-race.sh --round N`                              |
+
+The odds for later races are the model's `race_week` odds, made early. They start once three races of the season have a result: after one or two, such odds gained little on wins and were worse on podiums than the season-start ones (`docs/work/PRA-62-later-races.md`, "Backtest"). The site shows them with the label "After round N" until that race's own `race_week` odds replace them. They are due again when a stored result is added or changed, not otherwise. They use the season's line-up: a driver who changes teams or leaves shows in a race's odds only once that race has an entry list.
 
 A step whose data is not published yet stays due, and the next run tries it again. Practice pace changes no odds before qualifying: the model has no such input for `race_week`, and uses the weekend's practice pace only in `post_quali`.
 
@@ -25,12 +28,12 @@ Odds for a stage are not made once the race has started. Pre-season odds for all
 
 Where the files go:
 
-| File                           | What it holds                                                                                      |
-| ------------------------------ | -------------------------------------------------------------------------------------------------- |
-| `data/weekends/2027-NN/`       | What each step stored for the round: `race_week`, `post_quali`, `results`, `news` and `weather`    |
-| `data/sim/2027-N-<stage>.json` | The strategy lab's settings for that stage                                                         |
-| `data/schedule/2027.json`      | When each round's sessions run; an estimate until Jolpica publishes the times                      |
-| `public/data/*.json`           | The site's tables, made again from the files above and the backup in `data/app-export/2026-12-18/` |
+| File                           | What it holds                                                                                                                                             |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data/weekends/2027-NN/`       | What each step stored for the round: `outlook` (the odds made after an earlier race's result), `race_week`, `post_quali`, `results`, `news` and `weather` |
+| `data/sim/2027-N-<stage>.json` | The strategy lab's settings for that stage                                                                                                                |
+| `data/schedule/2027.json`      | When each round's sessions run; an estimate until Jolpica publishes the times                                                                             |
+| `public/data/*.json`           | The site's tables, made again from the files above and the backup in `data/app-export/2026-12-18/`                                                        |
 
 The odds and results have the same form as the requests the Lovable app took (`docs/predictions-ingest.md`, `docs/results-ingest.md`), and are checked against the same rules.
 
@@ -163,9 +166,13 @@ Every command stops at its first error and stores nothing after it. Each can be 
 
 **`after-race.sh`** needs Jolpica to have the result, usually a few hours after the flag. It prints the winner, the classified count and the points total of the race, and of the sprint if there was one.
 
+**`after-result.sh`** needs round N's result on the site: run `after-race.sh` first. If a later round has a result too, it does nothing: that round's own run makes the odds. If fewer than three races of the season have a result, it makes none. Otherwise it makes odds and the strategy lab's settings for every later race whose race week has not begun, in one run of the model, and stores the odds as `outlook.json` in each race's folder. An `outlook.json` stays there after the race's `race_week` odds arrive; the site then ignores it.
+
 ## Checks on the live site
 
 The site follows a push once the `pages` workflow is done. If its tests or its browser check fail, the old site stays, and later race-weekend runs do not start it again until they have new files: start it by hand (Actions, `pages`, Run workflow).
+
+After a race's result, from the third on, the later races on `/` say "After round N", and so do their race pages and the lab. The driver and team pages show each race's latest odds.
 
 After `race_week` or `post_quali` odds:
 
@@ -248,7 +255,7 @@ The next run makes race-week odds and results again at once, and the rest when i
 
 **A line-up change during the season.** The same. Do not edit `lineup_2027.csv` after round 1: it has to match the site's own driver table, and the stored files of earlier rounds are checked against that table.
 
-**A cancelled race.** `auto.sh` keeps waiting for its result, so it never makes the next race's `race_week` odds. Make those by hand, with M as the next round. Do it in a clone with the collected history. First disable the workflow and wait for a run that is still going, or take the timer's line out with `crontab -e`. Enable it again after the push.
+**A cancelled race.** `auto.sh` keeps waiting for its result, so it never makes the next race's `race_week` odds. That race keeps the odds made after the last result until you make its own by hand, with M as the next round. Do it in a clone with the collected history. First disable the workflow and wait for a run that is still going, or take the timer's line out with `crontab -e`. Enable it again after the push.
 
 ```bash
 git pull --rebase

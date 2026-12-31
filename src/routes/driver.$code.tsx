@@ -3,7 +3,7 @@ import { createFileRoute, notFound } from "@tanstack/react-router";
 import { DriverProfile, oddsCeiling } from "@/components/driver-profile";
 import { DriverLink, TeamLink } from "@/components/entity-links";
 import { NotFoundPanel } from "@/components/route-states";
-import { calendarQuery, driversQuery, preSeasonOddsQuery, type DriverLite } from "@/lib/queries";
+import { calendarQuery, driversQuery, latestOddsQuery, type DriverLite } from "@/lib/queries";
 
 const findDriver = (drivers: DriverLite[], code: string) =>
   drivers.find((d) => d.code.toLowerCase() === code.toLowerCase());
@@ -16,14 +16,14 @@ export const Route = createFileRoute("/driver/$code")({
     ]);
     const driver = findDriver(drivers, params.code);
     if (!driver) throw notFound();
-    await context.queryClient.ensureQueryData(preSeasonOddsQuery([driver.id]));
+    await context.queryClient.ensureQueryData(latestOddsQuery([driver.id]));
     return { name: driver.name, team: driver.team.name };
   },
   head: ({ loaderData }) => {
     if (!loaderData)
       return { meta: [{ title: "Driver — Pitwall 2027" }, { name: "robots", content: "noindex" }] };
     const title = `${loaderData.name} — Pitwall 2027`;
-    const description = `${loaderData.name} (${loaderData.team}) in 2027: pre-season win and podium odds for every race and the factors that most often drive them.`;
+    const description = `${loaderData.name} (${loaderData.team}) in 2027: latest win and podium odds for every race and the factors that most often drive them.`;
     return {
       meta: [
         { title },
@@ -55,7 +55,7 @@ function DriverPage() {
   const { data: cal } = useSuspenseQuery(calendarQuery);
   const driver = findDriver(drivers, code);
   if (!driver) throw notFound();
-  const { data: season } = useSuspenseQuery(preSeasonOddsQuery([driver.id]));
+  const { data: season } = useSuspenseQuery(latestOddsQuery([driver.id]));
   const others = drivers
     .filter((d) => d.team.id === driver.team.id && d.id !== driver.id)
     .sort((a, b) => Number(a.is_reserve) - Number(b.is_reserve) || a.code.localeCompare(b.code));

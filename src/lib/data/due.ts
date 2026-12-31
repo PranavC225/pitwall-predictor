@@ -3,11 +3,13 @@ import type { RoundTimes } from "./schedule";
 
 /** In the order one round's jobs are done. All but practice and news are named after the file they store. */
 const JOBS = ["race_week", "practice", "post_quali", "weather", "news", "results"] as const;
-export type Job = (typeof JOBS)[number];
+/** outlook is the odds of all later races after a round's result: one job, with that round's number. */
+export type Job = (typeof JOBS)[number] | "outlook";
 
 const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
 /** Race week is Monday to Sunday: the race before, a week earlier at the closest, has been driven. */
-const RACE_WEEK_STARTS = 6 * 24 * HOUR;
+const RACE_WEEK_STARTS = 6 * DAY;
 /** From a session's start until its data is worth asking for. It can come later: the job then says "not out yet". */
 // The first practice and the day's other session: Practice 2, or Sprint Qualifying on a sprint weekend.
 const PRACTICE_DAY_TAKES = 6 * HOUR;
@@ -19,18 +21,55 @@ const LAST_LOOK = 3 * HOUR;
 const RESULT_CAN_CHANGE = 72 * HOUR;
 /** How long a forecast, the news and a fresh result count as new. Odds follow the sessions instead. */
 const AGAIN = 12 * HOUR;
+/**
+ * How many races of the season must have a result before the later races get new odds. After one or two, over 2023 to
+ * 2025, those odds gained little on wins and were worse on podiums than the season-start ones, and one bad race moved
+ * them far (docs/work/PRA-62-later-races.md, Backtest).
+ */
+const RACES_BEFORE_OUTLOOK = 3;
 
 export type DueInput = {
   rounds: RoundTimes[];
+  /** The job's file is stored; for an outlook, one made from the results that are stored now. */
   stored: (job: Job, round: number) => boolean;
   lastRun: (job: Job, round: number) => Date | undefined;
   now: Date;
 };
 
-export function due({ rounds, stored, lastRun, now: at }: DueInput): { job: Job; round: number }[] {
-  const now = at.getTime();
+const withResult = ({ rounds, stored }: Pick<DueInput, "rounds" | "stored">): number[] =>
+  rounds.map(({ round }) => round).filter((round) => stored("results", round));
+
+/**
+ * The start of a race's race week, 00:00 UTC on its Monday. The app calls race_week odds made from then on "Race week"
+ * and earlier ones "After round N" (src/lib/format.ts).
+ */
+export const raceWeekMonday = (race: string): number =>
+  Math.floor((Date.parse(race) - RACE_WEEK_STARTS) / DAY) * DAY;
+
+/**
+ * The races after the latest one with a result that need new odds because of it, once enough races have one. A race gets none from the Monday of
+ * its race week on: its race-week odds come that day, and the app tells the two apart by the day they were made.
+ */
+export const outlookRounds = ({ rounds, stored, now }: Omit<DueInput, "lastRun">): number[] => {
+  const raced = withResult({ rounds, stored });
+  if (raced.length < RACES_BEFORE_OUTLOOK) return [];
+  const latest = Math.max(...raced);
+  return rounds
+    .filter(
+      ({ round, race }) =>
+        round > latest &&
+        now.getTime() < raceWeekMonday(race) &&
+        !stored("race_week", round) &&
+        !stored("outlook", round),
+    )
+    .map(({ round }) => round);
+};
+
+export function due(input: DueInput): { job: Job; round: number }[] {
+  const { rounds, stored, lastRun } = input;
+  const now = input.now.getTime();
   const inOrder = [...rounds].sort((a, b) => a.round - b.round);
-  return inOrder.flatMap((times, i) => {
+  const jobs = inOrder.flatMap((times, i): { job: Job; round: number }[] => {
     const { round } = times;
     const race = Date.parse(times.race);
     const qualifying = Date.parse(times.qualifying);
@@ -41,7 +80,7 @@ export function due({ rounds, stored, lastRun, now: at }: DueInput): { job: Job;
     const newSince = (job: Job, time: number) => now >= time && last(job) < time;
     const raceWeek = now >= race - RACE_WEEK_STARTS && now < race;
 
-    const isDue: Record<Job, boolean> = {
+    const isDue: Record<(typeof JOBS)[number], boolean> = {
       race_week:
         raceWeek && (!before || stored("results", before.round)) && !stored("race_week", round),
       practice:
@@ -62,6 +101,10 @@ export function due({ rounds, stored, lastRun, now: at }: DueInput): { job: Job;
     };
     return JOBS.filter((job) => isDue[job]).map((job) => ({ job, round }));
   });
+  // Last: a race weekend's own jobs are more urgent.
+  if (outlookRounds(input).length > 0)
+    jobs.push({ job: "outlook", round: Math.max(...withResult({ rounds, stored })) });
+  return jobs;
 }
 
 /** The rounds that start before long and have no post_quali odds. */

@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,7 +13,8 @@ import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ModelRequest } from "@/lib/data/export";
 import { EXPORT_PATHS, exportFiles } from "@/lib/data/export-files";
-import { storeWeekend, type StorePaths } from "@/lib/data/weekend-store";
+import { storeOutlooks, storeWeekend, type StorePaths } from "@/lib/data/weekend-store";
+import { readWeekendFolders, resultsMark } from "@/lib/data/weekends";
 import { pointsFor } from "@/lib/results-core";
 
 // One command stores a session's files and rebuilds the site's tables (docs/work/PRA-59-static-race-weekends.md,
@@ -81,10 +83,11 @@ const input = (name: string, body: unknown) => {
 };
 const store = (
   files: Record<string, unknown>,
-  opts: { now?: Date; dryRun?: boolean; sim?: string } = {},
+  opts: { now?: Date; dryRun?: boolean; sim?: string; round?: number } = {},
 ) =>
   storeWeekend({
     ...ROUND,
+    ...(opts.round ? { round: opts.round } : {}),
     files: Object.fromEntries(
       Object.entries(files).map(([name, body]) => [name, input(`${name}.json`, body)]),
     ),
@@ -302,5 +305,146 @@ describe("a file that is not right leaves everything as it was", () => {
   it("a round without session times is an error, not a race that never starts", () => {
     writeFileSync(paths.schedule, JSON.stringify({ season: 2027, rounds: [] }));
     expect(() => store({ race_week: request("race_week") })).toThrow("no session times");
+  });
+});
+
+// All later races at once, after a race's result (docs/work/PRA-62-later-races.md, AC-1 to AC-3).
+describe("storeOutlooks", () => {
+  const ROUNDS = [3, 4];
+  const AFTER = new Date("2027-03-22T06:00:00Z");
+  const times = (round: number, race: string) => ({
+    ...SCHEDULE.rounds[0],
+    round,
+    slug: `round-${round}`,
+    race,
+  });
+  beforeEach(() => {
+    const rounds = [
+      ...SCHEDULE.rounds,
+      times(3, "2027-04-04T14:00:00Z"),
+      times(4, "2027-04-11T14:00:00Z"),
+    ];
+    writeFileSync(paths.schedule, JSON.stringify({ ...SCHEDULE, rounds }));
+    store({ results }, { now: AFTER });
+  });
+
+  const odds = (round: number, generated_at = "2027-03-22T05:50:00Z", patch = {}) => ({
+    ...(json(path.join(EXPORT_PATHS.requests, `2027-${round}-pre_season.json`)) as ModelRequest),
+    stage: "race_week",
+    generated_at,
+    ...patch,
+  });
+  const settings = (round: number, generated_at?: string) =>
+    sim("race_week", generated_at).replace('"round":2', `"round":${round}`);
+  const outlooks = (
+    opts: { made?: string; now?: Date; dryRun?: boolean; rounds?: number[]; sim?: string } = {},
+  ) =>
+    storeOutlooks({
+      season: 2027,
+      outlooks: (opts.rounds ?? ROUNDS).map((round) => ({
+        round,
+        request: input(`odds-${round}.json`, odds(round, opts.made)),
+        sim: input(`sim-${round}.json`, opts.sim ?? settings(round, opts.made)),
+      })),
+      now: opts.now ?? AFTER,
+      dryRun: opts.dryRun ?? false,
+      paths,
+    });
+  const mark = () => resultsMark(readWeekendFolders(paths.weekends));
+  const outlook = (round: number) =>
+    json(path.join(paths.weekends, `2027-0${round}`, "outlook.json"));
+  const shown = (round: number) =>
+    (table("predictions") as { race_id: string; stage: string; generated_at: string }[]).filter(
+      (p) =>
+        p.stage === "race_week" &&
+        (table("races") as { id: string; round: number }[]).find((r) => r.id === p.race_id)
+          ?.round === round,
+    );
+
+  it("stores every race's odds with the mark of the results, its settings and the site's tables", () => {
+    outlooks();
+    for (const round of ROUNDS) {
+      expect(outlook(round)).toEqual({ results: mark(), request: odds(round) });
+      expect(readFileSync(path.join(paths.sim, `2027-${round}-race_week.json`), "utf8")).toBe(
+        settings(round),
+      );
+      expect(shown(round)).toHaveLength(2 * preSeason.drivers.length);
+    }
+    expect(shown(2)).toEqual([]);
+  });
+
+  it("writes the files that say it is done last, so that a run that broke off is done again", () => {
+    const { changed } = outlooks();
+    const last = ROUNDS.map((round) => path.join(paths.weekends, `2027-0${round}`, "outlook.json"));
+    expect(changed.slice(-2)).toEqual(last);
+    expect(changed.length).toBeGreaterThan(4);
+  });
+
+  it("leaves out a race whose race week began before its odds were made", () => {
+    // Round 3's Monday is 29 March: from then on the site would call them race week's own.
+    const { changed, tooLate } = outlooks({ made: "2027-03-29T00:00:00Z" });
+    expect(tooLate).toEqual([3]);
+    expect(changed.filter((file) => /2027-0?3\b/.test(file))).toEqual([]);
+    expect(shown(3)).toEqual([]);
+    expect(shown(4)).not.toEqual([]);
+    expect(outlooks({ made: "2027-03-28T23:59:59Z" }).tooLate).toEqual([]);
+    expect(shown(3)).not.toEqual([]);
+  });
+
+  it("changes nothing for the same odds from the same results", () => {
+    outlooks();
+    const before = snapshot();
+    expect(outlooks({ made: "2027-03-22T09:00:00Z" }).changed).toEqual([]);
+    expect(snapshot()).toEqual(before);
+  });
+
+  it("takes on a corrected result's mark also when the odds stay the same", () => {
+    outlooks();
+    const old = mark();
+    const race = results.race.map((r, i) =>
+      i === results.race.length - 1 ? { ...r, status: "dnf", finish_position: null } : r,
+    );
+    store({ results: { ...results, race } }, { now: AFTER });
+    expect(mark()).not.toBe(old);
+    outlooks({ made: "2027-03-22T09:00:00Z" });
+    expect(ROUNDS.map((round) => outlook(round).results)).toEqual([mark(), mark()]);
+  });
+
+  it("gives way to the race-week odds, also when those are the same", () => {
+    outlooks();
+    const made = "2027-03-29T09:00:00Z";
+    storeWeekend({
+      season: 2027,
+      round: 3,
+      files: { race_week: input("race_week.json", odds(3, made)) },
+      now: new Date("2027-03-29T09:05:00Z"),
+      dryRun: false,
+      paths,
+    });
+    expect(new Set(shown(3).map((p) => Date.parse(p.generated_at)))).toEqual(
+      new Set([Date.parse(made)]),
+    );
+  });
+
+  it("is refused, all of it, for a race with race-week odds or one that has started", () => {
+    store({ race_week: odds(3) }, { now: AFTER, round: 3 });
+    const before = snapshot();
+    expect(() => outlooks()).toThrow(/round 3 has its race-week odds/);
+    expect(() => outlooks({ rounds: [4], now: new Date("2027-04-11T14:00:00Z") })).toThrow(
+      /round 4 has started/,
+    );
+    expect(snapshot()).toEqual(before);
+  });
+
+  it("is refused with another race's settings, and writes nothing in a dry run", () => {
+    const before = snapshot();
+    expect(() => outlooks({ sim: settings(5) })).toThrow(/settings for 2027 round 5 race_week/);
+    expect(outlooks({ dryRun: true }).changed.length).toBeGreaterThan(4);
+    expect(snapshot()).toEqual(before);
+  });
+
+  it("is refused before the season's first result", () => {
+    unlinkSync(path.join(paths.weekends, "2027-02", "results.json"));
+    expect(() => outlooks()).toThrow(/no results/);
   });
 });

@@ -29,9 +29,9 @@ const read = (dir: string, name: string) => JSON.parse(readFileSync(path.join(di
 
 /**
  * The static site's table files as text, built from the tracked inputs; nothing is written. `replace` stands in for
- * one weekend's folder on disk, so a change can be tried before it is stored.
+ * those weekends' folders on disk, so a change can be tried before it is stored.
  */
-export function exportFiles(paths: Omit<ExportPaths, "out">, replace?: WeekendFolder) {
+export function exportFiles(paths: Omit<ExportPaths, "out">, replace: WeekendFolder[] = []) {
   const backup = Object.fromEntries(
     STATIC_TABLES.map((t) => [t, read(paths.backup, `${t}.json`)]),
   ) as ExportTables;
@@ -45,9 +45,10 @@ export function exportFiles(paths: Omit<ExportPaths, "out">, replace?: WeekendFo
     else skipped.push(`${name}: stage ${request.stage}`);
   }
 
-  const folders = readWeekendFolders(paths.weekends).filter((f) => f.dir !== replace?.dir);
-  if (replace) folders.push(replace);
-  const weekends: Weekend[] = folders
+  const replaced = new Set(replace.map((f) => f.dir));
+  const weekends: Weekend[] = readWeekendFolders(paths.weekends)
+    .filter((f) => !replaced.has(f.dir))
+    .concat(replace)
     .sort((a, b) => (a.dir < b.dir ? -1 : 1))
     .map(({ dir, files }) => checkWeekend(dir, files, backup));
 

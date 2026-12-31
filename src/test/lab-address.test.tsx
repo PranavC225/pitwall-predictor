@@ -46,6 +46,7 @@ const lab = (setup: LabSetup | undefined, report: (setup: LabSetupSearch) => voi
       detail={detail}
       drivers={drivers}
       stage="pre_season"
+      stageName="Pre-season"
       setup={setup}
       onSetupChange={report}
     />

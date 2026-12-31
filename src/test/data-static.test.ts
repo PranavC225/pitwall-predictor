@@ -157,30 +157,60 @@ describe("static backend on synthetic tables", () => {
     expect(out[0]?.last_season_position).toBeNull();
   });
 
-  it("preSeasonOdds: only the model's pre-season base odds of 2027 races, with their factors", async () => {
+  it("latestOdds: only the model's base odds of 2027 races, with their factors", async () => {
     // d1 also has a news variant (p3) and placeholder odds (p4); neither counts.
-    expect(await backend.preSeasonOdds(["d1"])).toEqual({
+    expect(await backend.latestOdds(["d1"])).toEqual({
       odds: [{ driver_id: "d1", race_id: "r1", p_win: 0.3, p_podium: 0.5 }],
       factors: [
         { driver_id: "d1", race_id: "r1", factor: "f2", contribution: 1, field_mean: null },
       ],
     });
-    const both = await backend.preSeasonOdds(["d1", "d2"]);
+    const both = await backend.latestOdds(["d1", "d2"]);
     expect(both.odds.map((o) => o.driver_id)).toEqual(["d1", "d2"]);
     expect(both.factors.map((f) => f.factor)).toEqual(["f1", "f2"]);
-    expect(await backend.preSeasonOdds([])).toEqual({ odds: [], factors: [] });
+    expect(await backend.latestOdds([])).toEqual({ odds: [], factors: [] });
     const old = createStaticBackend(
       fromTables({ races: [race("old", 2026, 1)], predictions: [pred("p", "old", "d1", 0.5)] }),
     );
-    expect((await old.preSeasonOdds(["d1"])).odds).toEqual([]);
+    expect((await old.latestOdds(["d1"])).odds).toEqual([]);
+  });
+
+  it("latestOdds: each race at the latest stage sent for it, also for a driver left out of it", async () => {
+    const later = createStaticBackend(
+      fromTables({
+        races: [race("r1", 2027, 1), race("r2", 2027, 2)],
+        predictions: [
+          pred("a", "r1", "d1", 0.1),
+          pred("b", "r1", "d1", 0.2, { stage: "race_week" }),
+          pred("c", "r1", "d1", 0.3, { stage: "post_quali" }),
+          pred("d", "r2", "d1", 0.4),
+          // d2 lost his seat: r1's later odds do not name him.
+          pred("e", "r1", "d2", 0.5),
+          pred("f", "r2", "d2", 0.6),
+        ],
+        prediction_factors: [factor("f1", "a"), factor("f2", "c"), factor("f3", "e")],
+      }),
+    );
+    const { odds, factors } = await later.latestOdds(["d1", "d2"]);
+    expect(odds.map((o) => [o.race_id, o.driver_id, o.p_win])).toEqual([
+      ["r1", "d1", 0.3],
+      ["r2", "d1", 0.4],
+      ["r2", "d2", 0.6],
+    ]);
+    expect(factors.map((f) => f.factor)).toEqual(["f2"]);
   });
 
   it("seasonOdds: the model's base odds of 2027 races at every stage, in id order", async () => {
     // p3 is a news variant, p4 placeholder odds; neither counts.
-    expect(await backend.seasonOdds()).toEqual([
-      { race_id: "r1", stage: "pre_season", driver_id: "d1", p_win: 0.3, p_podium: 0.5 },
-      { race_id: "r1", stage: "pre_season", driver_id: "d2", p_win: 0.7, p_podium: 0.5 },
-    ]);
+    const row = (race_id: string, driver_id: string, p_win: number) => ({
+      race_id,
+      stage: "pre_season",
+      driver_id,
+      p_win,
+      p_podium: 0.5,
+      generated_at: null,
+    });
+    expect(await backend.seasonOdds()).toEqual([row("r1", "d1", 0.3), row("r1", "d2", 0.7)]);
     const staged = createStaticBackend(
       fromTables({
         races: [race("r1", 2027, 1), race("old", 2026, 1)],
@@ -365,9 +395,9 @@ describe.skipIf(!existsSync(BACKUP))("static backend on the 18 December 2026 bac
     expect(cal.scoredRaceIds).toEqual([]);
   });
 
-  it("reads a driver's pre-season odds for all 24 races with the stored factors", async () => {
+  it("reads a driver's latest odds for all 24 races with the stored factors", async () => {
     const ver = (await backend.drivers()).find((d) => d.code === "VER");
-    const season = await backend.preSeasonOdds(ver ? [ver.id] : []);
+    const season = await backend.latestOdds(ver ? [ver.id] : []);
     expect(season.odds).toHaveLength(24);
     expect(new Set(season.odds.map((o) => o.race_id)).size).toBe(24);
     expect(season.factors).toHaveLength(120);

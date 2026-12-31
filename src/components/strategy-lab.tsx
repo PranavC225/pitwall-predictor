@@ -18,7 +18,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
-import { STAGE_LABEL } from "@/lib/format";
 import {
   DEFAULT_SETUP,
   N_SIMS,
@@ -111,12 +110,15 @@ export function StrategyLab({
   detail,
   drivers,
   stage,
+  stageName,
   setup = DEFAULT_SETUP,
   onSetupChange,
 }: {
   detail: RaceDetail;
   drivers: DriverLite[];
   stage: Stage;
+  /** What the page calls the stage's odds. */
+  stageName: string;
   /** What the controls start at. */
   setup?: LabSetup | undefined;
   /** Called with the setup, as an address holds it, once the controls rest after a change. */
@@ -592,7 +594,7 @@ export function StrategyLab({
           <p className="text-xs text-muted-foreground">
             {result
               ? "Simulated odds, best first. The thin marker on each bar is the stored prediction; arrows show the change in percentage points."
-              : `Showing the stored ${STAGE_LABEL[stage]} prediction. Run a simulation to see it move.`}
+              : `Showing the stored ${stageName} prediction. Run a simulation to see it move.`}
           </p>
         </div>
         {stale && (

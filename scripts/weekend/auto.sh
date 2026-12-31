@@ -50,6 +50,7 @@ run_job() {  # run_job JOB ROUND
     practice) bash scripts/weekend/after-practice.sh "${options[@]}" ;;
     post_quali) bash scripts/weekend/after-quali.sh "${options[@]}" ;;
     results) bash scripts/weekend/after-race.sh "${options[@]}" ;;
+    outlook) bash scripts/weekend/after-result.sh "${options[@]}" ;;
     weather | news) in_app bun "scripts/weekend/$1.ts" "${options[@]}" ;;
     *) complain "unknown job: $1"; return 1 ;;
   esac

@@ -37,7 +37,9 @@ change() {
 }
 case "$*" in
   *"weekend/due.ts --late"*) [[ ! -f "$STATE/late" ]] || cat "$STATE/late" ;;
+  *"weekend/due.ts --outlook"*) [[ ! -f "$STATE/later" ]] || cat "$STATE/later" ;;
   *weekend/due.ts*) cat "$STATE/due" ;;
+  *weekend/outlook.ts*) for round in "\${@: -2}"; do change "$round" outlook; done ;;
   *weekend/store.ts*)
     job="\${*: -1}"; [[ "$job" == sim=* ]] && job="\${*: -2:1}"
     change "$4" "\${job%%=*}"
@@ -213,6 +215,26 @@ describe("auto.sh: what it does", () => {
     expect(ran(commands, "publish-results --season 2027 --round 1")).toBe(1);
     expect(ran(commands, "publish --season 2027 --stage race_week --round 2")).toBe(1);
     expect(published()[0]).toBe("chore(data): round 1 results; round 2 race_week");
+  });
+
+  it("makes the later races' odds again once a result is in, in the same commit", () => {
+    jobs("due", ["results 1"]);
+    jobs("then", ["outlook 1"]);
+    writeFileSync(at("state/later"), "3\n4\n");
+    write("app", "actors/f1-collector/.gitignore", "data\n");
+    git("app", "add", "-A");
+    git("app", "commit", "-q", "-m", "ignore data");
+    git("app", "push", "-q", "origin", "main");
+    write("app", "actors/f1-collector/data/parquet/jolpica/results/2027-01.parquet", "");
+    const { status, commands } = auto();
+    expect(status).toBe(0);
+    expect(
+      ran(commands, "publish --season 2027 --stage race_week --round 3 --round 4 --dry-run"),
+    ).toBe(1);
+    expect(ran(commands, "outlook.ts --round 1 3 4")).toBe(1);
+    expect(published()[0]).toBe("chore(data): round 1 results, outlook");
+    expect(publishedFiles()).toContain("data/weekends/2027-03/outlook.json");
+    expect(publishedFiles()).toContain("data/weekends/2027-04/outlook.json");
   });
 
   it("is done when its jobs leave nothing due", () => {

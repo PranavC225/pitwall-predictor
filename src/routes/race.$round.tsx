@@ -14,14 +14,18 @@ import { MissingData, RouteNotFound } from "@/components/route-states";
 import { Button } from "@/components/ui/button";
 import { WeatherCard } from "@/components/weather-card";
 import {
+  arrivalPassed,
   dateRange,
   FACTOR_LABEL,
   FACTOR_UNIT,
   factorLabel,
   pad2,
   pct,
+  outlookRound,
+  sinceStage,
   stageArrival,
-  STAGE_LABEL,
+  stageName,
+  todayISO,
   utcDateTime,
 } from "@/lib/format";
 import {
@@ -147,8 +151,16 @@ function RacePage() {
 
   const rows = [...current].sort((a, b) => b.p_win - a.p_win);
   const maxWin = Math.max(0.01, ...rows.map((r) => r.p_win));
-  /** The other stages the model has not sent odds for. */
-  const pendingStages = STAGES.filter((s) => s !== stage && !stagesWithOdds.has(s));
+  const madeAt = (s: string) =>
+    predictions.find((p) => p.stage === s && p.variant === "base")?.generated_at;
+  const nameOf = (s: string) => stageName(s, race, madeAt(s), cal);
+  /** The stages still to come: the other ones without odds, and race week while its odds are from before it. */
+  const pendingStages = STAGES.filter(
+    (s) =>
+      !arrivalPassed(s, race, todayISO()) &&
+      ((s !== stage && !stagesWithOdds.has(s)) ||
+        (s === "race_week" && outlookRound(race, madeAt(s), cal))),
+  );
   const favourite = rows[0] ? driverById.get(rows[0].driver_id) : undefined;
   const producedBy = rows[0]
     ? { version: rows[0].model_version, at: rows[0].generated_at ?? rows[0].created_at }
@@ -316,7 +328,7 @@ function RacePage() {
                   className="seg"
                   aria-current={s === stage ? "page" : undefined}
                 >
-                  {STAGE_LABEL[s]}
+                  {nameOf(s)}
                 </Link>
               ))}
             </nav>
@@ -351,7 +363,7 @@ function RacePage() {
             {pendingStages.map((s) => ` ${stageArrival(s, race)}.`)}
           </p>
           <p className="sr-only" role="status">
-            {STAGE_LABEL[stage]}, {variant === "news" ? "with news" : "base"}:{" "}
+            {nameOf(stage)}, {variant === "news" ? "with news" : "base"}:{" "}
             {rows[0] && favourite
               ? `${favourite.name} is the favourite at ${pct(rows[0].p_win)} to win.`
               : `${stageArrival(stage, race)}.`}
@@ -372,7 +384,7 @@ function RacePage() {
                 The numbers are chances in percent. Win bars are scaled to the favourite; podium
                 bars run from 0 to 100%.{" "}
                 {prevStage
-                  ? `Arrows: change in percentage points since ${STAGE_LABEL[prevStage]}.`
+                  ? `Arrows: change in percentage points ${sinceStage(nameOf(prevStage))}.`
                   : "No earlier model odds to compare."}{" "}
                 Chips: the three factors that set a driver most apart from the average driver; plus
                 helps, minus hurts{fromModel ? " (in log-odds of winning)." : "."}
@@ -393,7 +405,7 @@ function RacePage() {
               data-testid="stage-pending"
               title={stageArrival(stage, race)}
             >
-              The model has not sent {STAGE_LABEL[stage] ?? stage} odds for this race yet.
+              The model has not sent {nameOf(stage)} odds for this race yet.
             </EmptyState>
           ) : (
             <ol className="panel mt-3">
@@ -416,7 +428,7 @@ function RacePage() {
                     maxWin={maxWin}
                     dWin={prev ? p.p_win - prev.p_win : null}
                     dPodium={prev ? p.p_podium - prev.p_podium : null}
-                    deltaLabel={prevStage ? `since ${STAGE_LABEL[prevStage]}` : ""}
+                    deltaLabel={prevStage ? sinceStage(nameOf(prevStage)) : ""}
                     chips={chipsFor(p)}
                     news={moved?.notes}
                     newsCapped={moved?.capped}

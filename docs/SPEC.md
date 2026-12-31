@@ -10,7 +10,7 @@ Pitwall 2027 predicts win and podium odds for every driver at each of the 24 Gra
 | --- | --- |
 | Series | Formula 1, 2027 season |
 | First outputs | Win and podium odds, plus strategy and pace what-ifs |
-| Prediction timing | Updated at each stage: pre-season, race week, after qualifying |
+| Prediction timing | Updated at each stage: pre-season, race week, after qualifying; after each race's result from the season's third on, also for every later race |
 | Training data | 2026 at full weight, 2018–2025 down-weighted, driver experience as its own feature; free sources only (OpenF1, Jolpica), no F1TV subscription |
 | News | Shown beside each prediction; may nudge the odds within a cap, labelled and scored separately |
 | Python runtime | Apify Actors through Lovable's Apify connector (to verify); FastAPI on Render as fallback |
@@ -50,7 +50,8 @@ Each race gets three predictions, and each one is stored and scored on its own, 
 
 | Stage | When it runs | New inputs | Output |
 | --- | --- | --- | --- |
-| Pre-season | After the Bahrain test (24–27 Feb 2027), refreshed after each round | 2026 team pace, driver ratings, experience, track traits, climate averages for the race date | Win and podium odds for all 24 races |
+| Pre-season | After the Bahrain test (24–27 Feb 2027) | 2026 team pace, driver ratings, experience, track traits, climate averages for the race date | Win and podium odds for all 24 races |
+| After a result (static site) | When a race's result is stored, from the season's third result on | The same as race week, as known on that day | Updated odds for every later race whose race week has not begun; replaced by its race-week odds |
 | Race week | Monday of race week | Form from the last three races, news and upgrade events (the weather forecast is shown, not used in the odds) | Updated odds, with the change since pre-season |
 | After qualifying | Saturday, after Grand Prix qualifying | Grid, gap to pole, practice long-run pace, sprint result on sprint weekends | Final odds, locked for scoring |
 
@@ -59,6 +60,7 @@ Odds are normalised per race, so the win odds across the field add up to 100% an
 Stage values:
 
 - `pre_season`, `race_week` and `post_quali` mark prediction runs.
+- Odds made after a result start once three races of the season have one. They are `race_week` requests made early: the same features and the same model, for a race further ahead. The static site shows them as that race's `race_week` odds until the real ones exist, with the label "After round N" (the latest round with a result when they were made) in place of "Race week". They are never a stage of their own. A race that never got its real race-week odds has no `race_week` score, because the site never showed race-week odds for it.
 - `history` marks collected history (input\_snapshots from `actors/f1-collector`). It is never a prediction stage.
 
 Features and the walk-forward backtest select history by race date, not by stage. Features for round k read only races run before round k's race date, through `history.read_before` in the collector package. A test checks that no data from round k or later is read. Both `pre_season` and `race_week` are therefore cut at the race date, and in the backtest they differ only in their feature sets: `race_week` adds recent form, because there is no archived forecast or news to replay.
@@ -123,6 +125,7 @@ The model scores each driver in each race, then turns the scores into win and po
 
 - One model per circuit is clearly worse: Brier (win) +0.0076 against r3 before qualifying, 95% interval [+0.0036, +0.0116]. About 8 winners per circuit since 2018 are too few to fit a model on.
 - No arm beats r3. The circuit-fit features make the odds move between circuits (about 5× more at the season start), but accuracy does not improve, and shuffled circuit profiles score as well. With 2022–2025 data, how well a car suits a circuit is not detectable in win odds or in qualifying pace.
+- Odds made again after each result, for races two or more rounds ahead (2023–2025, against the same races' season-start odds): win Brier −9.6% [−15.6, −3.0], podium Brier −1.6% [−6.9, +4.0]. More than five rounds ahead, the podium odds are no better and may be slightly worse (+2.4% and +5.9%, both intervals include zero). In 2025 the win odds gained nothing (+3.5% [−7.7, +16.8]). By races already run: after one or two, win −1.5% and −5.3% but podium +4.6% and +9.0%; after three, win −13.3% and podium −2.1%. So they start after the third result, a limit chosen after seeing these numbers, from three seasons only. Details in `docs/work/PRA-62-later-races.md`.
 - Predicted at the season start, as the 2027 odds are, r3 (Brier win 0.0377) does not beat last season's championship order (0.0371). The walk-forward `pre_season` score reads history up to each race's date, so it flatters the model.
 
 Decision: r3 stays, and nothing was scored on 2026. Not decided yet: circuit effects entering through a pace model and the race simulator, where each race gives every team's pace rather than one winner.

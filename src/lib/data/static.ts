@@ -1,7 +1,7 @@
 import { notFound } from "@tanstack/react-router";
 import type { Tables } from "@/integrations/supabase/types";
 import { sideLoader } from "@/lib/loading";
-import { MODEL_VERSION_PREFIX } from "@/lib/model";
+import { latestStageOdds, MODEL_VERSION_PREFIX } from "@/lib/model";
 import type { NewsHelp } from "@/lib/news-gains";
 import type {
   Calendar,
@@ -326,28 +326,31 @@ export function createStaticBackend(load: LoadTable): Backend {
             season.has(p.race_id),
         )
         .sort((a, b) => byText(a.id, b.id))
-        .map((p) => pick(p, ["race_id", "stage", "driver_id", "p_win", "p_podium"]));
+        .map((p) =>
+          pick(p, ["race_id", "stage", "driver_id", "p_win", "p_podium", "generated_at"]),
+        );
     },
 
-    async preSeasonOdds(driverIds: string[]): Promise<SeasonOdds> {
+    async latestOdds(driverIds: string[]): Promise<SeasonOdds> {
       if (driverIds.length === 0) return { odds: [], factors: [] };
       const [predictions, factors, races] = await tables(
-        "pre-season odds",
+        "latest odds",
         "predictions",
         "prediction_factors",
         "races",
       );
       const wanted = new Set(driverIds);
       const season = new Set(races.filter((r) => r.season === SEASON).map((r) => r.id));
-      const mine = predictions
-        .filter(
-          (p) =>
-            p.stage === "pre_season" &&
-            p.variant === "base" &&
-            p.model_version.startsWith(MODEL_VERSION_PREFIX) &&
-            wanted.has(p.driver_id) &&
-            season.has(p.race_id),
-        )
+      const base = predictions.filter(
+        (p) =>
+          p.variant === "base" &&
+          p.model_version.startsWith(MODEL_VERSION_PREFIX) &&
+          season.has(p.race_id),
+      );
+      // Over every driver, so odds from before someone lost his seat are not kept for him.
+      const latest = latestStageOdds(base);
+      const mine = base
+        .filter((p) => wanted.has(p.driver_id) && latest.get(p.race_id)?.stage === p.stage)
         .sort((a, b) => byText(a.id, b.id));
       const owner = new Map(mine.map((p) => [p.id, p]));
       return {

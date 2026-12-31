@@ -16,7 +16,7 @@ import {
   type ModelRequest,
 } from "@/lib/data/export";
 import { STATIC_TABLES } from "@/lib/data/static";
-import { checkWeekend, readWeekends, type Weekend } from "@/lib/data/weekends";
+import { checkWeekend, readWeekends, resultsMark, type Weekend } from "@/lib/data/weekends";
 import { pointsFor, type ResultEntry, type ResultsBody } from "@/lib/results-core";
 import { HIR, SWAPPED } from "./lineup";
 
@@ -563,5 +563,80 @@ describe.skipIf(!existsSync(BACKUP) || !existsSync(REQUESTS))("weekend folders",
       weekend(1, { results: results(1) }),
       weekend(2, { results: results(2) }),
     ]);
+  });
+});
+
+// The odds a later race gets after another one's result (docs/work/PRA-62-later-races.md, AC-1 to AC-3 and AC-6).
+describe("an outlook", () => {
+  const outlook = (round: number, patch = {}) => ({
+    results: "0123456789abcdef",
+    request: request(round, "race_week", patch),
+  });
+  const check = (files: Record<string, unknown>, dir = "2027-05") =>
+    checkWeekend(dir, files, backup());
+
+  it("is the race's race-week odds until those are there", () => {
+    const early = outlook(5);
+    expect(check({ outlook: early }).requests).toEqual([early.request]);
+    const real = request(5, "race_week", { generated_at: "2027-05-03T09:00:00Z" });
+    expect(check({ outlook: early, race_week: real }).requests).toEqual([real]);
+  });
+
+  it("leaves the season-start odds as they are", () => {
+    const build = (weekends: Weekend[]) =>
+      applyModelRequests(backup(), read(BACKUP, "odds.json"), preSeason(), weekends);
+    const before = build([]);
+    const after = build([check({ outlook: outlook(5) })]);
+    const of = (t: ExportTables, stage: string) => t.predictions.filter((p) => p.stage === stage);
+    expect(of(after, "pre_season")).toEqual(of(before, "pre_season"));
+    expect(of(before, "race_week")).toEqual([]);
+    expect(of(after, "race_week")).toHaveLength(2 * LINEUP.length); // win and podium
+  });
+
+  it("is not scored as race week's odds when the race never got those", () => {
+    const stages = (files: Record<string, unknown>) =>
+      new Set(
+        applyModelRequests(backup(), read(BACKUP, "odds.json"), preSeason(), [
+          check({ ...files, results: results(5) }),
+        ])
+          .scores.filter((s) => s.source === "model")
+          .map((s) => s.stage),
+      );
+    const early = outlook(5);
+    expect(stages({ outlook: early })).toEqual(new Set(["pre_season"]));
+    const real = request(5, "race_week", { generated_at: "2027-05-03T09:00:00Z" });
+    expect(stages({ outlook: early, race_week: real })).toEqual(
+      new Set(["pre_season", "race_week"]),
+    );
+  });
+
+  it("is refused in another race's folder, for another stage, or by the endpoint's rules", () => {
+    expect(() => check({ outlook: outlook(6) })).toThrow(/outlook\.json: is for 2027 round 6/);
+    expect(() => check({ outlook: outlook(5, { stage: "post_quali" }) })).toThrow(
+      /outlook\.json: is for 2027 round 5 post_quali/,
+    );
+    expect(() => check({ outlook: outlook(5, { drivers: [] }) })).toThrow(/2027-05\/outlook\.json/);
+  });
+
+  it("is refused without the results it was made from, or with anything else in it", () => {
+    expect(() => check({ outlook: { request: outlook(5).request } })).toThrow(
+      /outlook\.json: results/,
+    );
+    expect(() => check({ outlook: { ...outlook(5), note: "x" } })).toThrow(/outlook\.json/);
+  });
+});
+
+describe("the mark of the results", () => {
+  const folder = (round: number, codes = LINEUP) => ({
+    dir: `2027-0${round}`,
+    files: { results: results(round, codes) },
+  });
+
+  it("changes with a new or a corrected result, and with nothing else", () => {
+    const mark = resultsMark([folder(1)]);
+    expect(mark).toMatch(/^[0-9a-f]{16}$/);
+    expect(resultsMark([folder(1), { dir: "2027-02", files: { race_week: {} } }])).toBe(mark);
+    expect(resultsMark([folder(1), folder(2)])).not.toBe(mark);
+    expect(resultsMark([folder(1, REVERSED)])).not.toBe(mark);
   });
 });

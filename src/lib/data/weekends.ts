@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
@@ -10,7 +11,14 @@ import type { ExportTables } from "./export";
 
 // The inputs of one race weekend for the static site: data/weekends/<season>-<round>/<file>.json, every file
 // optional (docs/work/PRA-59-static-race-weekends.md, AC-1). The export reads them all and writes none.
-export const WEEKEND_FILES = ["race_week", "post_quali", "results", "news", "weather"] as const;
+export const WEEKEND_FILES = [
+  "race_week",
+  "post_quali",
+  "results",
+  "news",
+  "weather",
+  "outlook",
+] as const;
 export type WeekendFile = (typeof WEEKEND_FILES)[number];
 
 export const WEATHER_SESSIONS = ["friday", "saturday", "sunday"] as const;
@@ -81,10 +89,19 @@ export type NewsFile = {
   rows: WeekendNewsRow[];
 };
 
+// Odds for a race made after another race's result, before its own race week (docs/work/PRA-62-later-races.md):
+// `results` is the mark of the results they were made from.
+const outlookFile = z.strictObject({
+  results: z.string().regex(/^[0-9a-f]{16}$/),
+  request: z.record(z.string(), z.unknown()),
+});
+
 export type Weekend = {
   season: number;
   round: number;
   requests: IngestBody[];
+  /** The race_week odds among the requests are an outlook, made before the race's own week. */
+  outlook?: true;
   results?: ResultsBody;
   news?: NewsFile;
   weather?: WeatherFile;
@@ -118,8 +135,7 @@ export function checkWeekend(
     );
   };
   /** Before the endpoint's rules, which would judge a file in the wrong folder by the wrong race. */
-  const mustBeFor = (file: string, stage?: string) => {
-    const b = files[file];
+  const mustBeFor = (file: string, b: unknown, stage?: string) => {
     if (typeof b !== "object" || b === null) return;
     const has = b as Record<string, unknown>;
     if (has["season"] !== season || has["round"] !== round || has["stage"] !== stage)
@@ -136,15 +152,21 @@ export function checkWeekend(
     .map((d) => ({ code: d.code, team: teamName.get(d.team_id) ?? "" }));
 
   const weekend: Weekend = { season, round, requests: [] };
-  for (const stage of ["race_week", "post_quali"] as const) {
-    if (!(stage in files)) continue;
-    mustBeFor(stage, stage);
-    const checked = validateIngest(files[stage], { raceFound: true, lineup });
-    if (!checked.ok) return refuse(stage, checked.errors);
+  const addOdds = (file: string, body: unknown, stage: string) => {
+    mustBeFor(file, body, stage);
+    const checked = validateIngest(body, { raceFound: true, lineup });
+    if (!checked.ok) return refuse(file, checked.errors);
     weekend.requests.push(checked.data);
+  };
+  for (const stage of ["race_week", "post_quali"] as const)
+    if (stage in files) addOdds(stage, files[stage], stage);
+  // The race-week odds take the outlook's place.
+  if ("outlook" in files && !("race_week" in files)) {
+    addOdds("outlook", parse("outlook", outlookFile, files["outlook"]).request, "race_week");
+    weekend.outlook = true;
   }
   if ("results" in files) {
-    mustBeFor("results");
+    mustBeFor("results", files["results"]);
     const checked = validateResults(files["results"], {
       raceFound: true,
       isSprint: race.is_sprint,
@@ -202,6 +224,21 @@ export function readWeekendFolders(root: string): WeekendFolder[] {
     }
     return { dir, files };
   });
+}
+
+/** The mark an outlook file carries; undefined if there is no such file or no mark in it. */
+export const madeFrom = (outlook: unknown): unknown =>
+  typeof outlook === "object" && outlook !== null && "results" in outlook
+    ? outlook.results
+    : undefined;
+
+/** A mark of the stored results: it changes when a result is added or corrected, and with nothing else. */
+export function resultsMark(folders: WeekendFolder[]): string {
+  const results = folders
+    .filter((f) => "results" in f.files)
+    .map((f): [string, unknown] => [f.dir, f.files["results"]])
+    .sort(([a], [b]) => (a < b ? -1 : 1));
+  return createHash("sha256").update(JSON.stringify(results)).digest("hex").slice(0, 16);
 }
 
 /** The weekend folders under `root`, read and checked, in round order. */
