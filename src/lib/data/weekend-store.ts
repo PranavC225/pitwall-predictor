@@ -3,7 +3,14 @@ import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { EXPORT_PATHS, exportFiles, type ExportPaths } from "./export-files";
 import { parseSchedule, timesOf, type RoundTimes } from "./schedule";
-import { readWeekendFolders, weekendDir, type WeekendFile } from "./weekends";
+import {
+  madeFrom,
+  readWeekendFolders,
+  resultsMark,
+  weekendDir,
+  type WeekendFile,
+  type WeekendFolder,
+} from "./weekends";
 
 // Stores one race weekend's files for the static site and rebuilds its tables
 // (docs/work/PRA-59-static-race-weekends.md, AC-7 to AC-9). scripts/weekend/store.ts is the command.
@@ -14,11 +21,14 @@ export const STORE_PATHS: StorePaths = {
   schedule: "data/schedule/2027.json",
 };
 
+/** An outlook has its own store: it belongs to the results of all races before it. */
+export type StoredFile = Exclude<WeekendFile, "outlook">;
+
 export type StoreInput = {
   season: number;
   round: number;
   /** The new files: what each is, and where it was written. */
-  files: Partial<Record<WeekendFile, string>>;
+  files: Partial<Record<StoredFile, string>>;
   /** The strategy lab's settings that go with one of the odds in `files`. */
   sim?: string;
   now: Date;
@@ -46,6 +56,37 @@ export const replaceFile = (file: string, text: string) => {
   writeFileSync(temporary, text);
   renameSync(temporary, file);
 };
+
+/** A file to write and its text. */
+type Write = [string, string];
+
+/** The simulator settings in `file`, which must be this race's, and the write they need if they are new. */
+function newSettings(
+  paths: StorePaths,
+  file: string,
+  season: number,
+  round: number,
+): { stage: string; write?: Write } {
+  const text = readFileSync(file, "utf8");
+  const settings = JSON.parse(text) as { season: number; round: number; stage: string };
+  const { stage } = settings;
+  if (settings.season !== season || settings.round !== round)
+    throw new Error(
+      `simulator settings for ${settings.season} round ${settings.round} ${stage} ` +
+        `do not go with the odds for ${season} round ${round}`,
+    );
+  const target = path.join(paths.sim, `${season}-${round}-${stage}.json`);
+  const old = readText(target);
+  if (old !== undefined && sameContent(settings, JSON.parse(old))) return { stage };
+  // The model's own text: its numbers (0.0) would not survive a rewrite.
+  return { stage, write: [target, text] };
+}
+
+/** The site's tables that change with these folders. Always compared, so that a second run repairs a half-done one. */
+const tableWrites = (paths: StorePaths, replace: WeekendFolder[]): Write[] =>
+  exportFiles(paths, replace)
+    .files.map(([name, text]): Write => [path.join(paths.out, name), text])
+    .filter(([file, text]) => readText(file) !== text);
 
 /** From here on the weekend's files are a record: only its results can still be corrected. */
 export const hasStarted = (stored: object, times: RoundTimes, now: Date): boolean =>
@@ -76,7 +117,7 @@ export function storeWeekend(input: StoreInput): { changed: string[]; times: Rou
       );
   };
 
-  const writes: [string, string][] = [];
+  const writes: Write[] = [];
   const files = { ...stored };
   for (const [name, file] of Object.entries(input.files)) {
     const body: unknown = JSON.parse(readFileSync(file, "utf8"));
@@ -87,32 +128,67 @@ export function storeWeekend(input: StoreInput): { changed: string[]; times: Rou
   }
 
   if (input.sim) {
-    const text = readFileSync(input.sim, "utf8");
-    const settings = JSON.parse(text) as { season: number; round: number; stage: string };
-    const { stage } = settings;
-    if (settings.season !== season || settings.round !== round || !(stage in input.files))
-      throw new Error(
-        `simulator settings for ${settings.season} round ${settings.round} ${stage} ` +
-          `do not go with the odds for ${season} round ${round}`,
-      );
-    const file = path.join(paths.sim, `${season}-${round}-${stage}.json`);
-    const old = readText(file);
-    if (old === undefined || !sameContent(settings, JSON.parse(old))) {
+    const { stage, write } = newSettings(paths, input.sim, season, round);
+    if (!(stage in input.files))
+      throw new Error(`simulator settings for ${stage}, but no odds for it`);
+    if (write) {
       mayChange("simulator settings");
-      // The model's own text: its numbers (0.0) would not survive a rewrite.
-      writes.push([file, text]);
+      writes.push(write);
     }
   }
 
-  // Always compared, so that running it again repairs a run that stopped half way.
-  for (const [name, text] of exportFiles(
-    paths,
-    Object.keys(files).length ? { dir, files } : undefined,
-  ).files) {
-    const file = path.join(paths.out, name);
-    if (readText(file) !== text) writes.push([file, text]);
-  }
-
+  writes.push(...tableWrites(paths, Object.keys(files).length ? [{ dir, files }] : []));
   if (!input.dryRun) for (const [file, text] of writes) replaceFile(file, text);
   return { changed: writes.map(([file]) => file), times };
+}
+
+export type OutlooksInput = {
+  season: number;
+  /** Per race its odds (an ordinary race_week request) and the simulator settings that go with them. */
+  outlooks: { round: number; request: string; sim: string }[];
+  now: Date;
+  dryRun: boolean;
+  paths: StorePaths;
+};
+
+/**
+ * Stores new odds for later races, all or none, made from the results stored now (docs/work/PRA-62-later-races.md).
+ * The same odds from other results do count as a change: the file's mark says which results it is up to date with.
+ */
+export function storeOutlooks(input: OutlooksInput): { changed: string[] } {
+  const { season, paths } = input;
+  const schedule = parseSchedule(JSON.parse(readFileSync(paths.schedule, "utf8")));
+  const folders = readWeekendFolders(paths.weekends);
+  if (!folders.some(({ files }) => "results" in files))
+    throw new Error(`no results of ${season} are stored: later races keep their season-start odds`);
+  const results = resultsMark(folders);
+
+  const writes: Write[] = [];
+  const replace: WeekendFolder[] = [];
+  for (const { round, request, sim } of input.outlooks) {
+    const dir = weekendDir(season, round);
+    const stored = folders.find((f) => f.dir === dir)?.files ?? {};
+    const times = timesOf(schedule, season, round);
+    if (hasStarted(stored, times, input.now))
+      throw new Error(
+        `${season} round ${round} has started (${times.race}): too late for new odds`,
+      );
+    if ("race_week" in stored)
+      throw new Error(`${season} round ${round} has its race-week odds already`);
+
+    const outlook = { results, request: JSON.parse(readFileSync(request, "utf8")) as unknown };
+    const old = stored["outlook"] as { request: unknown } | undefined;
+    if (madeFrom(old) !== results || !sameContent(outlook.request, old?.request)) {
+      replace.push({ dir, files: { ...stored, outlook } });
+      writes.push([path.join(paths.weekends, dir, "outlook.json"), JSON.stringify(outlook) + "\n"]);
+    }
+    const { stage, write } = newSettings(paths, sim, season, round);
+    if (stage !== "race_week")
+      throw new Error(`simulator settings for ${season} round ${round}: ${stage}, not race_week`);
+    if (write) writes.push(write);
+  }
+
+  writes.push(...tableWrites(paths, replace));
+  if (!input.dryRun) for (const [file, text] of writes) replaceFile(file, text);
+  return { changed: writes.map(([file]) => file) };
 }

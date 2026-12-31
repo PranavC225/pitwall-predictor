@@ -43,14 +43,16 @@ function readLine<T extends NonNullable<ParseArgsConfig["options"]>>(usage: stri
   }
 }
 
-/** [--late] [--now TIME], for due.ts, which changes nothing. */
-export function readDue(usage: string): { now: Date; late: boolean } {
+/** [--late | --outlook] [--now TIME], for due.ts, which changes nothing. */
+export function readDue(usage: string): { now: Date; late: boolean; outlook: boolean } {
   const { values, positionals, refuse, time } = readLine(usage, {
     now: { type: "string" },
     late: { type: "boolean", default: false },
+    outlook: { type: "boolean", default: false },
   });
   if (positionals.length > 0) refuse(`${positionals.join(" ")}: takes no files`);
-  return { now: time(values.now), late: values.late };
+  if (values.late && values.outlook) refuse("--late and --outlook: one at a time");
+  return { now: time(values.now), late: values.late, outlook: values.outlook };
 }
 
 /**
@@ -88,6 +90,15 @@ export function timesBeforeRace(run: Run, what: string): RoundTimes {
   return times;
 }
 
+/** The time that decides what may still change: asking can take long enough for the race to start. */
+export const storeTime = (run: Run): Date =>
+  run.dryRun ? run.now : new Date(Math.max(run.now.getTime(), Date.now()));
+
+export function sayChanged(run: Run, changed: string[]): void {
+  if (changed.length === 0) console.log("no change");
+  for (const file of changed) console.log(`${run.dryRun ? "would write" : "wrote"} ${file}`);
+}
+
 /** Stores the files and says what changed. */
 export function storeFiles(run: Run, files: StoreInput["files"], sim?: string): void {
   const { changed, times } = storeWeekend({
@@ -95,13 +106,11 @@ export function storeFiles(run: Run, files: StoreInput["files"], sim?: string): 
     round: run.round,
     files,
     ...(sim ? { sim } : {}),
-    // Asking can take long enough for the race to start.
-    now: run.dryRun ? run.now : new Date(Math.max(run.now.getTime(), Date.now())),
+    now: storeTime(run),
     dryRun: run.dryRun,
     paths: STORE_PATHS,
   });
-  if (changed.length === 0) console.log("no change");
-  for (const file of changed) console.log(`${run.dryRun ? "would write" : "wrote"} ${file}`);
+  sayChanged(run, changed);
   if (times.source !== "jolpica")
     console.error(
       `warning: round ${run.round}'s start, ${times.race}, is an estimate (${times.source}); ` +

@@ -14,7 +14,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 // The commands the race-weekend scripts run, with a stand-in for docker that only writes them down
 // (docs/work/PRA-59-static-race-weekends.md, AC-7). What the commands do is tested where they live.
-// A command that contains FAIL_ON fails with FAIL_WITH; a ";" in it is the command's end.
+// A command that contains FAIL_ON fails with FAIL_WITH; a ";" in it is the command's end. LATER is the rounds that
+// need new odds after a result.
 const DOCKER = `#!/usr/bin/env bash
 [[ "$1 $2 $3 $4 $5 $6 $7 $8 $9" == "compose run --rm -T dev timeout -k 60 1h" ]] ||
   { echo "unexpected: docker $*" >&2; exit 99; }
@@ -24,6 +25,7 @@ if [[ -n "\${FAIL_ON:-}" && "$*;" == *"$FAIL_ON"* ]]; then exit "$FAIL_WITH"; fi
 if [[ -n "\${NO_GRID:-}" && "$*" == *"publish --season 2027 --stage post_quali --round 2"* ]]; then
   mkdir -p out/requests && touch out/requests/2027-2-post_quali.provisional
 fi
+if [[ "$*" == *"due.ts --outlook"* ]]; then printf '%s\\n' \${LATER:-}; fi
 `;
 
 let root: string;
@@ -117,6 +119,73 @@ describe("race-week.sh", () => {
     const { status, commands } = run("race-week.sh", ["--round", "2"], env);
     expect(status).toBe(1);
     expect(commands).toEqual([COLLECT]);
+  });
+});
+
+describe("after-result.sh", () => {
+  const DUE = "app: bun scripts/weekend/due.ts --outlook";
+  const STORE_ALL = "app: bun scripts/weekend/outlook.ts";
+  const LATER = { LATER: "3 4" };
+  beforeEach(() => {
+    collected("01");
+    onTheSite("01");
+  });
+
+  it("collects up to the race itself, then stores new odds for every later race at once", () => {
+    const { status, commands } = run("after-result.sh", ["--round", "1"], LATER);
+    expect(commands).toEqual([
+      COLLECT,
+      DUE,
+      `${MODEL} publish --season 2027 --stage race_week --round 3 --round 4 --dry-run`,
+      `${MODEL} sim-export --season 2027 --stage race_week --round 3 --round 4 --out out/sim`,
+      `${STORE_ALL} --round 1 3 4`,
+    ]);
+    expect(status).toBe(0);
+  });
+
+  it("passes on --now and --dry-run", () => {
+    const now = "2027-03-08T06:00:00Z";
+    const { commands } = run("after-result.sh", ["--round", "1", "--now", now, "--dry-run"], LATER);
+    expect(commands[0]).toBe(`${COLLECT} --today 2027-03-08`);
+    expect(commands[1]).toBe(`${DUE} --now ${now}`);
+    expect(commands.at(-1)).toBe(`${STORE_ALL} --round 1 --now ${now} --dry-run 3 4`);
+  });
+
+  it("makes nothing when no later race needs new odds", () => {
+    const { status, stdout, commands } = run("after-result.sh", ["--round", "1"]);
+    expect(commands).toEqual([COLLECT, DUE]);
+    expect(stdout).toMatch(/no later race needs new odds/);
+    expect(status).toBe(0);
+  });
+
+  it("exits 75 while the site or the collector has no result of the race", () => {
+    const site = run("after-result.sh", ["--round", "2"], LATER);
+    expect(site.status).toBe(75);
+    expect(site.stderr).toMatch(/the site has no result of round 2/);
+    onTheSite("02");
+    const collector = run("after-result.sh", ["--round", "2"], LATER);
+    expect(collector.status).toBe(75);
+    expect(collector.stderr).toMatch(/no odds without round 2/);
+    expect(collector.commands).toEqual([COLLECT]);
+  });
+
+  it.each([
+    ["due.ts", 2],
+    ["publish", 3],
+    ["sim-export", 4],
+    ["outlook.ts", 5],
+  ])("stops when %s fails", (command, steps) => {
+    const env = { ...LATER, FAIL_ON: command, FAIL_WITH: "1" };
+    const { status, commands } = run("after-result.sh", ["--round", "1"], env);
+    expect(status).toBe(1);
+    expect(commands).toHaveLength(steps);
+  });
+
+  it("is not for the Lovable app", () => {
+    withEnv();
+    const { status, commands } = run("after-result.sh", ["--round", "1", "--lovable"], LATER);
+    expect(status).toBe(2);
+    expect(commands).toEqual([]);
   });
 });
 

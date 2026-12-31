@@ -3,8 +3,16 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { due, parseRuns, withoutOdds, type DueInput, type Job } from "@/lib/data/due";
+import {
+  due,
+  outlookRounds,
+  parseRuns,
+  withoutOdds,
+  type DueInput,
+  type Job,
+} from "@/lib/data/due";
 import { parseSchedule } from "@/lib/data/schedule";
+import { resultsMark, weekendDir } from "@/lib/data/weekends";
 
 // What scripts/weekend/auto.sh does at which time (docs/work/PRA-59-static-race-weekends.md, AC-12).
 const { rounds } = parseSchedule(JSON.parse(readFileSync("data/schedule/2027.json", "utf8")));
@@ -113,7 +121,8 @@ describe("due", () => {
 
   it("does the round before first, and the odds in the order they are made", () => {
     const now = after(second.qualifying, 2);
-    expect(at(now, ["results 1"])).toEqual(["race_week 2", "post_quali 2", "weather 2", "news 2"]);
+    const jobs = ["race_week 2", "post_quali 2", "weather 2", "news 2", "outlook 1"];
+    expect(at(now, ["results 1"])).toEqual(jobs);
     expect(at(now)[0]).toBe("results 1");
   });
 });
@@ -153,6 +162,66 @@ describe("parseRuns", () => {
   it("knows no run of another round or job", () => {
     expect(last("weather", 2)).toBeUndefined();
     expect(last("results", 1)).toBeUndefined();
+  });
+});
+
+// The later races after each result (docs/work/PRA-62-later-races.md, AC-1 and AC-2).
+describe("the odds of the later races", () => {
+  const later = (now: Date, stored: string[] = []) =>
+    outlookRounds({ rounds, stored: (job, round) => stored.includes(`${job} ${round}`), now });
+  const from = (round: number) => rounds.map((r) => r.round).filter((r) => r >= round);
+  const made = (list: number[]) => list.map((round) => `outlook ${round}`);
+  const evening = after(first.race, 5);
+
+  it("are due once a race has its result", () => {
+    expect(later(evening)).toEqual([]);
+    expect(of("outlook", at(evening))).toEqual([]);
+    expect(later(evening, ["results 1"])).toEqual(from(2));
+    expect(of("outlook", at(evening, ["results 1"]))).toEqual(["outlook 1"]);
+  });
+
+  it("are due until every one of them is made from the results stored now", () => {
+    const all = ["results 1", ...made(from(2))];
+    expect(later(evening, all)).toEqual([]);
+    expect(at(evening, all, { "results 1": evening })).toEqual([]);
+    const without = all.filter((s) => s !== "outlook 5");
+    expect(later(evening, without)).toEqual([5]);
+    expect(of("outlook", at(evening, without))).toEqual(["outlook 1"]);
+  });
+
+  it("belong to the latest race with a result, also when one before it has none", () => {
+    const now = after(second.race, 5);
+    expect(later(now, ["results 2"])).toEqual(from(3));
+    expect(of("outlook", at(now, ["results 1", "results 2"]))).toEqual(["outlook 2"]);
+  });
+
+  it("leave out a race whose race week has begun, from its Monday on", () => {
+    const monday = Date.parse(`${second.race.slice(0, 10)}T00:00:00Z`) - 6 * 24 * 3_600_000;
+    expect(new Date(monday).getUTCDay()).toBe(1);
+    expect(later(new Date(monday - 1), ["results 1"])).toEqual(from(2));
+    expect(later(new Date(monday), ["results 1"])).toEqual(from(3));
+  });
+
+  it("leave out a race that has its race-week odds", () => {
+    expect(later(evening, ["results 1", "race_week 2"])).toEqual(from(3));
+  });
+
+  it("do not stand in for the race-week odds", () => {
+    const stored = ["results 1", ...made(from(2))];
+    const now = after(second.race, -5 * 24);
+    expect(of("race_week", at(now, stored))).toEqual(["race_week 2"]);
+    expect(of("practice", at(after(second.practice, 6), stored))).toEqual([]);
+  });
+
+  it("come after every other job", () => {
+    const jobs = at(after(second.race, -5 * 24), ["results 1"], {});
+    expect(jobs).toContain("race_week 2");
+    expect(jobs.at(-1)).toBe("outlook 1");
+  });
+
+  it("are not due after the last race", () => {
+    const last = rounds.at(-1)!;
+    expect(later(after(last.race, 5), [`results ${last.round}`])).toEqual([]);
   });
 });
 
@@ -209,6 +278,33 @@ describe("due.ts", () => {
     expect([status, stdout, stderr]).toEqual([0, "1\n", ""]);
     const odds = { "data/weekends/2027-01/post_quali.json": "{}" };
     expect(folder("jolpica", odds)(now, {}).stdout).toBe("");
+  });
+
+  it("with --outlook, prints the later races that need new odds, until they are made from these results", () => {
+    const now = ["--now", after(first.race, 5).toISOString()];
+    const results = { "data/weekends/2027-01/results.json": '{"round":1,"race":[]}' };
+    const mark = resultsMark([{ dir: "2027-01", files: { results: { round: 1, race: [] } } }]);
+    const made = (of: string) =>
+      Object.fromEntries(
+        rounds
+          .slice(1)
+          .map((r) => [
+            `data/weekends/${weekendDir(2027, r.round)}/outlook.json`,
+            JSON.stringify({ results: of, request: {} }),
+          ]),
+      );
+    const later = rounds
+      .slice(1)
+      .map((r) => `${r.round}\n`)
+      .join("");
+    const { status, stdout, stderr } = folder("jolpica", results)(["--outlook", ...now], {});
+    expect([status, stdout, stderr]).toEqual([0, later, ""]);
+    const upToDate = folder("jolpica", { ...results, ...made(mark) });
+    expect(upToDate(["--outlook", ...now], {}).stdout).toBe("");
+    expect(upToDate(now, {}).stdout).toBe("results 1\n");
+    const corrected = folder("jolpica", { ...results, ...made("0123456789abcdef") });
+    expect(corrected(["--outlook", ...now], {}).stdout).toBe(later);
+    expect(corrected(now, {}).stdout).toBe("results 1\noutlook 1\n");
   });
 
   it("warns when the start of a race it works for is an estimate", () => {

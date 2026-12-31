@@ -9,6 +9,7 @@ NOT_OUT_YET=75
 ROUND=""
 DRY=false
 LOVABLE=false
+NOW=()
 STORE=()
 FINISHED=()
 
@@ -26,7 +27,7 @@ END
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --round) ROUND="${2:-}"; shift; shift || usage ;;
-    --now) [[ -n "${2:-}" ]] || usage; STORE+=(--now "$2"); FINISHED=(--today "${2:0:10}"); shift 2 ;;
+    --now) [[ -n "${2:-}" ]] || usage; NOW=(--now "$2"); STORE+=(--now "$2"); FINISHED=(--today "${2:0:10}"); shift 2 ;;
     --dry-run) DRY=true; STORE+=(--dry-run); shift ;;
     --lovable) LOVABLE=true; shift ;;
     *) usage ;;
