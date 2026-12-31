@@ -39,13 +39,13 @@ The rule, fixed first: use the feature set with the lower win Brier score two or
 features when they are within 1%. Publish at every distance, except one where win or podium odds are worse with the whole
 interval above zero.
 
-| Races ahead | Win Brier, change     | Podium Brier, change  |
-| ----------- | --------------------- | --------------------- |
-| 1           | -16.5% [-24.3, -8.0]  | -12.6% [-18.3, -6.7]  |
-| 2 or more   | -9.6% [-15.6, -3.0]   | -1.6% [-6.9, +4.0]    |
-| 2 to 5      | -12.8% [-21.0, -3.7]  | -6.7% [-12.3, -0.5]   |
-| 6 to 10     | -9.7% [-18.2, -0.5]   | +2.4% [-4.2, +9.5]    |
-| 11 or more  | -8.0% [-15.2, -0.7]   | +5.9% [-1.5, +13.8]   |
+| Races ahead | Win Brier, change    | Podium Brier, change |
+| ----------- | -------------------- | -------------------- |
+| 1           | -16.5% [-24.3, -8.0] | -12.6% [-18.3, -6.7] |
+| 2 or more   | -9.6% [-15.6, -3.0]  | -1.6% [-6.9, +4.0]   |
+| 2 to 5      | -12.8% [-21.0, -3.7] | -6.7% [-12.3, -0.5]  |
+| 6 to 10     | -9.7% [-18.2, -0.5]  | +2.4% [-4.2, +9.5]   |
+| 11 or more  | -8.0% [-15.2, -0.7]  | +5.9% [-1.5, +13.8]  |
 
 Minus is better. The `pre_season` features gave -9.7% on wins two or more ahead, within 1%, so the `race_week` features
 are used. No distance fails, so all are published. The weak side: podium odds more than five races ahead are no better,
@@ -54,7 +54,7 @@ and may be a little worse. By season, wins two or more ahead: 2023 -37.3%, 2024 
 ## Plan
 
 1. `data/weekends/<season>-<round>/outlook.json`, in the later race's folder:
-   `{ after_round, results, request }`. `request` is an ordinary `race_week` request. `results` is a fingerprint of every
+   `{ results, request }`. `request` is an ordinary `race_week` request. `results` is a fingerprint of every
    result stored when it was made, so that `due` can tell whether it is up to date without comparing times.
 2. `weekends.ts` checks the file. The export uses it as the race's `race_week` odds only while there is no
    `race_week.json`.

@@ -4,7 +4,7 @@ The Python model (`actors/f1-model`) sends its odds to the app as JSON, one POST
 
 ## Request
 
-- **One request per race and stage.** A race gets up to three: `pre_season`, `race_week`, `post_quali`.
+- **One request per race and stage.** A race gets up to three: `pre_season`, `race_week`, `post_quali`. The static site also stores `race_week` requests made early, after an earlier race's result (`docs/RUNBOOK.md`); those are not sent to the app.
 - **Endpoint:** `POST /api/admin/predictions` on the app.
 - **Auth:** `Authorization: Bearer <token>`. The token is `INGEST_TOKEN`, separate from the app's `ADMIN_TOKEN`: a server-side secret on both sides (an `.env` value for Python, a Lovable secret for the app). It never goes in the repo or in browser code.
 - **Content type:** `application/json`, UTF-8.
