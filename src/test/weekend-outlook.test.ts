@@ -123,6 +123,16 @@ describe("outlook.ts", () => {
     expect(dueRounds()).toEqual(LATER);
   }, 60_000);
 
+  it("is refused for a round that is not the latest one with a result", () => {
+    storeResult();
+    write("data/weekends/2027-02/results.json", json(at("data/weekends/2027-01/results.json")));
+    model([3]);
+    const { status, stderr } = outlook(3);
+    expect(status).toBe(1);
+    expect(stderr).toMatch(/round 2 has a result too/);
+    expect(existsSync(at("data/weekends/2027-03"))).toBe(false);
+  });
+
   it("--dry-run writes nothing", () => {
     storeResult();
     model([2, 3]);

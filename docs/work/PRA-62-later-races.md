@@ -60,8 +60,10 @@ and may be a little worse. By season, wins two or more ahead: 2023 -37.3%, 2024 
    `race_week.json`.
 3. `due.ts`: `outlookRounds` lists the races to do; the job `outlook` belongs to the latest round with a result.
 4. `weekend-store.ts`: all races are stored in one call, with their simulator settings, and the tables are built once.
-   When the real `race_week` odds arrive, the settings are written with them even when the numbers are the same.
+   The `outlook.json` files are written last, because they are what says a race is done: a run that broke off is due
+   again. A race whose race week began (Monday 00:00 UTC) before its odds were made is left out. The settings stay as
+   they are when only the time in them differs.
 5. `scripts/weekend/after-result.sh`: collects the finished races, runs the model once for all rounds, stores them.
-   `auto.sh` runs it.
+   `auto.sh` runs it. Only the latest round with a result makes odds for later races; for an earlier one it does nothing.
 6. The app: one helper for the label, and the latest odds per race on the driver and team pages (both data sources).
 7. `docs/SPEC.md`, `docs/RUNBOOK.md`, `docs/predictions-ingest.md`.

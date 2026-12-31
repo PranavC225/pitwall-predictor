@@ -166,7 +166,7 @@ Every command stops at its first error and stores nothing after it. Each can be 
 
 **`after-race.sh`** needs Jolpica to have the result, usually a few hours after the flag. It prints the winner, the classified count and the points total of the race, and of the sprint if there was one.
 
-**`after-result.sh`** needs round N's result on the site: run `after-race.sh` first. It makes odds and the strategy lab's settings for every later race whose race week has not begun, in one run of the model, and stores the odds as `outlook.json` in each race's folder. An `outlook.json` stays there after the race's `race_week` odds arrive; the site then ignores it.
+**`after-result.sh`** needs round N's result on the site: run `after-race.sh` first. If a later round has a result too, it does nothing: that round's own run makes the odds. Otherwise it makes odds and the strategy lab's settings for every later race whose race week has not begun, in one run of the model, and stores the odds as `outlook.json` in each race's folder. An `outlook.json` stays there after the race's `race_week` odds arrive; the site then ignores it.
 
 ## Checks on the live site
 

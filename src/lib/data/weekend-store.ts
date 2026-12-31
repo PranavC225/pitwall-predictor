@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { EXPORT_PATHS, exportFiles, type ExportPaths } from "./export-files";
+import { raceWeekMonday } from "./due";
 import { parseSchedule, timesOf, type RoundTimes } from "./schedule";
 import {
   madeFrom,
@@ -154,8 +155,9 @@ export type OutlooksInput = {
 /**
  * Stores new odds for later races, all or none, made from the results stored now (docs/work/PRA-62-later-races.md).
  * The same odds from other results do count as a change: the file's mark says which results it is up to date with.
+ * `tooLate` has the races left out because their odds were made in their own race week: the race-week odds are due there.
  */
-export function storeOutlooks(input: OutlooksInput): { changed: string[] } {
+export function storeOutlooks(input: OutlooksInput): { changed: string[]; tooLate: number[] } {
   const { season, paths } = input;
   const schedule = parseSchedule(JSON.parse(readFileSync(paths.schedule, "utf8")));
   const folders = readWeekendFolders(paths.weekends);
@@ -164,6 +166,9 @@ export function storeOutlooks(input: OutlooksInput): { changed: string[] } {
   const results = resultsMark(folders);
 
   const writes: Write[] = [];
+  // These say that a race is done, so they are written last: a run that broke off is due again.
+  const marks: Write[] = [];
+  const tooLate: number[] = [];
   const replace: WeekendFolder[] = [];
   for (const { round, request, sim } of input.outlooks) {
     const dir = weekendDir(season, round);
@@ -176,11 +181,16 @@ export function storeOutlooks(input: OutlooksInput): { changed: string[] } {
     if ("race_week" in stored)
       throw new Error(`${season} round ${round} has its race-week odds already`);
 
-    const outlook = { results, request: JSON.parse(readFileSync(request, "utf8")) as unknown };
+    const body = JSON.parse(readFileSync(request, "utf8")) as { generated_at: string };
+    if (Date.parse(body.generated_at) >= raceWeekMonday(times.race)) {
+      tooLate.push(round);
+      continue;
+    }
+    const outlook = { results, request: body };
     const old = stored["outlook"] as { request: unknown } | undefined;
     if (madeFrom(old) !== results || !sameContent(outlook.request, old?.request)) {
       replace.push({ dir, files: { ...stored, outlook } });
-      writes.push([path.join(paths.weekends, dir, "outlook.json"), JSON.stringify(outlook) + "\n"]);
+      marks.push([path.join(paths.weekends, dir, "outlook.json"), JSON.stringify(outlook) + "\n"]);
     }
     const { stage, write } = newSettings(paths, sim, season, round);
     if (stage !== "race_week")
@@ -188,7 +198,7 @@ export function storeOutlooks(input: OutlooksInput): { changed: string[] } {
     if (write) writes.push(write);
   }
 
-  writes.push(...tableWrites(paths, replace));
+  writes.push(...tableWrites(paths, replace), ...marks);
   if (!input.dryRun) for (const [file, text] of writes) replaceFile(file, text);
-  return { changed: writes.map(([file]) => file) };
+  return { changed: writes.map(([file]) => file), tooLate };
 }

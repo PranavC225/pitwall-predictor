@@ -158,6 +158,15 @@ describe("after-result.sh", () => {
     expect(status).toBe(0);
   });
 
+  it("leaves it to the latest round's own run once a later round has a result", () => {
+    onTheSite("02");
+    const { status, stdout, commands } = run("after-result.sh", ["--round", "1"], LATER);
+    expect(stdout).toMatch(/round 2 has a result too/);
+    expect(commands).toEqual([]);
+    // auto.sh can come here right after round 2's result: nothing went wrong.
+    expect(status).toBe(0);
+  });
+
   it("exits 75 while the site or the collector has no result of the race", () => {
     const site = run("after-result.sh", ["--round", "2"], LATER);
     expect(site.status).toBe(75);

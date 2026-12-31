@@ -373,6 +373,24 @@ describe("storeOutlooks", () => {
     expect(shown(2)).toEqual([]);
   });
 
+  it("writes the files that say it is done last, so that a run that broke off is done again", () => {
+    const { changed } = outlooks();
+    const last = ROUNDS.map((round) => path.join(paths.weekends, `2027-0${round}`, "outlook.json"));
+    expect(changed.slice(-2)).toEqual(last);
+    expect(changed.length).toBeGreaterThan(4);
+  });
+
+  it("leaves out a race whose race week began before its odds were made", () => {
+    // Round 3's Monday is 29 March: from then on the site would call them race week's own.
+    const { changed, tooLate } = outlooks({ made: "2027-03-29T00:00:00Z" });
+    expect(tooLate).toEqual([3]);
+    expect(changed.filter((file) => /2027-0?3\b/.test(file))).toEqual([]);
+    expect(shown(3)).toEqual([]);
+    expect(shown(4)).not.toEqual([]);
+    expect(outlooks({ made: "2027-03-28T23:59:59Z" }).tooLate).toEqual([]);
+    expect(shown(3)).not.toEqual([]);
+  });
+
   it("changes nothing for the same odds from the same results", () => {
     outlooks();
     const before = snapshot();

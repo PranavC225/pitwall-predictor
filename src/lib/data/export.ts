@@ -234,6 +234,10 @@ export function applyModelRequests(
   };
 
   for (const req of requests) storeRequest(req);
+  /** The races whose race_week odds are an outlook: not what the site said in race week, so not scored as that. */
+  const outlooks = new Set(
+    weekends.filter((w) => w.outlook).map((w) => raceOf(w.season, w.round).id),
+  );
   // In round order, whatever order they come in: the first round to find a story keeps it.
   for (const w of [...weekends].sort((a, b) => a.season - b.season || a.round - b.round)) {
     for (const req of w.requests) storeRequest(req);
@@ -326,7 +330,8 @@ export function applyModelRequests(
       });
     }
     scores = scores.filter((s) => s.race_id !== race.id);
-    for (const s of plan.scores)
+    for (const s of plan.scores) {
+      if (s.stage === "race_week" && outlooks.has(race.id)) continue;
       scores.push({
         id: stableId(race.id, s.stage, s.source),
         race_id: race.id,
@@ -338,6 +343,7 @@ export function applyModelRequests(
         n_drivers: s.n_drivers,
         computed_at: s.computed_at,
       });
+    }
   }
 
   out.predictions = predictions.sort(byId);

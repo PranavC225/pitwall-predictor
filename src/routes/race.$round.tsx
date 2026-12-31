@@ -14,6 +14,7 @@ import { MissingData, RouteNotFound } from "@/components/route-states";
 import { Button } from "@/components/ui/button";
 import { WeatherCard } from "@/components/weather-card";
 import {
+  arrivalPassed,
   dateRange,
   FACTOR_LABEL,
   FACTOR_UNIT,
@@ -24,6 +25,7 @@ import {
   sinceStage,
   stageArrival,
   stageName,
+  todayISO,
   utcDateTime,
 } from "@/lib/format";
 import {
@@ -151,12 +153,13 @@ function RacePage() {
   const maxWin = Math.max(0.01, ...rows.map((r) => r.p_win));
   const madeAt = (s: string) =>
     predictions.find((p) => p.stage === s && p.variant === "base")?.generated_at;
-  const nameOf = (s: string) => stageName(s, race, madeAt(s), cal.races);
+  const nameOf = (s: string) => stageName(s, race, madeAt(s), cal);
   /** The stages still to come: the other ones without odds, and race week while its odds are from before it. */
   const pendingStages = STAGES.filter(
     (s) =>
-      (s !== stage && !stagesWithOdds.has(s)) ||
-      (s === "race_week" && outlookRound(race, madeAt(s), cal.races)),
+      !arrivalPassed(s, race, todayISO()) &&
+      ((s !== stage && !stagesWithOdds.has(s)) ||
+        (s === "race_week" && outlookRound(race, madeAt(s), cal))),
   );
   const favourite = rows[0] ? driverById.get(rows[0].driver_id) : undefined;
   const producedBy = rows[0]

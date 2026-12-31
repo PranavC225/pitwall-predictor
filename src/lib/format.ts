@@ -36,12 +36,16 @@ const raceWeekStarts = (race: { start_date: string }) =>
 export function outlookRound(
   race: { start_date: string },
   madeAt: string | null | undefined,
-  races: readonly { round: number; race_date: string }[],
+  cal: {
+    races: readonly { id: string; round: number; race_date: string }[];
+    scoredRaceIds: readonly string[];
+  },
 ): number | null {
   if (!madeAt) return null;
   const made = new Date(madeAt).toISOString().slice(0, 10);
   if (made >= format(raceWeekStarts(race), "yyyy-MM-dd")) return null;
-  return Math.max(0, ...races.filter((r) => r.race_date <= made).map((r) => r.round)) || null;
+  const driven = cal.races.filter((r) => r.race_date <= made && cal.scoredRaceIds.includes(r.id));
+  return Math.max(0, ...driven.map((r) => r.round)) || null;
 }
 /** A stage's name for a visitor: "After round 3" for a later race's odds, "Race week" from its race week on. */
 export function stageName(stage: string, ...made: Parameters<typeof outlookRound>): string {
@@ -50,16 +54,20 @@ export function stageName(stage: string, ...made: Parameters<typeof outlookRound
 }
 /** What a change in the odds counts from: "since Pre-season", "since round 3". */
 export const sinceStage = (name: string) => `since ${name.replace(/^After /, "")}`;
-/**
- * What a stage shows while the model has not sent its odds: when they are due, from the
- * race's own dates. Race week opens on the Monday before the weekend; qualifying is the day
- * before the race.
- */
+/** The day a stage's odds are due: the Monday before the weekend, or qualifying's, the day before the race. */
+const arrivalDay = (stage: string, race: { start_date: string; race_date: string }) =>
+  stage === "race_week" ? raceWeekStarts(race) : addDays(parseISO(race.race_date), -1);
+/** Whether the day a stage's odds were due has passed, so that its date is no news any more. */
+export const arrivalPassed = (
+  stage: string,
+  race: { start_date: string; race_date: string },
+  today: string,
+) => stage !== "pre_season" && format(arrivalDay(stage, race), "yyyy-MM-dd") < today;
+/** What a stage shows while the model has not sent its odds: when they are due, from the race's own dates. */
 export function stageArrival(stage: string, race: { start_date: string; race_date: string }) {
-  const day = (d: Date) => format(d, "EEEE d MMMM yyyy");
-  if (stage === "race_week") return `Race-week odds arrive on ${day(raceWeekStarts(race))}`;
-  if (stage === "post_quali")
-    return `Post-qualifying odds arrive after qualifying on ${day(addDays(parseISO(race.race_date), -1))}`;
+  const day = format(arrivalDay(stage, race), "EEEE d MMMM yyyy");
+  if (stage === "race_week") return `Race-week odds arrive on ${day}`;
+  if (stage === "post_quali") return `Post-qualifying odds arrive after qualifying on ${day}`;
   return "Pre-season odds have not arrived yet";
 }
 

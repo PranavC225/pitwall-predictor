@@ -53,7 +53,7 @@ function SeasonPage() {
       const driver = driverById.get(o.driver_id);
       return driver ? [{ driver, p_win: o.p_win }] : [];
     });
-    const stage = stageName(sent.stage, race, sent.odds[0]?.generated_at, cal.races);
+    const stage = stageName(sent.stage, race, sent.odds[0]?.generated_at, cal);
     return top.length ? { stage, top: top.slice(0, 3) } : null;
   };
 

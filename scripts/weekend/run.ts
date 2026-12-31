@@ -79,6 +79,15 @@ export const storedFiles = (round: number): Record<string, unknown> =>
   readWeekendFolders(STORE_PATHS.weekends).find((f) => f.dir === weekendDir(SEASON, round))
     ?.files ?? {};
 
+/** The latest round with a result on the site, 0 before the first. */
+export const latestResult = (): number =>
+  Math.max(
+    0,
+    ...readWeekendFolders(STORE_PATHS.weekends)
+      .filter(({ dir, files }) => dir.startsWith(`${SEASON}-`) && "results" in files)
+      .map(({ dir }) => Number(dir.slice(-2))),
+  );
+
 /** The round's times, for a command that asks others first: storeWeekend refuses a race that has started only later. */
 export function timesBeforeRace(run: Run, what: string): RoundTimes {
   const schedule = parseSchedule(JSON.parse(readFileSync(STORE_PATHS.schedule, "utf8")));

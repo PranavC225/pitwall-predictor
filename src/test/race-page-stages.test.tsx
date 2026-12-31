@@ -23,6 +23,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -61,7 +62,7 @@ const showRace3 = (raceWeekMadeAt: string) => {
     created_at: generated_at,
   });
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
-  client.setQueryData(calendarQuery.queryKey, { races } as never);
+  client.setQueryData(calendarQuery.queryKey, { races, scoredRaceIds: ["r1"] } as never);
   client.setQueryData(driversQuery.queryKey, [
     {
       id: "d1",
@@ -103,6 +104,18 @@ it("names the round behind a later race's odds, and still says when race week's 
   expect(shown).toBe("After round 1");
   expect(note).toMatch(/Race.week odds/i);
   expect(text).toContain("After round 1, base:");
+});
+
+it("stops saying when a stage's odds come once that day has passed", () => {
+  // Round 3's race week starts on Monday 29 March; its qualifying is on Saturday 3 April.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-03-29T20:00:00Z") });
+  expect(showRace3("2027-03-14T20:00:00+00:00").note).toContain("on Monday 29 March 2027");
+  cleanup();
+  vi.setSystemTime(new Date("2027-03-30T00:00:00Z"));
+  const { shown, note } = showRace3("2027-03-14T20:00:00+00:00");
+  expect(shown).toBe("After round 1");
+  expect(note).not.toMatch(/Race.week odds/i);
+  expect(note).toContain("on Saturday 3 April 2027");
 });
 
 it("calls them race week once race week's own odds are in", () => {

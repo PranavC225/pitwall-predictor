@@ -4,7 +4,7 @@
 // container:
 //   docker compose run --rm dev bun scripts/weekend/outlook.ts --round N [--dry-run] [--now TIME] <later round>...
 import { STORE_PATHS, storeOutlooks } from "../../src/lib/data/weekend-store";
-import { main, readRun, sayChanged, SEASON, storedFiles, storeTime } from "./run";
+import { latestResult, main, readRun, sayChanged, SEASON, storedFiles, storeTime } from "./run";
 
 const OUT = "actors/f1-model/out";
 
@@ -18,7 +18,9 @@ if (rounds.length === 0 || !rounds.every((r) => Number.isInteger(r) && r > run.r
 await main(() => {
   if (!("results" in storedFiles(run.round)))
     throw new Error(`round ${run.round} has no result on the site`);
-  const { changed } = storeOutlooks({
+  if (latestResult() > run.round)
+    throw new Error(`round ${latestResult()} has a result too: these odds are for after that one`);
+  const { changed, tooLate } = storeOutlooks({
     season: SEASON,
     outlooks: rounds.map((round) => ({
       round,
@@ -29,5 +31,7 @@ await main(() => {
     dryRun: run.dryRun,
     paths: STORE_PATHS,
   });
+  for (const round of tooLate)
+    console.log(`left out round ${round}: its race week has begun, and brings its own odds`);
   sayChanged(run, changed);
 });

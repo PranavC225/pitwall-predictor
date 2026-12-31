@@ -39,7 +39,7 @@ const race = (round: number, name: string, is_sprint: boolean, race_date = "2027
 
 const showSeason = (races: object[], odds: object[]) => {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
-  client.setQueryData(calendarQuery.queryKey, { races } as never);
+  client.setQueryData(calendarQuery.queryKey, { races, scoredRaceIds: ["r1"] } as never);
   client.setQueryData(driversQuery.queryKey, [
     { id: "d1", code: "VER", name: "Max Verstappen", team: { color: "#0000ff" } },
   ] as never);

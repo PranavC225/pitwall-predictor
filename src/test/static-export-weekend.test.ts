@@ -593,6 +593,23 @@ describe("an outlook", () => {
     expect(of(after, "race_week")).toHaveLength(2 * LINEUP.length); // win and podium
   });
 
+  it("is not scored as race week's odds when the race never got those", () => {
+    const stages = (files: Record<string, unknown>) =>
+      new Set(
+        applyModelRequests(backup(), read(BACKUP, "odds.json"), preSeason(), [
+          check({ ...files, results: results(5) }),
+        ])
+          .scores.filter((s) => s.source === "model")
+          .map((s) => s.stage),
+      );
+    const early = outlook(5);
+    expect(stages({ outlook: early })).toEqual(new Set(["pre_season"]));
+    const real = request(5, "race_week", { generated_at: "2027-05-03T09:00:00Z" });
+    expect(stages({ outlook: early, race_week: real })).toEqual(
+      new Set(["pre_season", "race_week"]),
+    );
+  });
+
   it("is refused in another race's folder, for another stage, or by the endpoint's rules", () => {
     expect(() => check({ outlook: outlook(6) })).toThrow(/outlook\.json: is for 2027 round 6/);
     expect(() => check({ outlook: outlook(5, { stage: "post_quali" }) })).toThrow(

@@ -100,6 +100,8 @@ export type Weekend = {
   season: number;
   round: number;
   requests: IngestBody[];
+  /** The race_week odds among the requests are an outlook, made before the race's own week. */
+  outlook?: true;
   results?: ResultsBody;
   news?: NewsFile;
   weather?: WeatherFile;
@@ -159,8 +161,10 @@ export function checkWeekend(
   for (const stage of ["race_week", "post_quali"] as const)
     if (stage in files) addOdds(stage, files[stage], stage);
   // The race-week odds take the outlook's place.
-  if ("outlook" in files && !("race_week" in files))
+  if ("outlook" in files && !("race_week" in files)) {
     addOdds("outlook", parse("outlook", outlookFile, files["outlook"]).request, "race_week");
+    weekend.outlook = true;
+  }
   if ("results" in files) {
     mustBeFor("results", files["results"]);
     const checked = validateResults(files["results"], {

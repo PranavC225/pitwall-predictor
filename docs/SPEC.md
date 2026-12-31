@@ -50,7 +50,7 @@ Each race gets three predictions, and each one is stored and scored on its own, 
 
 | Stage | When it runs | New inputs | Output |
 | --- | --- | --- | --- |
-| Pre-season | After the Bahrain test (24–27 Feb 2027), refreshed after each round | 2026 team pace, driver ratings, experience, track traits, climate averages for the race date | Win and podium odds for all 24 races |
+| Pre-season | After the Bahrain test (24–27 Feb 2027) | 2026 team pace, driver ratings, experience, track traits, climate averages for the race date | Win and podium odds for all 24 races |
 | After a result (static site) | When a race's result is stored | The same as race week, as known on that day | Updated odds for every later race whose race week has not begun; replaced by its race-week odds |
 | Race week | Monday of race week | Form from the last three races, news and upgrade events (the weather forecast is shown, not used in the odds) | Updated odds, with the change since pre-season |
 | After qualifying | Saturday, after Grand Prix qualifying | Grid, gap to pole, practice long-run pace, sprint result on sprint weekends | Final odds, locked for scoring |
@@ -60,7 +60,7 @@ Odds are normalised per race, so the win odds across the field add up to 100% an
 Stage values:
 
 - `pre_season`, `race_week` and `post_quali` mark prediction runs.
-- Odds made after a result are `race_week` requests made early: the same features and the same model, for a race further ahead. The static site shows them as that race's `race_week` odds until the real ones exist, with the label "After round N" (the latest round run when they were made) in place of "Race week". They are never a stage of their own.
+- Odds made after a result are `race_week` requests made early: the same features and the same model, for a race further ahead. The static site shows them as that race's `race_week` odds until the real ones exist, with the label "After round N" (the latest round with a result when they were made) in place of "Race week". They are never a stage of their own. A race that never got its real race-week odds has no `race_week` score, because the site never showed race-week odds for it.
 - `history` marks collected history (input\_snapshots from `actors/f1-collector`). It is never a prediction stage.
 
 Features and the walk-forward backtest select history by race date, not by stage. Features for round k read only races run before round k's race date, through `history.read_before` in the collector package. A test checks that no data from round k or later is read. Both `pre_season` and `race_week` are therefore cut at the race date, and in the backtest they differ only in their feature sets: `race_week` adds recent form, because there is no archived forecast or news to replay.

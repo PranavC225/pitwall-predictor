@@ -117,7 +117,7 @@ function LabPage() {
     : defaultStage(new Set(detail.predictions.map((p) => p.stage)), false);
   const nameOf = (s: Stage) => {
     const base = detail.predictions.find((p) => p.stage === s && p.variant === "base");
-    return stageName(s, detail.race, base?.generated_at, cal.races);
+    return stageName(s, detail.race, base?.generated_at, cal);
   };
   const { opened, write } = useSetupInAddress(round, stage);
 

@@ -11,6 +11,13 @@ if ! on_the_site "$ROUND"; then
   echo "the site has no result of round $ROUND yet: run after-race.sh --round $ROUND first" >&2
   exit "$NOT_OUT_YET"
 fi
+with_result=("$ROOT/data/weekends/$SEASON-"??/results.json)
+latest="$(basename "$(dirname "${with_result[-1]}")")"
+latest=$((10#${latest##*-}))
+if (( latest > ROUND )); then
+  echo "round $latest has a result too: its own run makes the odds for later races"
+  exit 0
+fi
 # As for the next race's odds: every race up to and with round N.
 ROUND=$((ROUND + 1)) collect_finished
 

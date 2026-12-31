@@ -34,6 +34,13 @@ const latestResult = ({ rounds, stored }: Pick<DueInput, "rounds" | "stored">): 
   Math.max(0, ...rounds.map(({ round }) => round).filter((round) => stored("results", round)));
 
 /**
+ * The start of a race's race week, 00:00 UTC on its Monday. The app calls race_week odds made from then on "Race week"
+ * and earlier ones "After round N" (src/lib/format.ts).
+ */
+export const raceWeekMonday = (race: string): number =>
+  Math.floor((Date.parse(race) - RACE_WEEK_STARTS) / DAY) * DAY;
+
+/**
  * The races after the latest one with a result that need new odds because of it. A race gets none from the Monday of
  * its race week on: its race-week odds come that day, and the app tells the two apart by the day they were made.
  */
@@ -41,15 +48,13 @@ export const outlookRounds = ({ rounds, stored, now }: Omit<DueInput, "lastRun">
   const latest = latestResult({ rounds, stored });
   if (!latest) return [];
   return rounds
-    .filter(({ round, race }) => {
-      const monday = Math.floor((Date.parse(race) - RACE_WEEK_STARTS) / DAY) * DAY;
-      return (
+    .filter(
+      ({ round, race }) =>
         round > latest &&
-        now.getTime() < monday &&
+        now.getTime() < raceWeekMonday(race) &&
         !stored("race_week", round) &&
-        !stored("outlook", round)
-      );
-    })
+        !stored("outlook", round),
+    )
     .map(({ round }) => round);
 };
 
