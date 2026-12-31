@@ -10,14 +10,14 @@ It works out what is due from the calendar and the stored files, does that, runs
 
 Odds follow events: the previous race's result, the practice day, qualifying, and a last look at the grid. Weather and news follow the clock.
 
-| When                                                                             | What is due                                                   | Command for this step alone                                            |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| Once, from 6 days before the race, when the previous race's result is stored     | `race_week` odds                                              | `scripts/weekend/race-week.sh --round N`                               |
-| Once, 6 hours after the first practice starts                                    | `race_week` odds again, with the drivers who are really there | `scripts/weekend/after-practice.sh --round N`                          |
-| 2 hours after qualifying starts, and again 3 hours before the race               | `post_quali` odds                                             | `scripts/weekend/after-quali.sh --round N`                             |
-| Every 12 hours, from 6 days before the race until its start                      | Weather                                                       | `docker compose run --rm dev bun scripts/weekend/weather.ts --round N` |
-| The same                                                                         | News, if there is a key for it                                | `docker compose run --rm dev bun scripts/weekend/news.ts --round N`    |
-| From 3 hours after the race starts; when stored, again every 12 hours for 3 days | Race and sprint result, and the scores                        | `scripts/weekend/after-race.sh --round N`                              |
+| When                                                                                                                      | What is due                                                   | Command for this step alone                                            |
+| ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Once, from 6 days before the race, when the previous race's result is stored                                              | `race_week` odds                                              | `scripts/weekend/race-week.sh --round N`                               |
+| Once, 6 hours after the first practice starts                                                                             | `race_week` odds again, with the drivers who are really there | `scripts/weekend/after-practice.sh --round N`                          |
+| 2 hours after qualifying starts, and again 3 hours before the race. Until the official starting grid is out, at every run | `post_quali` odds                                             | `scripts/weekend/after-quali.sh --round N`                             |
+| Every 12 hours, from 6 days before the race until its start                                                               | Weather                                                       | `docker compose run --rm dev bun scripts/weekend/weather.ts --round N` |
+| The same                                                                                                                  | News, if there is a key for it                                | `docker compose run --rm dev bun scripts/weekend/news.ts --round N`    |
+| From 3 hours after the race starts; when stored, again every 12 hours for 3 days                                          | Race and sprint result, and the scores                        | `scripts/weekend/after-race.sh --round N`                              |
 
 A step whose data is not published yet stays due, and the next run tries it again. Practice pace changes no odds before qualifying: the model has no such input for `race_week`, and uses the weekend's practice pace only in `post_quali`.
 
@@ -90,7 +90,7 @@ To make the token: GitHub, your profile picture, Settings, Developer settings, P
 
 The workflow pushes to this repo with the token GitHub gives each run, so your token needs no write access.
 
-**Try it.** Actions, Race weekend, Run workflow, and leave the box "Only check the setup" ticked. It says what is due and fetches the private data, and changes nothing. If it is green, the data token works. To do what is due at once instead of at the next full run, take the tick out.
+**Try it.** Actions, Race weekend, Run workflow, and leave the box "Only check the setup" ticked. It says what is due, fetches the private data and asks the news model about one made-up story, and changes nothing. If it is green and has no warning about the news key, both secrets work. To do what is due at once instead of at the next full run, take the tick out.
 
 **Another news model.** Set the repository variables `NEWS_LLM_BASE_URL` and `NEWS_LLM_MODEL` (the tab next to the secrets), and put that provider's key in `NEWS_LLM_API_KEY`. The provider must take OpenAI-style chat requests with a JSON schema.
 
@@ -159,7 +159,7 @@ Every command stops at its first error and stores nothing after it. Each can be 
 **`after-quali.sh`** needs Jolpica to show qualifying, usually within an hour or two. On a sprint weekend it is for the Grand Prix qualifying; the sprint has been run by then and is collected too. It prints where the grid came from:
 
 - `grid from the OpenF1 starting grid`: the published grid with penalties. It matched the race grid exactly for 96.8% of 2025–26 drivers.
-- `grid from Jolpica's qualifying order (…)`: OpenF1 had no starting grid yet, so grid penalties are not applied (73.1% exact). The odds are stored, and the script exits 75 to say that they should be made again. `auto.sh` publishes them and tries again at every run until the race starts; the same odds again make no commit. By hand, run it again later, before the race.
+- `grid from Jolpica's qualifying order (…)`: OpenF1 had no starting grid yet, so grid penalties are not applied (73.1% exact). The odds are stored, and for the static site the script exits 75 to say that they should be made again. With `--lovable` it does not: look for this line yourself and run the script again. `auto.sh` publishes them and tries again at every run until the race starts; the same odds again make no commit. By hand, run it again later, before the race.
 
 **`after-race.sh`** needs Jolpica to have the result, usually a few hours after the flag. It prints the winner, the classified count and the points total of the race, and of the sprint if there was one.
 
@@ -188,6 +188,7 @@ After the results:
 | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | `PITWALL_DATA_TOKEN is not set`, `… PITWALL_DATA_TOKEN may have expired`   | Make a new token and store it as the secret ("Automatic runs on GitHub").                                                    |
 | `… is not the file that this script knows`                                 | The archive in `pitwall-data` was changed. Put the old one back, or change its name and checksum in `scripts/weekend/ci.sh`. |
+| `the news model did not answer as it should: …`                            | The line above it says why: a wrong key, a wrong model name, or an answer the site cannot use. Try again, or another model.  |
 | `could not install the packages`                                           | Three tries failed, so the package registry is probably down. The next run tries again.                                      |
 | `the new files are pushed, but the Pages workflow could not be started: …` | Actions, `pages`, Run workflow.                                                                                              |
 | The files are pushed, and the site does not show them                      | The `pages` run failed or was cancelled. Read its log, then Actions, `pages`, Run workflow.                                  |

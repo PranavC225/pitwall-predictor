@@ -33,7 +33,8 @@ const show = (over: Partial<Parameters<typeof RaceNews>[0]> = {}) =>
       samples={[]}
       applied={true}
       hasOdds={true}
-      target={() => "Team"}
+      target={(n) => n.driver_id ?? n.team_id}
+      stage="race_week"
       {...over}
     />,
   );
@@ -71,6 +72,36 @@ describe("the news card of a race", () => {
     expect(document.body.textContent).toContain(
       "Switch to “With news” to apply these to the odds.",
     );
+  });
+
+  it("names those who gain from a rival's bad news, and by how much", () => {
+    const helps = [
+      { team_id: "t2", driver_id: "norris", size: "large" },
+      { team_id: "t3", driver_id: null, size: "small" },
+    ];
+    const penalty = item("a", { type: "penalty", direction: "down", size: "large", confidence: 1 });
+    show({ stories: [{ lead: { ...penalty, helps }, repeats: [] }] });
+    expect(screen.getByText("−0.080")).toBeTruthy();
+    expect(screen.getByTestId("news-gains").textContent).toBe("Helps norris +0.040, t3 +0.010");
+    expect(document.body.textContent).toContain("at most half of what it costs the rival");
+  });
+
+  it("has no line for gains on a story that helps nobody", () => {
+    show({ stories: [{ lead: item("a", { helps: null }), repeats: [] }] });
+    expect(screen.queryByTestId("news-gains")).toBeNull();
+  });
+
+  it("shows a penalty after qualifying, but not as counted: the grid brings it in", () => {
+    const helps = [{ team_id: "t2", driver_id: "norris", size: "large" }];
+    const penalty = item("a", { type: "penalty", direction: "down", size: "large", confidence: 1 });
+    show({ stories: [{ lead: { ...penalty, helps }, repeats: [] }], stage: "post_quali" });
+    expect(screen.getByText("−0.080").className).toContain("line-through");
+    expect(screen.getByText("+0.040").className).toContain("line-through");
+    expect(document.body.textContent).toContain(
+      "Not counted: grid penalties come into these odds with the official starting grid.",
+    );
+    expect(document.body.textContent).toContain("No real news counts at this stage");
+    expect(document.body.textContent).not.toContain("These are applied");
   });
 
   it("says so when there is nothing at all", () => {

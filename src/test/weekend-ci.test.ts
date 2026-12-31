@@ -193,6 +193,28 @@ describe("ci.sh due", () => {
   });
 });
 
+describe("ci.sh news", () => {
+  it("asks the news model once, in the check of a new key", () => {
+    const { status, log } = ci("news", { NEWS_LLM_API_KEY: "the-key" });
+    expect(status).toBe(0);
+    expect(log).toEqual([expect.stringContaining("bun scripts/weekend/news-check.ts")]);
+  });
+
+  it("fails and says which settings to look at when the answer cannot be used", () => {
+    const { status, text } = ci("news", { NEWS_LLM_API_KEY: "the-key", FAIL_ON: "news-check.ts" });
+    expect(status).toBe(1);
+    expect(text).toContain("::error::the news model did not answer as it should");
+    expect(text).not.toContain("the-key");
+  });
+
+  it("only warns when there is no key, because the odds do without news", () => {
+    const { status, text, log } = ci("news");
+    expect(status).toBe(0);
+    expect(text).toContain("::warning::NEWS_LLM_API_KEY is not set");
+    expect(log).toEqual([]);
+  });
+});
+
 describe("ci.sh history", () => {
   const token = { PITWALL_DATA_TOKEN: "data-token" };
   const DATA = "app/actors/f1-collector/data/parquet/results.parquet";

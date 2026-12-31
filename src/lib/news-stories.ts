@@ -6,6 +6,7 @@ import {
   type NewsSize,
   type Stage,
 } from "./model";
+import { newsGains, newsInGrid, type NewsHelp } from "./news-gains";
 
 /** What it takes to tell whether two news items report the same story. */
 export type StoryItem = NewsItem & {
@@ -148,9 +149,20 @@ export function newsStoriesForRace<
   );
 }
 
-/** The news items that move the odds of one race at one stage: one report per story. */
+/**
+ * The news items that move the odds of one race at one stage: one report per story, and after it one item for each of
+ * those who gain from it. After qualifying a penalty does not count: the grid brings it in.
+ */
 export function newsForRace<
-  T extends StoryItem & { race_id: string | null; is_sample: boolean; stage: string },
+  T extends StoryItem & {
+    race_id: string | null;
+    is_sample: boolean;
+    stage: string;
+    helps?: NewsHelp[] | null | undefined;
+  },
 >(items: T[], raceId: string, stage: Stage): T[] {
-  return newsStoriesForRace(items, raceId, stage).map((s) => s.lead);
+  return newsStoriesForRace(items, raceId, stage)
+    .map((s) => s.lead)
+    .filter((n) => !newsInGrid(n, stage))
+    .flatMap((n) => [n, ...newsGains(n)]);
 }

@@ -134,8 +134,9 @@ function NewsPage() {
       <p className="mb-4 mt-6 text-xs text-muted-foreground">
         Each item moves one rating of a driver or a team: its size says how far, and the confidence
         scales that down. The “With news” odds of a race use these, and several reports of one story
-        count once. Greyed-out items labelled “Sample” are made-up placeholders, not reporting; they
-        never count.
+        count once. Bad news for one can help a rival: “Helps” names who gains, at most half as
+        much. Greyed-out items labelled “Sample” are made-up placeholders, not reporting; they never
+        count.
       </p>
       {items.length > 0 && (
         <div className="mb-4 flex flex-wrap items-end gap-3">
@@ -244,6 +245,12 @@ function NewsPage() {
                         <dt>Confidence</dt>
                         <dd className="num text-foreground">{Math.round(n.confidence * 100)}%</dd>
                       </div>
+                      {n.gainers && n.gainers.length > 0 && (
+                        <div className="flex gap-1">
+                          <dt>Helps</dt>
+                          <dd className="text-foreground">{n.gainers.join(", ")}</dd>
+                        </div>
+                      )}
                     </dl>
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
                       <span>

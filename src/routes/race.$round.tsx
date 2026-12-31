@@ -9,7 +9,7 @@ import { EmptyState } from "@/components/page-bits";
 import { PythonCheck } from "@/components/python-check";
 import { ResultEntry } from "@/components/result-entry";
 import { OddsRow, type FactorChip, type NewsNote } from "@/components/odds-row";
-import { RaceNews } from "@/components/race-news";
+import { RaceNews, type NewsTarget } from "@/components/race-news";
 import { MissingData, RouteNotFound } from "@/components/route-states";
 import { Button } from "@/components/ui/button";
 import { WeatherCard } from "@/components/weather-card";
@@ -37,7 +37,7 @@ import {
   STAGES,
   type Stage,
 } from "@/lib/model";
-import { newsReaches, newsStoriesForRace } from "@/lib/news-stories";
+import { newsForRace, newsReaches, newsStoriesForRace } from "@/lib/news-stories";
 import { calendarQuery, driversQuery, raceQuery } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
@@ -160,7 +160,7 @@ function RacePage() {
   const newsFor = (driverId: string, teamId: string): { notes: NewsNote[]; capped: boolean } => {
     const totals = new Map<string, number>();
     const notes: NewsNote[] = [];
-    for (const { lead: n } of stories) {
+    for (const n of newsForRace(news, race.id, stage)) {
       if (!isFactor(n.factor) || !newsApplies(n, driverId, teamId)) continue;
       const effect = newsAdjustment(n);
       if (effect === 0) continue;
@@ -177,7 +177,7 @@ function RacePage() {
     const capped = [...totals.values()].some((v) => Math.abs(v) > NEWS_CAP + 1e-9);
     return { notes, capped };
   };
-  const targetName = (n: (typeof news)[number]) => {
+  const targetName = (n: NewsTarget) => {
     if (n.driver_id) {
       const d = driverById.get(n.driver_id);
       return d ? <DriverLink code={d.code}>{d.name}</DriverLink> : "Driver";
@@ -295,6 +295,7 @@ function RacePage() {
               applied={variant === "news"}
               hasOdds={rows.length > 0}
               target={targetName}
+              stage={stage}
             />
           </section>
         </aside>

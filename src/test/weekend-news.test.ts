@@ -9,6 +9,7 @@ const race = {
   name: "Bahrain Grand Prix",
   circuit: "Bahrain",
   race_date: "2027-03-14",
+  qualifying: "2027-03-13T16:00:00Z",
 };
 const teams = [
   {
@@ -83,6 +84,15 @@ describe("a round's news", () => {
     });
   });
 
+  it("keeps news found after qualifying started out of the race-week odds", async () => {
+    const stages = async (at: string) => {
+      const { rows } = await collect({ now: new Date(at) });
+      return [...new Set(rows.map((r) => r.stage))];
+    };
+    expect(await stages("2027-03-13T15:59:59.000Z")).toEqual(["race_week"]);
+    expect(await stages("2027-03-13T16:00:00.000Z")).toEqual(["post_quali"]);
+  });
+
   it("drops a story whose address was not in the feeds", async () => {
     const warn = vi.fn();
     const { rows } = await collect({
@@ -104,6 +114,16 @@ describe("a round's news", () => {
     });
     expect(ask).toHaveBeenCalledTimes(1);
     expect(rows.map((r) => r.source_url)).toEqual([LECLERC.url]);
+  });
+
+  it("nor when that story is still in the feeds after qualifying, so it keeps its stage", async () => {
+    const before = await collect();
+    const stored = before.rows.map(({ team_id, source_url }) => ({ team_id, source_url }));
+    expect(stored).toHaveLength(3);
+    const ask = vi.fn(all);
+    const { rows } = await collect({ ask, stored, now: new Date("2027-03-13T18:00:00.000Z") });
+    expect(ask).not.toHaveBeenCalled();
+    expect(rows).toEqual([]);
   });
 
   it("tells which stories the model left out, so that they are not asked about again", async () => {

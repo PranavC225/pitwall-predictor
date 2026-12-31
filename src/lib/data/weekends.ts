@@ -2,8 +2,9 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { validateIngest, type IngestBody } from "@/lib/ingest-core";
-import { FACTORS, NEWS_DIRECTIONS, NEWS_SIZES, NEWS_TYPES } from "@/lib/model";
-import type { NewsEventInsert } from "@/lib/news-core";
+import { FACTORS, NEWS_DIRECTIONS, NEWS_SIZES, NEWS_STAGES, NEWS_TYPES } from "@/lib/model";
+import { NEWS_HELPS_MAX } from "@/lib/news-gains";
+import type { WeekendNewsRow } from "./weekend-news";
 import { validateResults, type ResultsBody } from "@/lib/results-core";
 import type { ExportTables } from "./export";
 
@@ -57,15 +58,27 @@ const newsFile = z.strictObject({
       source_name: z.string(),
       source_url: z.url({ protocol: /^https?$/ }),
       published_at: time,
-      stage: z.literal("race_week"),
+      stage: z.enum(NEWS_STAGES),
       is_sample: z.literal(false),
+      /** Who gains from it, when it is bad news and the model named somebody. */
+      helps: z
+        .array(
+          z.strictObject({
+            team_id: z.string(),
+            driver_id: z.string().nullable(),
+            size: z.enum(NEWS_SIZES),
+          }),
+        )
+        .min(1)
+        .max(NEWS_HELPS_MAX)
+        .optional(),
     }),
   ),
 });
 export type NewsFile = {
   fetched_at: string;
   left_out: { team_id: string; source_url: string }[];
-  rows: NewsEventInsert[];
+  rows: WeekendNewsRow[];
 };
 
 export type Weekend = {
@@ -149,6 +162,12 @@ export function checkWeekend(
         refuse("news", [`${row.source_url} names an unknown team (${row.team_id})`]);
       if (row.driver_id !== null && teamOf.get(row.driver_id) !== row.team_id)
         refuse("news", [`${row.source_url} names a driver not on that team (${row.driver_id})`]);
+      for (const { team_id, driver_id } of row.helps ?? []) {
+        if (!teamName.has(team_id))
+          refuse("news", [`${row.source_url} helps an unknown team (${team_id})`]);
+        if (driver_id !== null && teamOf.get(driver_id) !== team_id)
+          refuse("news", [`${row.source_url} helps a driver not on that team (${driver_id})`]);
+      }
     }
     weekend.news = news;
   }

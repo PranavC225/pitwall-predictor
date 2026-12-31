@@ -120,12 +120,18 @@ export function weatherFit(wetSkill: number, rainProb: number): number {
 
 export const NEWS_TYPES = ["upgrade", "penalty", "reliability", "driver_change", "other"] as const;
 export type NewsType = (typeof NEWS_TYPES)[number];
+/** The stages news is stored for: before qualifying, or after it started. */
+export const NEWS_STAGES = ["race_week", "post_quali"] as const;
+export type NewsStage = (typeof NEWS_STAGES)[number];
+
 export const NEWS_SIZES = ["small", "medium", "large"] as const;
 export type NewsSize = (typeof NEWS_SIZES)[number];
 
 export const NEWS_SIZE_VALUE: Record<NewsSize, number> = { small: 0.02, medium: 0.05, large: 0.08 };
 /** The most that all news together may move one driver's rating on one factor, up or down. */
 export const NEWS_CAP = 0.1;
+/** The part of its size that a story about somebody else's trouble is worth to a rival. Assumed, not fitted. */
+export const NEWS_GAIN_SHARE = 0.5;
 
 export const NEWS_DIRECTIONS = ["up", "down", "none"] as const;
 export type NewsDirection = (typeof NEWS_DIRECTIONS)[number];

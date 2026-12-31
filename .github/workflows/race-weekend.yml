@@ -52,6 +52,12 @@ jobs:
         env:
           PITWALL_DATA_TOKEN: ${{ secrets.PITWALL_DATA_TOKEN }}
         run: scripts/weekend/ci.sh history
+      # Also when the step above failed: one check shows what is wrong with either secret.
+      - name: Ask the news model a question
+        if: ${{ !cancelled() && inputs.check && steps.due.conclusion == 'success' }}
+        env:
+          NEWS_LLM_API_KEY: ${{ secrets.NEWS_LLM_API_KEY }}
+        run: scripts/weekend/ci.sh news
       - name: Do it, push it, deploy the site
         id: run
         if: steps.due.outputs.due == 'true' && !inputs.check
