@@ -51,6 +51,21 @@ Minus is better. The `pre_season` features gave -9.7% on wins two or more ahead,
 are used. No distance fails, so all are published. The weak side: podium odds more than five races ahead are no better,
 and may be a little worse. By season, wins two or more ahead: 2023 -37.3%, 2024 -9.5%, 2025 +3.5% [-7.7, +16.8].
 
+Looked at after the rule was applied, so not part of it: the same comparison by how many races had been run, at all
+distances together.
+
+| Races already run | Win Brier, change | Podium Brier, change |
+| ----------------- | ----------------- | -------------------- |
+| 1                 | -1.5%             | +4.6%                |
+| 2                 | -5.3%             | +9.0%                |
+| 3                 | -13.3%            | -2.1%                |
+| 4 to 6            | -12.7%            | -0.4%                |
+| 7 or more         | -11.7%            | -4.3%                |
+
+After one or two races the new odds are not better than the season-start ones, although they can move far: one bad race
+takes a favourite most of the way down at every later round. There are only three seasons, so three first races, behind
+the first row.
+
 ## Plan
 
 1. `data/weekends/<season>-<round>/outlook.json`, in the later race's folder:
