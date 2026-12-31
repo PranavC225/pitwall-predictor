@@ -2,7 +2,8 @@
 // the dev container:
 //   docker compose run --rm dev bun scripts/weekend/weather.ts --round N [--dry-run] [--now TIME]
 // The forecast reaches 16 days. Before all three days are in it, this stores nothing and exits 75: try again later.
-// The track temperature is the forecast for bare ground, the nearest thing Open-Meteo has.
+// The track temperature is the forecast for bare ground, the nearest thing Open-Meteo has. Some circuits have it for the
+// next week only: until then the forecast goes without it.
 import { forecastUrl, weekendForecast } from "../../src/lib/data/forecast";
 import { main, NOT_OUT_YET, readRun, storeMade, timesBeforeRace } from "./run";
 
@@ -23,7 +24,7 @@ await main(async () => {
   }
   for (const s of forecast.weather.sessions)
     console.log(
-      `${s.session}: rain ${Math.round(s.rain_prob * 100)}%, air ${s.air_temp_c}, ground ${s.track_temp_c}`,
+      `${s.session}: rain ${Math.round(s.rain_prob * 100)}%, air ${s.air_temp_c}, ground ${s.track_temp_c ?? "not known yet"}`,
     );
   storeMade(run, forecast);
 });

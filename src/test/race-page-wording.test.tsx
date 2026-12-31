@@ -64,6 +64,16 @@ describe("the weather card", () => {
     expect(screen.queryByRole("link")).toBeNull();
   });
 
+  it("has a dash for a track temperature that is not known yet", () => {
+    const { container } = render(
+      <WeatherCard
+        weather={[{ ...day("sunday", 0.02, false), track_temp_c: null }]}
+        climatology={0.02}
+      />,
+    );
+    expect(container.querySelector("dd")?.textContent).toBe("27° / —");
+  });
+
   it("draws the rain cloud only when rain is a real possibility", () => {
     const { container } = render(
       <WeatherCard

@@ -9,11 +9,13 @@ const UNITS = {
   temperature_2m: "°C",
   relative_humidity_2m: "%",
   wind_speed_10m: "km/h",
-  // Open-Meteo has no track temperature; the bare ground's is the nearest thing to it.
+  // Open-Meteo has no track temperature; the bare ground's is the nearest thing to it. Some circuits have it for the
+  // next week only, so a day can go without it until a later forecast.
   soil_temperature_0cm: "°C",
 } as const;
 type Value = keyof typeof UNITS;
 const VALUES = Object.keys(UNITS) as Value[];
+const NEEDED = VALUES.filter((v) => v !== "soil_temperature_0cm");
 
 const HOUR = 3600;
 /** How much of a day counts: from the session's start, long enough for a race with a stop. */
@@ -49,7 +51,8 @@ const round = (value: number, decimals: number) => Number(value.toFixed(decimals
 
 /**
  * The forecast for first practice, qualifying and the race: the wettest hour's chance of rain and the mean of the
- * rest. All three days or none: a weekend with a day missing says which one, and the page keeps what it has.
+ * rest. All three days or none, but for the ground's temperature: a weekend with a day missing says which one, and the
+ * page keeps what it has.
  */
 export function weekendForecast(
   answer: unknown,
@@ -73,13 +76,14 @@ export function weekendForecast(
     for (let end = (Math.floor(from / HOUR) + 1) * HOUR; end - HOUR < from + SESSION; end += HOUR)
       ends.push(hourly.time.indexOf(end));
     const of = (v: Value) => ends.flatMap((i) => hourly[v][i] ?? []);
-    if (VALUES.some((v) => of(v).length < ends.length))
+    if (NEEDED.some((v) => of(v).length < ends.length))
       return { missing: `no forecast yet for ${session}, ${start}` };
+    const ground = of("soil_temperature_0cm");
     sessions.push({
       session,
       rain_prob: round(Math.max(...of("precipitation_probability")) / 100, 2),
       air_temp_c: round(mean(of("temperature_2m")), 1),
-      track_temp_c: round(mean(of("soil_temperature_0cm")), 1),
+      track_temp_c: ground.length < ends.length ? null : round(mean(ground), 1),
       wind_kph: round(mean(of("wind_speed_10m")), 0),
       humidity: round(mean(of("relative_humidity_2m")) / 100, 2),
     });

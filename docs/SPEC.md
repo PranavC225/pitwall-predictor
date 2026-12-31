@@ -51,8 +51,8 @@ Each race gets three predictions, and each one is stored and scored on its own, 
 | Stage | When it runs | New inputs | Output |
 | --- | --- | --- | --- |
 | Pre-season | After the Bahrain test (24–27 Feb 2027), refreshed after each round | 2026 team pace, driver ratings, experience, track traits, climate averages for the race date | Win and podium odds for all 24 races |
-| Race week | Monday of race week | 10-day weather forecast, form from the last three races, news and upgrade events | Updated odds, with the change since pre-season |
-| After qualifying | Saturday, after Grand Prix qualifying | Grid, gap to pole, practice long-run pace, sprint result on sprint weekends, final forecast | Final odds, locked for scoring |
+| Race week | Monday of race week | Form from the last three races, news and upgrade events (the weather forecast is shown, not used in the odds) | Updated odds, with the change since pre-season |
+| After qualifying | Saturday, after Grand Prix qualifying | Grid, gap to pole, practice long-run pace, sprint result on sprint weekends | Final odds, locked for scoring |
 
 Odds are normalised per race, so the win odds across the field add up to 100% and the podium odds add up to 300%.
 
@@ -80,7 +80,7 @@ v1 runs on free sources that need no login: OpenF1 for laps, tyres, pit stops an
 | Firecrawl (Lovable connector) | Page scraping and structured extraction | Lovable connector | Optional: team press releases |
 | Betting odds | Bookmaker win and podium prices | Not chosen yet | Benchmark on the scoreboard |
 
-Climate averages for pre-season come from session weather recorded at past races at the same track; the live forecast takes over in race week.
+Climate averages for pre-season come from session weather recorded at past races at the same track; the live forecast takes over in race week. The forecast is shown on the race page and sets the rain chance the strategy lab starts from; the published odds do not use it.
 
 ## Reference repos
 
@@ -110,7 +110,7 @@ The model scores each driver in each race, then turns the scores into win and po
 | Driver skill | Teammate head-to-heads in qualifying and races, wet-race record, positions gained | All eras, decayed by age |
 | Experience | Career starts (log-scaled), starts and podiums at this track, seasons in F1 | All eras |
 | Track | Street, high-speed or technical; overtaking difficulty; safety-car rate; pole-to-win conversion | All eras, per circuit |
-| Conditions | Rain chance, air and track temperature, wind | Depends on stage |
+| Conditions | Rain chance, air and track temperature (on the static site missing at some tracks until the forecast has it, about six days ahead), wind | Depends on stage |
 | Reliability | Team DNF rate, power-unit maker | 2026 only |
 | This weekend | Grid, gap to pole, practice long runs, sprint result | Current weekend |
 | News nudge | Upgrades, grid penalties, driver changes, and who gains from a rival's bad news | Current race only |
@@ -150,6 +150,8 @@ The decision rule was fixed and pushed before the first score (`pitwall_model/si
 - Realism: stops, safety-car periods and retirements pass. Grid-to-finish change fails: 4.15 simulated against 2.86 actual.
 
 Decision: the simulator does not replace r3 at any stage. It is used for what-ifs only (strategy, safety-car and weather scenarios), as changes on top of r3's odds. Every scored version is logged in `reports/simulator-runs.json`.
+
+The weather forecast is shown on the race page but does not change the published odds. Moving them by the forecast rain chance and `wet_skill` was tested on 2023–2025 and did not improve the win odds, not even when the wet races were known in advance (31 December 2026, `docs/work/PRA-61-rain-in-odds.md`).
 
 **History gaps at 2027 tracks.** Checked against the collected sources on 17 December 2026; the circuit map is `actors/f1-collector/circuits_map.csv`.
 

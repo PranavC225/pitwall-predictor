@@ -39,7 +39,7 @@ export type StaticTables = {
   scores: Tables<"scores">;
   sprint_results: Tables<"sprint_results">;
   teams: Tables<"teams">;
-  weather: Tables<"weather">;
+  weather: Omit<Tables<"weather">, "track_temp_c"> & Pick<WeatherRow, "track_temp_c">;
 };
 export type TableName = keyof StaticTables;
 export type LoadTable = <T extends TableName>(table: T) => Promise<StaticTables[T][]>;

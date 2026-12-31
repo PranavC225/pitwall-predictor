@@ -51,7 +51,9 @@ export function WeatherCard({
                     <dt className="sr-only">Air and track temperature</dt>
                     <dd className="num">
                       <span className="whitespace-nowrap">{Math.round(r.air_temp_c)}° /</span>{" "}
-                      <span className="whitespace-nowrap">{Math.round(r.track_temp_c)}°</span>
+                      <span className="whitespace-nowrap">
+                        {r.track_temp_c === null ? "—" : `${Math.round(r.track_temp_c)}°`}
+                      </span>
                     </dd>
                   </div>
                   <div className="flex items-center gap-1.5">

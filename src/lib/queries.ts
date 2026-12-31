@@ -98,7 +98,8 @@ export interface WeatherRow {
   session: string;
   rain_prob: number;
   air_temp_c: number;
-  track_temp_c: number;
+  /** Null while a forecast on the static site does not have it yet. */
+  track_temp_c: number | null;
   wind_kph: number;
   humidity: number;
   is_sample: boolean;
