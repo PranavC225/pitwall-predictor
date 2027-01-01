@@ -100,7 +100,7 @@ The workflow pushes to this repo with the token GitHub gives each run, so your t
 
 What to know:
 
-- **GitHub switches the schedule off after 60 days without activity in the repo.** The daily news normally prevents that, as each new story is a commit; a day without one makes none. It can still happen when there is no key for the news, or between the season's last race and the next calendar. Switch it on again under Actions, Race weekend, Enable workflow, or with `gh workflow enable race-weekend.yml`.
+- **GitHub switches the schedule off after 60 days without activity in the repo.** The daily news normally prevents that, as a day with any new story is a commit, also when the model keeps none of them: the file lists the stories left out too. It can still happen when there is no key for the news, or between the season's last race and the next calendar. Switch it on again under Actions, Race weekend, Enable workflow, or with `gh workflow enable race-weekend.yml`.
 - **A scheduled run can start hours late** when GitHub is busy, so the daily news comes some time after 6:00, not at 6:00. A run that is missed is made up for by the next one, but odds, weather and news are made only before the race starts.
 - **A failed run** is reported to the person who last changed the schedule in the workflow file, by email if GitHub's notification settings allow it. The next run tries again. Data that is not published yet is no failure: the run is green, with a note.
 - **An expired token stops everything**, also weather and news. The run says `PITWALL_DATA_TOKEN may have expired`. Make a new one and replace the secret.
