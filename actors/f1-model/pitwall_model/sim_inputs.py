@@ -308,8 +308,10 @@ def setup(data: Data, rows: pd.DataFrame, stage: str) -> Setup:
     # Aborted starts shorten races, so the usual distance is the most laps the circuit ran before (the race's own at
     # its first visit, which may be a lap or two short). Safety cars and retirements were counted over that
     # distance, so it sets their rates per lap; the calendar's laps, where given, are what this race runs over.
-    earlier = data.facts.loc[(data.facts['circuit_id'] == circuit) & (data.facts['date'] < before), 'laps']
-    own = data.facts.loc[data.facts['race_id'] == race_id, 'laps']
+    # Races run over the calendar's laps are shorter than the usual distance, so they do not set it.
+    full = data.facts[[key not in data.race_laps for key in zip(data.facts['season'], data.facts['circuit_id'])]]
+    earlier = full.loc[(full['circuit_id'] == circuit) & (full['date'] < before), 'laps']
+    own = full.loc[full['race_id'] == race_id, 'laps']
     usual = (int(earlier.max()) if len(earlier) else int(own.iloc[0]) if len(own)
              else SCHEDULED_LAPS.get(circuit, DISTANCE))
     laps = data.race_laps.get((season, circuit), usual)
