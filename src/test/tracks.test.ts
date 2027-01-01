@@ -1,7 +1,9 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { withTracks, type ExportTables } from "@/lib/data/export";
+import { withRaceLaps, withTracks, type ExportTables } from "@/lib/data/export";
+import { EXPORT_PATHS } from "@/lib/data/export-files";
+import { parseCalendar } from "@/lib/data/schedule";
 import { closingGap, outlinePoints, pathLength, project, type Track } from "@/lib/tracks";
 
 // The circuit outlines (docs/MIGRATION.md, step 5) and the 2027 circuits of the backup (step 1).
@@ -88,7 +90,8 @@ describe.skipIf(!existsSync(TRACKS) || !existsSync(BACKUP))("the 2027 circuit ou
   it("is what public/data/circuits.json draws", () => {
     const tracks = new Map(circuits().map((c) => [c.slug, track(c.slug)]));
     const published = json(path.resolve("public/data/circuits.json"));
-    expect(published).toEqual(withTracks(circuits(), tracks));
+    const calendar = parseCalendar(readFileSync(EXPORT_PATHS.calendar, "utf8"));
+    expect(published).toEqual(withRaceLaps(withTracks(circuits(), tracks), calendar));
     expect(() => withTracks(circuits(), new Map())).toThrow(/no track for circuit/);
   });
 });

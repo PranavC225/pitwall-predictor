@@ -190,6 +190,7 @@ describe("the calendar", () => {
       race_date: "2027-11-21",
       is_sprint: false,
       circuit_id: "vegas",
+      laps: 47,
     });
   });
   it("reads a cell in quotes, commas and all", () => {

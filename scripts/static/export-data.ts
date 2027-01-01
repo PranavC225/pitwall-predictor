@@ -38,6 +38,7 @@ const { files, tables, requests, weekends, skipped } = exportFiles({
   stage: args.stage,
   weekends: args.weekends ?? EXPORT_PATHS.weekends,
   tracks: args.tracks,
+  calendar: EXPORT_PATHS.calendar,
 });
 for (const s of skipped) console.log(`skip ${s}`);
 mkdirSync(args.out, { recursive: true });

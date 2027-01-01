@@ -9,7 +9,8 @@ from GPS. The race clock starts with the race and leaves out the time a red flag
 `sim` holds the simulator settings as they stood after that race's qualifying (sim_export.py), so the same view can
 play a simulated race next to the real one. They come from earlier races, with two exceptions: where a race's own fuel
 effect is held fixed, it is the median of the circuit's other races, later ones too (race_pace.circuit_fuel), and at a
-circuit's first race since 2023 the number of laps is that race's own (sim_inputs.setup).
+circuit's first race since 2023 the number of laps is that race's own (sim_inputs.setup). From 2027 the number of laps
+is the calendar's.
 
 The lap, pit, tyre and race-control data is OpenF1's, CC BY-NC-SA 4.0, and so are these files.
 

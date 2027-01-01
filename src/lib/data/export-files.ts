@@ -1,7 +1,14 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { Track } from "@/lib/tracks";
-import { applyModelRequests, withTracks, type ExportTables, type ModelRequest } from "./export";
+import {
+  applyModelRequests,
+  withRaceLaps,
+  withTracks,
+  type ExportTables,
+  type ModelRequest,
+} from "./export";
+import { parseCalendar } from "./schedule";
 import { STATIC_TABLES } from "./static";
 import { checkWeekend, readWeekendFolders, type Weekend, type WeekendFolder } from "./weekends";
 
@@ -14,6 +21,8 @@ export type ExportPaths = {
   stage: string;
   weekends: string;
   tracks: string;
+  /** The season's races, for the laps each one runs over. */
+  calendar: string;
   out: string;
 };
 export const EXPORT_PATHS: ExportPaths = {
@@ -22,6 +31,7 @@ export const EXPORT_PATHS: ExportPaths = {
   stage: "pre_season",
   weekends: "data/weekends",
   tracks: "data/tracks",
+  calendar: "actors/f1-model/calendar_2027.csv",
   out: "public/data",
 };
 
@@ -56,7 +66,8 @@ export function exportFiles(paths: Omit<ExportPaths, "out">, replace: WeekendFol
   const tracks = new Map(
     tables.circuits.map((c) => [c.slug, read(paths.tracks, `${c.slug}.json`) as Track]),
   );
-  tables.circuits = withTracks(tables.circuits, tracks);
+  const calendar = parseCalendar(readFileSync(paths.calendar, "utf8"));
+  tables.circuits = withRaceLaps(withTracks(tables.circuits, tracks), calendar);
   const files = STATIC_TABLES.map((t): [string, string] => [
     `${t}.json`,
     JSON.stringify(tables[t]) + "\n",
