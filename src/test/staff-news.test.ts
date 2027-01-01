@@ -58,6 +58,23 @@ describe("storing staff news", () => {
     });
   });
 
+  it.each([
+    ["first", ["staff", "upgrade"]],
+    ["last", ["upgrade", "staff"]],
+  ])("never costs the car news of the same article (staff %s)", (_, types) => {
+    const { rows, dropped } = build(
+      types.map((type) => answer({ type, headline: `The ${type} item` })),
+      true,
+    );
+    expect(rows.map((r) => [r.type, r.headline])).toEqual([["upgrade", "The upgrade item"]]);
+    expect(dropped).toBe(1);
+  });
+
+  it("is kept when the other item of its article cannot be used", () => {
+    const { rows } = build([answer(), answer({ type: "upgrade", headline: " " })], true);
+    expect(rows.map((r) => r.type)).toEqual(["staff"]);
+  });
+
   it("leaves the other types as the model labels them", () => {
     const { rows } = build([answer({ type: "driver_change" })], true);
     expect(rows[0]).toMatchObject({
@@ -101,6 +118,10 @@ describe("the question to the model", () => {
     // Reports of one story are told by the name in their headlines.
     expect(prompt).toContain("name the person in full");
     expect(prompt).toContain("- helps:");
+    // One article gives one item, and the race comes first.
+    expect(prompt).toMatch(/When a result reports both, label the news that affects the race/);
+    // Else a story about a driver's engineer is joined with one about the driver's contract.
+    expect(prompt).toMatch(/For staff, the driver only when the story is about their own contract/);
   });
 
   it("is unchanged for the app's own job", async () => {
@@ -217,6 +238,50 @@ describe("reports of one staff story", () => {
       stored("Ferrari part ways with track engineering head Matteo Togninalli", { summary }),
     ];
     expect(grouped(rows)).toHaveLength(2);
+  });
+
+  it("are not joined by the name of a driver whom only one of them is about", () => {
+    const engineer = stored("Lewis Hamilton race engineer Riccardo Adami moves");
+    const contract = (headline: string) => stored(headline, { driver_id: "ham" });
+    const rows = [
+      engineer,
+      contract("Lewis Hamilton contract for 2028 discussed"),
+      contract("Ferrari and Lewis Hamilton talk about 2028"),
+    ];
+    expect(grouped(rows).map((g) => g.length)).toEqual([1, 2]);
+    expect(grouped([...rows].reverse()).map((g) => g.length)).toEqual([2, 1]);
+  });
+
+  it.each([
+    "Christian Horner will not join Ferrari",
+    "Christian Horner won't join Ferrari",
+    "Christian Horner won’t join Ferrari",
+    "Christian Horner denies Ferrari talks",
+    "Christian Horner rules out Ferrari",
+    "Christian Horner rejects Ferrari offer",
+    "No Ferrari talks with Christian Horner, says Elkann",
+  ])("are not joined when one denies it: %s", (denial) => {
+    const claim = stored("Christian Horner to join Ferrari");
+    const other = stored("Ferrari in talks with Christian Horner");
+    expect(grouped([claim, stored(denial), other])).toEqual([
+      [claim.headline, other.headline].sort(),
+      [denial],
+    ]);
+  });
+
+  it("are joined when both deny it, and someone no longer in a job is not a denial", () => {
+    expect(
+      grouped([
+        stored("Christian Horner will not join Ferrari"),
+        stored("Christian Horner denies Ferrari talks"),
+      ]),
+    ).toHaveLength(1);
+    expect(
+      grouped([
+        stored("Fred Vasseur leaves Ferrari"),
+        stored("Fred Vasseur no longer Ferrari team principal"),
+      ]),
+    ).toHaveLength(1);
   });
 
   it("are not joined by a report that names both people", () => {

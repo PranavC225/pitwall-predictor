@@ -86,6 +86,8 @@ function publishedAt(date: string | null, fallback: string): string {
  * Builds the rows for one team from what the AI returned.
  * Drops anything without a source URL, with a URL the search did not return,
  * with a value outside the allowed labels, or repeated within the batch.
+ * One URL gives one row: the first item, but staff news only when no other item has it, because
+ * the other types can move the odds.
  */
 export function buildNewsRows(input: {
   raceId: string;
@@ -106,7 +108,12 @@ export function buildNewsRows(input: {
   const rows: NewsEventInsert[] = [];
   const seen = new Set<string>();
   let dropped = 0;
-  for (const raw of input.items) {
+  const isStaff = (raw: unknown) => (raw as { type?: unknown } | null)?.type === STAFF_NEWS;
+  const items = [
+    ...input.items.filter((raw) => !isStaff(raw)),
+    ...input.items.filter((raw) => isStaff(raw)),
+  ];
+  for (const raw of items) {
     const parsed = input.staff ? aiNewsItemOrStaff.safeParse(raw) : aiNewsItem.safeParse(raw);
     const url = parsed.success ? httpUrl(parsed.data.source_url) : null;
     const source = url ? cited.get(url) : undefined;

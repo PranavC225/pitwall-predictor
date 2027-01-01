@@ -62,6 +62,9 @@ const STAFF_COMMON = new Set(
     "rumor rumors he she his her him who"
   ).split(" "),
 );
+/** A headline that says something is not so. "No longer" is left out: it reports a change. */
+const DENIAL =
+  /\b(not|never|deny|denie[sd]|denials?|reject(s|ed)?|refus(es?|ed|al)|rul(es?|ed) out|turn(s|ed)? down|no(?! longer))\b|n['’]t\b/i;
 const SAME_WORD: Record<string, string> = {
   monocoque: "chassis",
   tub: "chassis",
@@ -96,6 +99,13 @@ function sameStory(a: StoryItem, b: StoryItem, words: Map<StoryItem, Set<string>
     (a.driver_id !== null && b.driver_id !== null && a.driver_id !== b.driver_id)
   )
     return false;
+  // A driver's contract and that driver's engineer share the driver's name, and a claim and its
+  // denial share every name.
+  if (
+    a.type === STAFF_NEWS &&
+    (a.driver_id !== b.driver_id || DENIAL.test(a.headline) !== DENIAL.test(b.headline))
+  )
+    return false;
   const wa = words.get(a) ?? new Set();
   const wb = words.get(b) ?? new Set();
   let shared = 0;
@@ -122,7 +132,8 @@ function byWeight(a: StoryItem, b: StoryItem): number {
  * Groups news items into stories. Two items are the same story when they are about the same
  * team, type of news, direction and factor, not about two different drivers, and their headline
  * and summary share enough telling words; a report also joins through another report of the story.
- * Staff news is stricter: only the headlines are compared, and a report joins when it matches every
+ * Staff news is stricter: only the headlines are compared, both must be about the same driver or
+ * about none, a denial is not the same story as the claim, and a report joins when it matches every
  * report of the story, so that one naming two people does not make one story of both.
  * Stories come in the order of the item that counts.
  */

@@ -11,8 +11,9 @@ confirmed, reported or rumour, and they should not move the odds.
 
 ## Spec
 
-- [x] AC-1: The static site's news step also collects staff news for each team: team bosses, engineers and executives who
+- [x] AC-1: The static site's news step also asks for staff news for each team: team bosses, engineers and executives who
       join, leave, change job or are linked with the team, and talk about a driver's contract or team for a later season.
+      Checked with made-up answers only (see Notes).
 - [x] AC-2: Such a story is stored with the type `staff` and direction `none`, whatever direction the language model
       gives it. It names no rivals who gain.
 - [x] AC-3: A staff story never moves the odds and is not listed on the race page, at any stage.
@@ -21,7 +22,10 @@ confirmed, reported or rumour, and they should not move the odds.
 - [x] AC-5: Each staff story shows whether it is confirmed, reported or a rumour, its team, source and time. The section
       says that these stories do not change the odds.
 - [x] AC-6: Several reports of one story are shown as one, with the other reports folded under it. Reports that are not
-      equally sure are never folded together, so a rumour cannot hide under a confirmed story.
+      equally sure are never folded together, so a rumour cannot hide under a confirmed story. Neither are a claim and its
+      denial, nor a report on a driver and one on somebody who works with that driver.
+- [x] AC-8: Staff news never costs the race its car or driver news: when the language model returns both for one article,
+      the car or driver news is the one that is stored.
 - [x] AC-7: The Lovable build's news job asks the same question as before and never stores a staff story, because its
       database does not know the type.
 
@@ -48,11 +52,12 @@ median of the races after it, in the same season. A positive number means slower
 | Typical size of the move             | 0.39    | 0.13                        |
 | Same measure, teams without a change | 0.27    | 0.22                        |
 
-The average move is close to zero (-0.03 and +0.02). Some teams got faster, some slower, and the moves are about as
-large as those of teams that kept their boss.
+The average move is close to zero (-0.03 and +0.02). Some teams got faster, some slower. The typical move is larger than
+that of teams that kept their boss over three races, and smaller over six, so the table shows no clear effect.
 
 This is weak evidence: seven changes, and upgrades, weather and tracks move the same numbers. It also says nothing about
-slower effects, such as next year's car. Aston Martin's change in 2026 is left out because the sources give no date.
+slower effects, such as next year's car. Aston Martin's change in 2026 is left out because the sources give no date. The
+numbers come from a one-time calculation, and no script is kept to repeat it.
 
 Decision: staff stories are shown and not counted. There is no consistent direction to give them, and an effect on the
 development of the car would show up in the results, which the model already reads.
@@ -76,6 +81,12 @@ of the allowed ones and that the address came from the news feeds.
   rule for car news, 37 different Ferrari reports ended up in one story, because their summaries name the same people.
 - Two reports of one story stay apart when one gives only a surname. That shows a story twice, which is better than
   hiding one. The question asks the language model for full names to make this rare.
+- Two stories about one driver, for example the contract and a job outside racing, are still shown as one when their
+  headlines share little more than the driver's name.
+- A denial is recognised by words such as "not", "denies" and "rules out". One in other words can still be folded under
+  the claim.
+- Staff news comes with the news step, so it is as new as that step's last run. Until PRA-65 is merged, the step runs in
+  race weeks only; with it, once a day.
 - Not tested: the language model's real answers to the new question, because its key exists only as a GitHub secret. The
   grouping was tried on 60 real headlines from the feeds of 1 January 2027, with made-up labels.
 - The feeds reach back about a week, so the section is empty until the first news run after the merge, and the stories

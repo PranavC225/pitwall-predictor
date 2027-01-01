@@ -116,6 +116,8 @@ describe("the staff section", () => {
     expect(reported?.textContent).toContain("Red Bull Racing");
     expect(rumour?.textContent).toContain("Rumour");
     expect(rumour?.textContent).toContain("Nothing is confirmed.");
+    expect(rumour?.querySelector("time")?.dateTime).toBe("2026-12-29T10:00:00Z");
+    expect(rumour?.querySelector("time")?.textContent).toMatch(/29 Dec.*10:00/);
     expect(confirmed?.textContent).toContain("Confirmed");
     expect(
       within(confirmed!)
@@ -179,7 +181,43 @@ describe("the team news", () => {
   });
 });
 
+describe("the team filter", () => {
+  const chosen = () => screen.getByRole("combobox", { name: "Team" }).textContent;
+
+  it("names a team that only the other section has news of", async () => {
+    await openNews("/news?section=staff&team=red-bull-racing", STAFF, STORED.slice(0, 5));
+    expect(screen.getByText("No news matches this filter")).toBeTruthy();
+    expect(chosen()).toBe("Red Bull Racing");
+  });
+
+  it("says so when no section has the team", async () => {
+    await openNews("/news?section=staff&team=ferari", STAFF);
+    expect(chosen()).toBe("Unknown: ferari");
+  });
+});
+
 describe("switching the section", () => {
+  it("changes nothing when the open section is chosen again", async () => {
+    const router = await openNews("/news?team=ferrari&type=upgrade&kind=real", TEAM_NEWS);
+    fireEvent.click(sections().getByRole("link", { name: TEAM_NEWS }));
+    await waitFor(() => expect(router.state.status).toBe("idle"));
+    expect(router.state.location.search).toEqual({
+      team: "ferrari",
+      type: "upgrade",
+      kind: "real",
+    });
+    expect(current()).toEqual([TEAM_NEWS]);
+  });
+
+  it("can be undone with Back, which brings the filter back too", async () => {
+    const router = await openNews("/news?team=ferrari&type=upgrade", TEAM_NEWS);
+    fireEvent.click(sections().getByRole("link", { name: STAFF }));
+    await screen.findByRole("heading", { level: 1, name: STAFF });
+    router.history.back();
+    await screen.findByRole("heading", { level: 1, name: TEAM_NEWS });
+    expect(router.state.location.search).toEqual({ team: "ferrari", type: "upgrade" });
+  });
+
   it("keeps the team and drops the choices the other section does not have", async () => {
     const router = await openNews("/news?team=ferrari&type=upgrade&kind=real", TEAM_NEWS);
     expect(current()).toEqual([TEAM_NEWS]);

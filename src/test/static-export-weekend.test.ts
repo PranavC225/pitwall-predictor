@@ -402,7 +402,8 @@ describe.skipIf(!existsSync(BACKUP) || !existsSync(REQUESTS))("weekend folders",
   // docs/work/PRA-64-staff-news.md, AC-1 and AC-3.
   it("publish a staff story without moving the odds", () => {
     const t = backup();
-    const staff = { type: "staff", direction: "none" };
+    // With a direction, which the news step never stores, so that only the type can keep it out.
+    const staff = { type: "staff", direction: "down" };
     const news = {
       fetched_at: "2027-03-11T09:00:00Z",
       rows: [story(t, 1, staff)],

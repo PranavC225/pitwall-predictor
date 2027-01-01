@@ -60,12 +60,15 @@ function FilterSelect({
   label,
   all,
   options,
+  known = options,
 }: {
   field: keyof NewsFilter;
   label: string;
   /** The choice that filters nothing. */
   all: string;
   options: { value: string; label: string }[];
+  /** Every choice that has a name, when the open section does not offer them all. */
+  known?: { value: string; label: string }[];
 }) {
   const filter = Route.useSearch();
   const navigate = Route.useNavigate();
@@ -88,7 +91,7 @@ function FilterSelect({
           {/* A choice from the address that the list does not have. */}
           <SelectValue>
             {filter[field] !== undefined && !options.some((o) => o.value === filter[field])
-              ? `Unknown: ${filter[field]}`
+              ? (known.find((o) => o.value === filter[field])?.label ?? `Unknown: ${filter[field]}`)
               : undefined}
           </SelectValue>
         </SelectTrigger>
@@ -135,7 +138,7 @@ function SectionHeader({ about, shown }: { about: string; shown: ReactNode }) {
           <Link
             key={one.title}
             to="/news"
-            search={{ section: one.section, team }}
+            search={one.section === section ? true : { section: one.section, team }}
             replace={one.section === section}
             resetScroll={false}
             activeOptions={{ exact: true }}
@@ -164,21 +167,25 @@ const ClearFilter = ({ section }: { section?: "staff" }) => (
 const teamOptions = (items: NewsFeedRow[]) =>
   groupNews(items).map(({ id, team }) => ({ value: id, label: team?.name ?? "General news" }));
 
+/** The section's own news, and the teams of all the news, so that a team chosen in one keeps its name in the other. */
+type SectionProps = { items: NewsFeedRow[]; teams: { value: string; label: string }[] };
+
 function NewsPage() {
   const { data } = useSuspenseQuery(newsQuery);
   const { section } = Route.useSearch();
+  const teams = teamOptions(data);
   return (
     <div className="page">
       {section === "staff" ? (
-        <StaffSection items={data.filter((n) => n.type === STAFF_NEWS)} />
+        <StaffSection items={data.filter((n) => n.type === STAFF_NEWS)} teams={teams} />
       ) : (
-        <TeamNews items={data.filter((n) => n.type !== STAFF_NEWS)} />
+        <TeamNews items={data.filter((n) => n.type !== STAFF_NEWS)} teams={teams} />
       )}
     </div>
   );
 }
 
-function StaffSection({ items }: { items: NewsFeedRow[] }) {
+function StaffSection({ items, teams }: SectionProps) {
   // The only choice this section offers: a type or a kind left in the address does nothing here.
   const { team } = Route.useSearch();
   const all = staffStories(items);
@@ -207,7 +214,13 @@ function StaffSection({ items }: { items: NewsFeedRow[] }) {
       </p>
       {all.length > 0 && (
         <div className="mb-4 flex flex-wrap items-end gap-3">
-          <FilterSelect field="team" label="Team" all="All teams" options={teamOptions(items)} />
+          <FilterSelect
+            field="team"
+            label="Team"
+            all="All teams"
+            options={teamOptions(items)}
+            known={teams}
+          />
           {filtered && stories.length > 0 && <ClearFilter section="staff" />}
         </div>
       )}
@@ -226,7 +239,7 @@ function StaffSection({ items }: { items: NewsFeedRow[] }) {
   );
 }
 
-function TeamNews({ items }: { items: NewsFeedRow[] }) {
+function TeamNews({ items, teams }: SectionProps) {
   const { team, type, kind } = Route.useSearch();
   const shown = filterNews(items, { team, type, kind });
   const filtered = [team, type, kind].some((choice) => choice !== undefined);
@@ -255,7 +268,13 @@ function TeamNews({ items }: { items: NewsFeedRow[] }) {
       </p>
       {items.length > 0 && (
         <div className="mb-4 flex flex-wrap items-end gap-3">
-          <FilterSelect field="team" label="Team" all="All teams" options={teamOptions(items)} />
+          <FilterSelect
+            field="team"
+            label="Team"
+            all="All teams"
+            options={teamOptions(items)}
+            known={teams}
+          />
           <FilterSelect
             field="type"
             label="Type"

@@ -40,7 +40,7 @@ export const NEWS_INSTRUCTIONS_STATIC = NEWS_INSTRUCTIONS.replace(
   "opinion pieces and staff or business news with no clear effect on the car or drivers. If nothing qualifies, return an empty list.",
   `opinion pieces and business news with no clear effect on the car or drivers.
 
-Also keep staff news, with type staff, although it does not change the upcoming race: a team boss, engineer or executive of this team who joins, leaves, changes job, signs a new contract or is linked with a job here, and talk about a driver's contract or team for a later season. Keep it when it is only a rumour, and say so in confidence. Keep it only when this team is the one the person works for, joins, leaves or is linked with; a job the person once had here does not count. An opinion about who should get a job is not news.
+Also keep staff news, with type staff, although it does not change the upcoming race: a team boss, engineer or executive of this team who joins, leaves, changes job, signs a new contract or is linked with a job here, and talk about a driver's contract or team for a later season. Keep it when it is only a rumour, and say so in confidence. Keep it only when this team is the one the person works for, joins, leaves or is linked with; a job the person once had here does not count. An opinion about who should get a job is not news. When a result reports both, label the news that affects the race, not the staff news.
 
 If nothing qualifies, return an empty list.`,
 )
@@ -49,6 +49,10 @@ If nothing qualifies, return an empty list.`,
     "- type: upgrade, penalty, reliability, driver_change, staff or other. driver_change is about who races this season; talk about a later season is staff.",
   )
   .replace("a rookie stand-in is down.", "a rookie stand-in is down. Always none for staff.")
+  .replace(
+    "or null when the whole team is affected.",
+    "or null when the whole team is affected. For staff, the driver only when the story is about their own contract or team, otherwise null.",
+  )
   .replace(
     "- headline: a short factual headline in your own words.",
     "- headline: a short factual headline in your own words. For staff, name the person in full.",
