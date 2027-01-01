@@ -6,7 +6,8 @@ name: Deploy static site
 on:
   push:
     branches: [main]
-  # Run by hand, and by the pre-season rebuild after it commits (a push made with GITHUB_TOKEN starts no workflow).
+  # Run by hand, and by the race-weekend workflow (the daily news too) and the pre-season rebuild after they commit: a
+  # push made with GITHUB_TOKEN starts no workflow.
   workflow_dispatch:
 
 permissions:
