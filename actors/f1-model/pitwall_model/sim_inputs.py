@@ -23,7 +23,7 @@ races only:
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, fields, replace
+from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 from typing import Any
 
@@ -136,6 +136,14 @@ class Data:
     track_corr: pd.DataFrame
     team_rows: pd.DataFrame  # per race and team: rolled pace before it, qualifying gap there, actual pace
     driver_rows: pd.DataFrame  # driver_gaps plus the rolled gap before the race and the qualifying gap there
+    race_laps: dict[tuple[int, str], int] = field(default_factory=dict)  # calendar_laps()
+
+
+def calendar_laps() -> dict[tuple[int, str], int]:
+    """The race's laps per season and circuit, from the calendar files: 2027 races are shorter than earlier ones."""
+    rows = [row for path in sorted(Path(__file__).parents[1].glob('calendar_*.csv'))
+            for row in pd.read_csv(path).to_dict('records')]
+    return {(int(r['season']), str(r['circuit_id'])): int(r['laps']) for r in rows}
 
 
 def load(out: Path) -> Data:
@@ -153,7 +161,7 @@ def load(out: Path) -> Data:
     quali = _dated(history.quali_gap.dropna(subset=['value']))
     data = Data(facts=race_facts(out, history), fits=fits, teams=teams, driver_gaps=gaps, quali=quali,
                 results=_dated(history.results), track_corr=_dated(history.track_corr), team_rows=pd.DataFrame(),
-                driver_rows=pd.DataFrame())
+                driver_rows=pd.DataFrame(), race_laps=calendar_laps())
     data.team_rows = _team_rows(data)
     data.driver_rows = _driver_rows(data)
     return data
@@ -297,12 +305,14 @@ def setup(data: Data, rows: pd.DataFrame, stage: str) -> Setup:
     """The race's simulator setup from data before its date (rows: its entrants at a stage, with date)."""
     race_id, circuit = rows['race_id'].iloc[0], rows['circuit_id'].iloc[0]
     before, season = pd.Timestamp(rows['date'].iloc[0]), int(rows['season'].iloc[0])
-    # Aborted starts shorten races, so the distance is the most laps the circuit ran before (the race's own at its
-    # first visit, which may be a lap or two short).
+    # Aborted starts shorten races, so the usual distance is the most laps the circuit ran before (the race's own at
+    # its first visit, which may be a lap or two short). Safety cars and retirements were counted over that
+    # distance, so it sets their rates per lap; the calendar's laps, where given, are what this race runs over.
     earlier = data.facts.loc[(data.facts['circuit_id'] == circuit) & (data.facts['date'] < before), 'laps']
     own = data.facts.loc[data.facts['race_id'] == race_id, 'laps']
-    laps = (int(earlier.max()) if len(earlier) else int(own.iloc[0]) if len(own)
-            else SCHEDULED_LAPS.get(circuit, DISTANCE))
+    usual = (int(earlier.max()) if len(earlier) else int(own.iloc[0]) if len(own)
+             else SCHEDULED_LAPS.get(circuit, DISTANCE))
+    laps = data.race_laps.get((season, circuit), usual)
     teams = rows['constructor_id'].tolist()
     team_index = {t: i for i, t in enumerate(dict.fromkeys(teams))}
 
@@ -354,8 +364,8 @@ def setup(data: Data, rows: pd.DataFrame, stage: str) -> Setup:
         fuel=_circuit(fits, 'fuel_s_per_lap', circuit, before, -0.058),
         team_sd=lap_s * team_sd / 100, driver_sd=lap_s * driver_sd / 100,
         lap_sd=_circuit(fits, 'resid_sd', circuit, before, 0.4), pit_loss=pit_loss,
-        pit_loss_sc=PIT_SC_FACTOR * pit_loss, sc_hazard=float(neutral / max(laps - neutral * sc_laps, 1)),
-        sc_laps=sc_laps, dnf_hazard=np.array([-np.log1p(-min(dnf[t], 0.9)) / laps for t in teams]),
+        pit_loss_sc=PIT_SC_FACTOR * pit_loss, sc_hazard=float(neutral / max(usual - neutral * sc_laps, 1)),
+        sc_laps=sc_laps, dnf_hazard=np.array([-np.log1p(-min(dnf[t], 0.9)) / usual for t in teams]),
         pass_scale=PASS_BASE * float(np.exp(PASS_SLOPE * (corr - PASS_CENTER))))
     if with_quali:
         return Setup(race, None, plans)

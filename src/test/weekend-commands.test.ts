@@ -54,8 +54,14 @@ const SETTINGS = {
 
 function folder() {
   const cwd = mkdtempSync(path.join(tmpdir(), "weekend-"));
-  mkdirSync(path.join(cwd, "data"));
-  for (const dir of ["data/app-export", "data/model-requests", "data/tracks"])
+  for (const dir of ["data", "actors/f1-model"])
+    mkdirSync(path.join(cwd, dir), { recursive: true });
+  for (const dir of [
+    "data/app-export",
+    "data/model-requests",
+    "data/tracks",
+    "actors/f1-model/calendar_2027.csv",
+  ])
     symlinkSync(path.resolve(dir), path.join(cwd, dir));
   for (const dir of ["public/data", "data/schedule"])
     cpSync(dir, path.join(cwd, dir), { recursive: true });

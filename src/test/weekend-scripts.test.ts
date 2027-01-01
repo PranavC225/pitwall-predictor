@@ -373,8 +373,14 @@ describe("store.ts", () => {
   /** The command itself, in a folder with its own copy of what it can write and links to what it only reads. */
   const command = (args: string[], times: object = {}) => {
     const cwd = mkdtempSync(path.join(tmpdir(), "store-"));
-    for (const dir of ["data/schedule", "in"]) mkdirSync(path.join(cwd, dir), { recursive: true });
-    for (const dir of ["data/app-export", "data/model-requests", "data/tracks"])
+    for (const dir of ["data/schedule", "in", "actors/f1-model"])
+      mkdirSync(path.join(cwd, dir), { recursive: true });
+    for (const dir of [
+      "data/app-export",
+      "data/model-requests",
+      "data/tracks",
+      "actors/f1-model/calendar_2027.csv",
+    ])
       symlinkSync(path.resolve(dir), path.join(cwd, dir));
     cpSync("public/data", path.join(cwd, "public/data"), { recursive: true });
     const schedule = JSON.parse(readFileSync("data/schedule/2027.json", "utf8"));

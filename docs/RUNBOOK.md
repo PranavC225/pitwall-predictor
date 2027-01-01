@@ -51,6 +51,13 @@ The odds and results have the same form as the requests the Lovable app took (`d
    It compares `actors/f1-model/calendar_2027.csv` and `lineup_2027.csv` with Jolpica and lists every difference. It also names each team that does not have two drivers in the line-up, and each driver Jolpica has in two teams: check by eye which team is the current one. A race's name may differ ("Sao Paulo" or "Brazilian Grand Prix"); that is only text. If nothing else differs, only the session times are left to make: run `schedule.ts` from the commands below, then the tests, commit and push, and run `git pull` in the timer's clone if you use one.
 
    Correct anything else in two places: the CSV file, which the model reads, and `races.json` or `drivers.json` in `data/app-export/2026-12-18/`, from which the site's own tables are made.
+
+   The `laps` column of the calendar is calculated from the 290 km rule (docs/SPEC.md, "Race distance"). When the official lap counts are out, compare them. If one differs, change it in the CSV file and in `src/test/race-distance.test.ts`, then rebuild the race page's data and the simulator's settings:
+
+   ```bash
+   docker compose run --rm dev bun scripts/static/export-data.ts --backup data/app-export/2026-12-18 --requests data/model-requests/pre_season --stage pre_season
+   cd actors/f1-model && docker compose run --rm dev python -m pitwall_model sim-export --season 2027 --stage pre_season
+   ```
    - **Races that change places:** change their `round` and dates, not the circuit. The weather and news of the backup then stay with their race.
    - **Another driver:** change the row of the driver he replaces (`driver_id`, code, name, number, and the team if it differs). In `drivers.json` keep the row's `id`, set `driver_skill`, `experience` and `wet_skill` to 0.5 and `last_season_position` to null, and remove the rows of `news_events.json` that have this `id` as `driver_id`: they are about the old driver.
 

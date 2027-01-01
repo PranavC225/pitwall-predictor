@@ -18,6 +18,8 @@ Pitwall 2027 predicts win and podium odds for every driver at each of the 24 Gra
 
 The 2027 calendar has 24 Grands Prix in 22 countries and 10 sprint weekends, from Bahrain (12–14 March) to Abu Dhabi (10–12 December). Portimão (20 June) and Istanbul (3 October) return after five years away; Barcelona and Zandvoort drop off. Monaco hosts its first sprint.
 
+**Race distance (1 January 2027).** The 2027 races run over 290 km instead of 305 km, for this season only; Monaco keeps its 260 km. A race is the fewest whole laps that exceed the distance, so Bahrain has 54 laps instead of 57 and Monaco stays at 78. The lap counts are in the `laps` column of `actors/f1-model/calendar_2027.csv`, and the race page and the simulator's settings read them from there. They are calculated from that rule, because no official list is out yet. Jeddah (48) and Suzuka (50) are close calls: 47 laps of Jeddah are 289.9 km, and 50 of Suzuka are 290.05 km. The simulator keeps its safety-car and retirement rates per lap, which come from full-length races, so a 2027 race has slightly fewer of both. The published odds do not use the race length.
+
 ## Scope
 
 v1 is a working prototype that looks finished but uses a simple scoring model, so the screens and data shapes can be judged before any real training.
@@ -185,7 +187,7 @@ The weather forecast is shown on the race page but does not change the published
 
 - **Positions:** worked out from lap times, not GPS. A car crosses the start line at its recorded times. In between it follows one speed profile per circuit, taken from a qualifying lap and stretched to its lap time, so positions between two crossings are approximate.
 - **Clock:** starts with the race and leaves out the time a red flag stopped it for.
-- **Simulated race:** the same view plays one simulated race, the one whose finishing order is closest to the average over 2,000. Its settings come from that weekend's qualifying and from earlier races, with two exceptions: the effect of fuel on lap time is estimated from all races at a circuit, later ones too, and at a circuit's first race since 2023 the number of laps is the number that race ran. A race with too little before it (Bahrain 2023) has no simulated version. This shows what the simulator produces; it does not score it.
+- **Simulated race:** the same view plays one simulated race, the one whose finishing order is closest to the average over 2,000. Its settings come from that weekend's qualifying and from earlier races, with two exceptions: the effect of fuel on lap time is estimated from all races at a circuit, later ones too, and until 2026 the number of laps at a circuit's first race since 2023 is the number that race ran (from 2027 it is the calendar's). A race with too little before it (Bahrain 2023) has no simulated version. This shows what the simulator produces; it does not score it.
 - **Licence:** the files are derived from OpenF1 data and are under CC BY-NC-SA 4.0, not the repo's MIT licence.
 
 **Qualifying comparison (built 24 December 2026).** `/qualifying` compares two drivers' fastest qualifying laps, 2023 to 2026: speed, throttle and brake over the distance of the lap, with both cars driving the lap on the circuit's outline and the time gap between them. Each session is one file, `public/data/quali/<season>-<round>.json`, which `python -m pitwall_model quali-export` writes from the collected OpenF1 telemetry. The browser fetches only the session it shows. Azerbaijan 2025 is left out because it has no qualifying telemetry.

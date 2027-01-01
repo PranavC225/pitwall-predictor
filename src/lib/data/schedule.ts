@@ -14,6 +14,9 @@ export function parseCalendar(csv: string) {
     const sprint = cell("is_sprint");
     if (sprint !== "true" && sprint !== "false")
       throw new Error(`calendar ${cell.line}: is_sprint ${sprint}`);
+    const laps = Number(cell("laps"));
+    if (!Number.isInteger(laps) || laps < 1)
+      throw new Error(`calendar ${cell.line}: laps ${cell("laps")}`);
     return {
       season: Number(cell("season")),
       round: Number(cell("round")),
@@ -23,6 +26,7 @@ export function parseCalendar(csv: string) {
       race_date: cell("race_date"),
       is_sprint: sprint === "true",
       circuit_id: cell("circuit_id"),
+      laps,
     };
   });
 }

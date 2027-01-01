@@ -80,8 +80,13 @@ const dueRounds = () => lines(run("due.ts", "--outlook").stdout).map(Number);
 
 beforeEach(() => {
   cwd = mkdtempSync(path.join(tmpdir(), "outlook-"));
-  mkdirSync(at("data"));
-  for (const dir of ["data/app-export", "data/model-requests", "data/tracks"])
+  for (const dir of ["data", "actors/f1-model"]) mkdirSync(at(dir), { recursive: true });
+  for (const dir of [
+    "data/app-export",
+    "data/model-requests",
+    "data/tracks",
+    "actors/f1-model/calendar_2027.csv",
+  ])
     symlinkSync(path.resolve(dir), at(dir));
   for (const dir of ["public/data", "data/sim"]) cpSync(dir, at(dir), { recursive: true });
   const { season, rounds } = json("data/schedule/2027.json") as {

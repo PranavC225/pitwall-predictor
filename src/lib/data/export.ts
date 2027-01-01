@@ -360,3 +360,16 @@ export function withTracks(
 ): ExportTables["circuits"] {
   return circuits.map((c) => ({ ...c, outline_points: circuitOutline(c.slug, tracks) }));
 }
+
+/** The circuits with the laps of their race on the calendar: 2027 races are shorter than those the backup holds. */
+export function withRaceLaps(
+  circuits: ExportTables["circuits"],
+  calendar: { slug: string; laps: number }[],
+): ExportTables["circuits"] {
+  const laps = new Map(calendar.map((race) => [race.slug, race.laps]));
+  return circuits.map((c) => {
+    const count = laps.get(c.slug);
+    if (count === undefined) throw new Error(`no laps for circuit ${c.slug} on the calendar`);
+    return { ...c, laps: count };
+  });
+}

@@ -310,13 +310,16 @@ function Notes({ race }: { race: ReplayRace }) {
       )}
       <p>
         {race.sim
-          ? "The simulated race is set up from that weekend's qualifying and from earlier races, with two exceptions: the effect of fuel on lap time is estimated from all races at a circuit, later ones too, and at a circuit's first race since 2023 the number of laps is the number that race ran. It is a dry race with the simulator's own strategies and safety cars, so it shows how the race could have gone and not a forecast."
+          ? "The simulated race is set up from that weekend's qualifying and from earlier races, with two exceptions: the effect of fuel on lap time is estimated from all races at a circuit, later ones too, and until 2026 the number of laps at a circuit's first race since 2023 is the number that race ran. It is a dry race with the simulator's own strategies and safety cars, so it shows how the race could have gone and not a forecast."
           : "There is no simulated version: too little had been raced by then to set up the simulator."}
       </p>
       {race.sim && race.sim.laps !== race.laps && (
         <p>
-          The simulated race runs over {race.sim.laps} laps, the most in an earlier race here since
-          2023. The race itself ran {race.laps}.
+          The simulated race runs over {race.sim.laps} laps,{" "}
+          {race.season < 2027
+            ? "the most in an earlier race here since 2023"
+            : "the scheduled distance"}
+          . The race itself ran {race.laps}.
         </p>
       )}
       {REPLAYS.left_out.map((r) => (
