@@ -106,6 +106,32 @@ it("names the round behind a later race's odds, and still says when race week's 
   expect(text).toContain("After round 1, base:");
 });
 
+// docs/work/PRA-65-daily-news.md: daily news stores stories well before the stage they count from.
+it("says that stored news counts only from a later stage on", () => {
+  const { text } = showRace3("2027-03-29T09:00:00+00:00", [
+    {
+      id: "n1",
+      race_id: "r3",
+      team_id: "t1",
+      driver_id: null,
+      headline: "Red Bull changes its floor",
+      summary: "",
+      factor: "team_pace",
+      type: "upgrade",
+      size: "small",
+      direction: "up",
+      confidence: 0.5,
+      stage: "post_quali",
+      source_name: "Example",
+      source_url: null,
+      is_sample: false,
+      published_at: "2027-03-29T08:00:00Z",
+    },
+  ]);
+  expect(text).not.toContain("Red Bull changes its floor");
+  expect(text).toContain("1 story is stored for this race. It counts from a later stage on");
+});
+
 it("stops saying when a stage's odds come once that day has passed", () => {
   // Round 3's race week starts on Monday 29 March; its qualifying is on Saturday 3 April.
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-03-29T20:00:00Z") });

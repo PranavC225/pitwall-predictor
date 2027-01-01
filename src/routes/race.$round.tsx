@@ -168,6 +168,7 @@ function RacePage() {
   const prevRace = cal.races.find((r) => r.round === round - 1);
   const nextRace = cal.races.find((r) => r.round === round + 1);
   const stories = newsStoriesForRace(news, race.id, stage);
+  const laterStories = newsStoriesForRace(news, race.id, "post_quali").length - stories.length;
   const samples = news.filter((n) => n.is_sample && newsReaches(n, stage));
   const newsFor = (driverId: string, teamId: string): { notes: NewsNote[]; capped: boolean } => {
     const totals = new Map<string, number>();
@@ -308,6 +309,7 @@ function RacePage() {
               hasOdds={rows.length > 0}
               target={targetName}
               stage={stage}
+              later={laterStories}
             />
           </section>
         </aside>

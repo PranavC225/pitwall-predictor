@@ -19,8 +19,15 @@ const RACE_TAKES = 3 * HOUR;
 const LAST_LOOK = 3 * HOUR;
 /** The stewards can change a result after the race; three days later that is over. */
 const RESULT_CAN_CHANGE = 72 * HOUR;
-/** How long a forecast, the news and a fresh result count as new. Odds follow the sessions instead. */
+/** How long a forecast, race week's news and a fresh result count as new. Odds follow the sessions instead. */
 const AGAIN = 12 * HOUR;
+/** Before race week the next race's news is due once a day, from this hour in Stockholm on. */
+const DAILY_NEWS_HOUR = 6;
+const stockholmHour = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Europe/Stockholm",
+  hour: "2-digit",
+  hourCycle: "h23",
+});
 /**
  * How many races of the season must have a result before the later races get new odds. After one or two, over 2023 to
  * 2025, those odds gained little on wins and were worse on podiums than the season-start ones, and one bad race moved
@@ -65,10 +72,21 @@ export const outlookRounds = ({ rounds, stored, now }: Omit<DueInput, "lastRun">
     .map(({ round }) => round);
 };
 
+/** The latest time the clocks in Stockholm showed the hour of the daily news, in summer and winter time alike. */
+function latestNewsHour(now: number): number {
+  let hour = Math.floor(now / HOUR) * HOUR;
+  while (Number(stockholmHour.format(hour)) !== DAILY_NEWS_HOUR) hour -= HOUR;
+  return hour;
+}
+
 export function due(input: DueInput): { job: Job; round: number }[] {
   const { rounds, stored, lastRun } = input;
   const now = input.now.getTime();
   const inOrder = [...rounds].sort((a, b) => a.round - b.round);
+  // Of any round: the evening after a race, the next one's news waits for the morning.
+  const newsToday = rounds.some(
+    ({ round }) => (lastRun("news", round)?.getTime() ?? -Infinity) >= latestNewsHour(now),
+  );
   const jobs = inOrder.flatMap((times, i): { job: Job; round: number }[] => {
     const { round } = times;
     const race = Date.parse(times.race);
@@ -79,6 +97,7 @@ export function due(input: DueInput): { job: Job; round: number }[] {
     /** `time` has passed and the job has not started since. */
     const newSince = (job: Job, time: number) => now >= time && last(job) < time;
     const raceWeek = now >= race - RACE_WEEK_STARTS && now < race;
+    const nextRace = now < race && (!before || now >= Date.parse(before.race));
 
     const isDue: Record<(typeof JOBS)[number], boolean> = {
       race_week:
@@ -93,7 +112,7 @@ export function due(input: DueInput): { job: Job; round: number }[] {
         (newSince("post_quali", qualifying + QUALIFYING_TAKES) ||
           newSince("post_quali", race - LAST_LOOK)),
       weather: raceWeek && old("weather"),
-      news: raceWeek && old("news"),
+      news: raceWeek ? old("news") : nextRace && !newsToday,
       // Missing results stay due: the next round's odds and the scores need them.
       results:
         now >= race + RACE_TAKES &&

@@ -8,7 +8,7 @@ scripts/weekend/auto.sh
 
 It works out what is due from the calendar and the stored files, does that, runs the tests, commits the new files and pushes them to `main`. GitHub Actions runs it for you ("Automatic runs on GitHub" below); no computer at home is needed. Every step can also be run by hand.
 
-Odds follow events: a race's result, the practice day, qualifying, and a last look at the grid. Weather and news follow the clock.
+Odds follow events: a race's result, the practice day, qualifying, and a last look at the grid. Weather and news follow the clock: the news is collected every day for the next race, until the season's last one.
 
 | When                                                                                                                      | What is due                                                   | Command for this step alone                                            |
 | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------- |
@@ -16,7 +16,7 @@ Odds follow events: a race's result, the practice day, qualifying, and a last lo
 | Once, 6 hours after the first practice starts                                                                             | `race_week` odds again, with the drivers who are really there | `scripts/weekend/after-practice.sh --round N`                          |
 | 2 hours after qualifying starts, and again 3 hours before the race. Until the official starting grid is out, at every run | `post_quali` odds                                             | `scripts/weekend/after-quali.sh --round N`                             |
 | Every 12 hours, from 6 days before the race until its start                                                               | Weather                                                       | `docker compose run --rm dev bun scripts/weekend/weather.ts --round N` |
-| The same                                                                                                                  | News, if there is a key for it                                | `docker compose run --rm dev bun scripts/weekend/news.ts --round N`    |
+| Once a day, from 6:00 in Stockholm on, for the next race only; in its race week every 12 hours until the start            | News, if there is a key for it                                | `docker compose run --rm dev bun scripts/weekend/news.ts --round N`    |
 | Once, when a race's result is stored or changes, from the season's third result on                                        | New odds for every later race not yet in its race week        | `scripts/weekend/after-result.sh --round N`                            |
 | From 3 hours after the race starts; when stored, again every 12 hours for 3 days                                          | Race and sprint result, and the scores                        | `scripts/weekend/after-race.sh --round N`                              |
 
@@ -54,6 +54,7 @@ The odds and results have the same form as the requests the Lovable app took (`d
 
    - **Races that change places:** change their `round` and dates, not the circuit. The weather and news of the backup then stay with their race.
    - **Another driver:** change the row of the driver he replaces (`driver_id`, code, name, number, and the team if it differs). In `drivers.json` keep the row's `id`, set `driver_skill`, `experience` and `wet_skill` to 0.5 and `last_season_position` to null, and remove the rows of `news_events.json` that have this `id` as `driver_id`: they are about the old driver.
+   - **Collected news:** it is stored every day from January on, so correct `data/weekends/2027-*/news.json` too. Run `git pull` first. When races change places, move the file to the folder of its race's new round. For another driver, or a driver who changes team, remove the `rows` with this `id` as `driver_id`, and the entries with it under `helps` in other rows (the whole `helps` when nothing is left in it). The export refuses news of another race and drivers on the wrong team, but it cannot see that a row is about the driver who was replaced.
 
    Then make everything that depends on them again, in this order. It needs the collected history (step 2) and `jq`:
 
@@ -81,7 +82,7 @@ The odds and results have the same form as the requests the Lovable app took (`d
    Do this before round 1. Changing the line-up later would make the stored files of earlier rounds invalid. It is not needed either: a driver who joins or changes team during the season is handled each weekend (see "Special cases").
 
 5. **A rehearsal.** `scripts/weekend/race-week.sh --round 1 --dry-run` collects, makes the odds and checks them, and stores nothing.
-6. **GitHub Actions.** Set up its two secrets and try it (next section). Do this in the two weeks before round 1, and look then whether GitHub has switched the workflow off.
+6. **GitHub Actions.** Set up its two secrets as soon as the calendar is in, and try it (next section): the news is collected every day, also long before round 1. In the two weeks before round 1, try it once more and look whether GitHub has switched the workflow off.
 
 ## Automatic runs on GitHub
 
@@ -109,8 +110,8 @@ The workflow pushes to this repo with the token GitHub gives each run, so your t
 
 What to know:
 
-- **GitHub switches the schedule off after 60 days without activity in the repo**, which can happen in the winter. Switch it on again under Actions, Race weekend, Enable workflow, or with `gh workflow enable race-weekend.yml`.
-- **A scheduled run can start late** when GitHub is busy. A run that is missed is made up for by the next one, but odds, weather and news are made only before the race starts.
+- **GitHub switches the schedule off after 60 days without activity in the repo.** The daily news normally prevents that, as a day with a new story about a team or driver is a commit, also when the model keeps none of them: the file lists the stories left out too. (Only a story with an unusable answer is not stored; it is asked about again.) It can still happen when there is no key for the news, or between the season's last race and the next calendar. Switch it on again under Actions, Race weekend, Enable workflow, or with `gh workflow enable race-weekend.yml`.
+- **A scheduled run can start hours late** when GitHub is busy, so the daily news comes some time after 6:00, not at 6:00. A run that is missed is made up for by the next one, but odds, weather and news are made only before the race starts.
 - **A failed run** is reported to the person who last changed the schedule in the workflow file, by email if GitHub's notification settings allow it. The next run tries again. Data that is not published yet is no failure: the run is green, with a note.
 - **An expired token stops everything**, also weather and news. The run says `PITWALL_DATA_TOKEN may have expired`. Make a new one and replace the secret.
 - **Every run starts on an empty computer.** What a failed run did not push is gone, and the next run makes it again. Nothing has to be cleaned up.
@@ -140,7 +141,7 @@ Then add this line with `crontab -e`:
 */30 * * * * $HOME/pitwall-weekends/scripts/weekend/auto.sh >> $HOME/pitwall-weekends/weekend.log 2>&1
 ```
 
-- **It runs only while the computer and WSL are on.** The next run makes up for missed ones, but odds, weather and news are made only before the race starts. Without a run in race week, that round has no `race_week` odds, weather or news; without one between qualifying and the race, it has no `post_quali` odds. Results are always made up for.
+- **It runs only while the computer and WSL are on.** The next run makes up for missed ones, but odds, weather and news are made only before the race starts. Without a run in race week, that round has no `race_week` odds or weather, and no news from that week; without one between qualifying and the race, it has no `post_quali` odds. Results are always made up for.
 - **Only one run at a time.** A second one says `another run is going` and stops.
 - **Exit codes:** 0 when all is done or nothing is due, 75 when a session's data is not all published yet, 1 when something failed. After 75 or 1 the next run tries again.
 - **It commits only** `data/weekends/`, `data/schedule/`, `data/sim/` and `public/data/`, and only files its own jobs made. It rebases on `origin/main` first and pushes only after the tests pass.

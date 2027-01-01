@@ -75,6 +75,7 @@ export function RaceNews({
   hasOdds,
   target,
   stage,
+  later,
 }: {
   stories: NewsStory<NewsRow>[];
   samples: NewsRow[];
@@ -84,6 +85,8 @@ export function RaceNews({
   target: (item: NewsTarget) => ReactNode;
   /** The stage of the odds shown. */
   stage: Stage;
+  /** How many stories of this race count only from a later stage on. */
+  later: number;
 }) {
   const counts = stories.some(({ lead }) => !newsInGrid(lead, stage));
   return (
@@ -125,6 +128,13 @@ export function RaceNews({
             </li>
           ))}
         </ul>
+      )}
+      {stories.length === 0 && later > 0 && (
+        <p className="mt-2 text-xs text-muted-foreground" data-testid="news-later">
+          {later === 1
+            ? "1 story is stored for this race. It counts from a later stage on; the News page lists it."
+            : `${later} stories are stored for this race. They count from a later stage on; the News page lists them.`}
+        </p>
       )}
       <p className="mt-3 text-xs text-muted-foreground">
         {!hasOdds
