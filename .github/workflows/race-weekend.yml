@@ -1,6 +1,8 @@
-# Keeps the 2027 odds up to date without a computer at home (docs/RUNBOOK.md): looks every hour whether a race weekend
-# needs anything, which is mostly not so. After a session, or when the weather and news are 12 hours old, it does what
-# scripts/weekend/auto.sh does by hand: makes the files, tests them, commits them to main; then it deploys the site.
+# Keeps the 2027 odds and news up to date without a computer at home (docs/RUNBOOK.md): looks every hour whether
+# anything is due, which is mostly not so. The next race's news is due once a day, from 6:00 in Stockholm on. In race
+# week the news and the weather are due when they are 12 hours old, and odds and results after the sessions. When
+# something is due, it does what scripts/weekend/auto.sh does by hand: makes the files, tests them, commits them to
+# main; then it deploys the site.
 # scripts/weekend/ci.sh has the steps and src/test/weekend-ci.test.ts their tests.
 # Secrets: PITWALL_DATA_TOKEN (read-only, for the private 2018-2026 data) and NEWS_LLM_API_KEY. Only the two triggers
 # below, so that no pull request gets them. The private data is never cached: a fork's pull request can read caches.

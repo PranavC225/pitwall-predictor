@@ -1,6 +1,6 @@
 # PRA-65: Collect the news every day from 6 a.m.
 
-Linear: PRA-65 | Branch: `feat/PRA-65-daily-news` | Status: In Review
+Linear: PRA-65 | Branch: `feat/PRA-65-daily-news` | Status: Done
 
 ## Intent
 
@@ -40,4 +40,4 @@ Files touched: `src/lib/data/due.ts`, `src/components/race-news.tsx`, `src/route
 - Merge PRA-64 (staff news) first. A story the model leaves out is stored as left out and never asked about again, so daily runs without the staff question would lose the staff stories of those days for good.
 - Before this change no news was stored before race week. A correction of the calendar or the line-up must now also correct the stored news, or the export refuses it (`docs/RUNBOOK.md`, "Before the season").
 - A step that fails has no run written down, so it is tried again at every run. For news this can use up a free key's daily limit (`docs/RUNBOOK.md`).
-- The comment at the top of `.github/workflows/race-weekend.yml` still says that news is collected when it is 12 hours old. Pranav edits that file himself.
+- The feature needed no change to a workflow: the hourly run asks `due.ts` what to do. The comments in `race-weekend.yml` and `pages.yml` were updated after the merge, at Pranav's request.
