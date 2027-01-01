@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { STAGES } from "@/lib/model";
 import {
-  aiNewsItem,
+  aiNewsItemOrStaff,
   buildNewsRows,
   httpUrl,
   skipExistingNews,
@@ -13,7 +13,7 @@ import {
 import { gainsNotTwice, newsHelps, type NewsCar, type NewsHelp } from "@/lib/news-gains";
 import {
   NEWS_INSTRUCTIONS,
-  NEWS_INSTRUCTIONS_WITH_GAINS,
+  NEWS_INSTRUCTIONS_STATIC,
   newsInput,
   newsSchema,
   type NewsRace,
@@ -23,7 +23,7 @@ import { storiesAbout } from "./news-feeds";
 
 /** A story the model was asked about and gave no answer for. One with an unusable answer is asked about again. */
 type LeftOut = { team_id: string; source_url: string };
-/** With the field of the race it also asks who gains from bad news. */
+/** With the field of the race it also asks who gains from bad news, and for staff news. */
 type Ask = (
   team: NewsTeam,
   race: NewsRace,
@@ -141,12 +141,13 @@ export async function collectNews(input: {
           items,
           now: input.now.toISOString(),
           stage,
+          staff: input.field !== undefined,
         });
         const dropped = answers.length - items.length + made.dropped;
         if (dropped > 0) input.warn(`${name}: ${dropped} unusable answers dropped`);
         for (const row of made.rows) {
           const answer = items.find(
-            (i) => citedUrl(i) === row.source_url && aiNewsItem.safeParse(i).success,
+            (i) => citedUrl(i) === row.source_url && aiNewsItemOrStaff.safeParse(i).success,
           );
           const helps = input.field ? newsHelps(answer, row, input.field) : [];
           rows.push(helps.length > 0 ? { ...row, helps } : row);
@@ -236,7 +237,7 @@ export function classifier(
     const body = JSON.stringify({
       model: config.model,
       messages: [
-        { role: "system", content: field ? NEWS_INSTRUCTIONS_WITH_GAINS : NEWS_INSTRUCTIONS },
+        { role: "system", content: field ? NEWS_INSTRUCTIONS_STATIC : NEWS_INSTRUCTIONS },
         { role: "user", content: newsInput(team, race, stories, field) },
       ],
       response_format: {

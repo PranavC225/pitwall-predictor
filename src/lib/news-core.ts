@@ -1,6 +1,14 @@
 // Pure rules for turning searched news into news_events rows. Shared by the fetch job and the tests.
 import { z } from "zod";
-import { FACTORS, NEWS_DIRECTIONS, NEWS_SIZES, NEWS_TYPES, type NewsStage } from "./model";
+import {
+  FACTORS,
+  NEWS_DIRECTIONS,
+  NEWS_SIZES,
+  NEWS_TYPES,
+  STAFF_NEWS,
+  STORED_NEWS_TYPES,
+  type NewsStage,
+} from "./model";
 
 /** The AI only picks a label; these fixed values are what gets stored. */
 export const NEWS_CONFIDENCE = { rumour: 0.3, reported: 0.6, confirmed: 0.9 } as const;
@@ -26,6 +34,15 @@ export const aiNewsItem = z.object({
   headline: z.string(),
   summary: z.string(),
 });
+
+/** The same where staff news is asked for too. */
+export const aiNewsItemOrStaff = aiNewsItem.extend({ type: z.enum(STORED_NEWS_TYPES) });
+
+/**
+ * Staff news never counts in the odds, so its labels are fixed: a guess at them would only keep two reports of one
+ * story apart.
+ */
+const STAFF_LABELS = { size: "small", direction: "none", factor: "team_pace" } as const;
 
 export interface NewsEventInsert {
   race_id: string;
@@ -69,6 +86,8 @@ function publishedAt(date: string | null, fallback: string): string {
  * Builds the rows for one team from what the AI returned.
  * Drops anything without a source URL, with a URL the search did not return,
  * with a value outside the allowed labels, or repeated within the batch.
+ * One URL gives one row: the first item, but staff news only when no other item has it, because
+ * the other types can move the odds.
  */
 export function buildNewsRows(input: {
   raceId: string;
@@ -78,6 +97,8 @@ export function buildNewsRows(input: {
   items: unknown[];
   now: string;
   stage?: NewsStage;
+  /** Whether staff news was asked for; without it a staff item is dropped. */
+  staff?: boolean;
 }): { rows: NewsEventInsert[]; dropped: number } {
   const cited = new Map<string, SearchResult>();
   for (const r of input.results) {
@@ -87,15 +108,21 @@ export function buildNewsRows(input: {
   const rows: NewsEventInsert[] = [];
   const seen = new Set<string>();
   let dropped = 0;
-  for (const raw of input.items) {
-    const parsed = aiNewsItem.safeParse(raw);
+  const isStaff = (raw: unknown) => (raw as { type?: unknown } | null)?.type === STAFF_NEWS;
+  const items = [
+    ...input.items.filter((raw) => !isStaff(raw)),
+    ...input.items.filter((raw) => isStaff(raw)),
+  ];
+  for (const raw of items) {
+    const parsed = input.staff ? aiNewsItemOrStaff.safeParse(raw) : aiNewsItem.safeParse(raw);
     const url = parsed.success ? httpUrl(parsed.data.source_url) : null;
     const source = url ? cited.get(url) : undefined;
     if (!parsed.success || !url || !source || seen.has(url)) {
       dropped += 1;
       continue;
     }
-    const item = parsed.data;
+    const item =
+      parsed.data.type === STAFF_NEWS ? { ...parsed.data, ...STAFF_LABELS } : parsed.data;
     const headline = clip(item.headline, 160);
     if (!headline) {
       dropped += 1;

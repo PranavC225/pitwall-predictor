@@ -48,7 +48,7 @@ const race = (round: number, start_date: string, race_date: string) => ({
 });
 const races = [race(1, "2027-03-12", "2027-03-14"), race(3, "2027-04-02", "2027-04-04")];
 
-const showRace3 = (raceWeekMadeAt: string) => {
+const showRace3 = (raceWeekMadeAt: string, news: object[] = []) => {
   const odds = (stage: string, p_win: number, generated_at: string) => ({
     id: stage,
     race_id: "r3",
@@ -79,7 +79,7 @@ const showRace3 = (raceWeekMadeAt: string) => {
     ],
     factors: [],
     weather: [],
-    news: [],
+    news,
     grid: [],
     missing: [],
   } as never);
@@ -123,4 +123,32 @@ it("calls them race week once race week's own odds are in", () => {
   expect(shown).toBe("Race week");
   expect(text).toContain("Race week, base: Max Verstappen is the favourite at");
   expect(note).not.toMatch(/Race.week odds/i);
+});
+
+// docs/work/PRA-64-staff-news.md, AC-3.
+it("lists the race's news without the staff stories", () => {
+  const story = (headline: string, over: object) => ({
+    id: headline,
+    race_id: "r3",
+    team_id: "t1",
+    driver_id: null,
+    headline,
+    summary: "",
+    factor: "team_pace",
+    size: "large",
+    direction: "down",
+    confidence: 0.9,
+    stage: "race_week",
+    source_name: "Example",
+    source_url: "https://example.com/story",
+    is_sample: false,
+    published_at: "2027-03-29T08:00:00Z",
+    ...over,
+  });
+  const { text } = showRace3("2027-03-29T09:00:00+00:00", [
+    story("Engine trouble at Red Bull", { type: "reliability" }),
+    story("Red Bull team boss leaves", { type: "staff" }),
+  ]);
+  expect(text).toContain("Engine trouble at Red Bull");
+  expect(text).not.toContain("Red Bull team boss leaves");
 });
