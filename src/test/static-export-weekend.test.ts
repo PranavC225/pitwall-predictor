@@ -399,6 +399,31 @@ describe.skipIf(!existsSync(BACKUP) || !existsSync(REQUESTS))("weekend folders",
     expect(plain.news_events.some((n) => "helps" in n)).toBe(false);
   });
 
+  // docs/work/PRA-64-staff-news.md, AC-1 and AC-3.
+  it("publish a staff story without moving the odds", () => {
+    const t = backup();
+    const staff = { type: "staff", direction: "none" };
+    const news = {
+      fetched_at: "2027-03-11T09:00:00Z",
+      rows: [story(t, 1, staff)],
+      left_out: [],
+    };
+    const race_week = request(1, "race_week");
+    const out = run(weekend(1, { race_week, news }));
+    expect(out.news_events.find((n) => n.source_url === "https://example.com/floor")).toMatchObject(
+      staff,
+    );
+    const without = run(weekend(1, { race_week, news: { ...news, rows: [] } }));
+    const odds = (x: ExportTables) =>
+      x.predictions
+        .filter(
+          (p) => p.race_id === raceId(x, 1) && p.stage === "race_week" && p.variant === "news",
+        )
+        .map((p) => p.p_win);
+    expect(odds(out).length).toBeGreaterThan(0);
+    expect(odds(out)).toEqual(odds(without));
+  });
+
   it("keep a story once per team, under the first round that found it", () => {
     const t = backup();
     const at = (round: number) =>

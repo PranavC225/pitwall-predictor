@@ -179,6 +179,7 @@ After `race_week` or `post_quali` odds:
 - `/race/N` offers the new stage, with the model version `pitwall-model/r3@7d38484`. Win odds add to 100%, and the top 3 match the printed line. Each driver shows reasons. After qualifying, the pole sitter's include the grid factors (`front_row`, `pole_x_track_pole_win`).
 - `/lab?round=N` opens that stage with Run enabled. A run at the starting controls leaves every driver's odds unchanged.
 - `/` shows the printed favourite for round N.
+- `/news` lists the week's stories. Staff changes and rumours are under "Staff and rumours" and never change the odds. The language model decides what is a rumour, so open a source or two.
 
 After the results:
 

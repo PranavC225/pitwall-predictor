@@ -120,6 +120,10 @@ export function weatherFit(wetSkill: number, rainProb: number): number {
 
 export const NEWS_TYPES = ["upgrade", "penalty", "reliability", "driver_change", "other"] as const;
 export type NewsType = (typeof NEWS_TYPES)[number];
+/** Staff changes, and talk of them: shown in their own section, never counted in the odds. */
+export const STAFF_NEWS = "staff";
+/** What the static site's files can hold. The app's own database refuses staff news, so its job does not ask for it. */
+export const STORED_NEWS_TYPES = [...NEWS_TYPES, STAFF_NEWS] as const;
 /** The stages news is stored for: before qualifying, or after it started. */
 export const NEWS_STAGES = ["race_week", "post_quali"] as const;
 export type NewsStage = (typeof NEWS_STAGES)[number];

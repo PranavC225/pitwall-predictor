@@ -1,5 +1,6 @@
 import {
   NEWS_SIZE_VALUE,
+  STAFF_NEWS,
   STAGES,
   isStage,
   type NewsItem,
@@ -46,6 +47,21 @@ const COMMON = new Set(
     "improves improved improvement step first second early late weekend grand prix"
   ).split(" "),
 );
+/** The same for staff news: the jobs and the comings and goings, which every story about a team's people has. */
+const STAFF_COMMON = new Set(
+  (
+    "principal boss chief head lead leader leadership technical sporting racing director manager management " +
+    "engineer engineers engineering executive ceo staff senior figure figures duo man role roles job position post " +
+    "duties candidate candidates contract contracts deal deals term years year two three many former next old " +
+    "replacement replace replaces replaced successor interim vacant " +
+    "appoint appoints appointed appointment hire hires hired sign signs signed extend extends extended extension " +
+    "extensions stay stays join joins joined joining arrive arrives arrival return returns " +
+    "leave leaves left leaving depart departs departed departure exit exits resign resigns resigned resignation " +
+    "quit quits fire fires fired step steps stepped down move moves moved " +
+    "talk talks link links linked approach approached consider considers considered wanted interest rumour rumours " +
+    "rumor rumors he she his her him who"
+  ).split(" "),
+);
 const SAME_WORD: Record<string, string> = {
   monocoque: "chassis",
   tub: "chassis",
@@ -59,8 +75,11 @@ function tellingWords(n: StoryItem): Set<string> {
   const year = Number(n.published_at.slice(0, 4));
   const seasons = new Set([String(year), String(year + 1)]);
   const out = new Set<string>();
-  for (const w of `${n.headline} ${n.summary ?? ""}`.toLowerCase().match(/[a-z0-9]+/g) ?? []) {
+  // Summaries of staff news name the same few people in every story, so only the headline tells.
+  const text = n.type === STAFF_NEWS ? n.headline : `${n.headline} ${n.summary ?? ""}`;
+  for (const w of text.toLowerCase().match(/[a-z0-9]+/g) ?? []) {
     if (w.length < 3 || COMMON.has(w) || seasons.has(w)) continue;
+    if (n.type === STAFF_NEWS && STAFF_COMMON.has(w)) continue;
     const cut = w.replace(/(ings?|ed|es|s)$/, "");
     const stem = cut.length < 3 ? w : cut;
     out.add(SAME_WORD[w] ?? SAME_WORD[stem] ?? stem);
@@ -103,6 +122,8 @@ function byWeight(a: StoryItem, b: StoryItem): number {
  * Groups news items into stories. Two items are the same story when they are about the same
  * team, type of news, direction and factor, not about two different drivers, and their headline
  * and summary share enough telling words; a report also joins through another report of the story.
+ * Staff news is stricter: only the headlines are compared, and a report joins when it matches every
+ * report of the story, so that one naming two people does not make one story of both.
  * Stories come in the order of the item that counts.
  */
 export function newsStories<T extends StoryItem>(items: T[]): NewsStory<T>[] {
@@ -117,7 +138,10 @@ export function newsStories<T extends StoryItem>(items: T[]): NewsStory<T>[] {
     // `reports` grows while it is walked, so reports of reports are found too.
     for (const known of reports)
       for (const n of left)
-        if (sameStory(known, n, words)) {
+        if (
+          sameStory(known, n, words) &&
+          (n.type !== STAFF_NEWS || reports.every((r) => sameStory(r, n, words)))
+        ) {
           left.delete(n);
           reports.push(n);
         }
@@ -137,14 +161,18 @@ export function newsReaches(item: { stage: string }, stage: Stage): boolean {
 
 /**
  * The stories that count for one race at one stage: real news of this race or of the whole
- * season, from this stage or an earlier one. Sample items never count.
+ * season, from this stage or an earlier one. Sample items and staff news never count.
  */
 export function newsStoriesForRace<
   T extends StoryItem & { race_id: string | null; is_sample: boolean; stage: string },
 >(items: T[], raceId: string, stage: Stage): NewsStory<T>[] {
   return newsStories(
     items.filter(
-      (n) => !n.is_sample && (!n.race_id || n.race_id === raceId) && newsReaches(n, stage),
+      (n) =>
+        !n.is_sample &&
+        n.type !== STAFF_NEWS &&
+        (!n.race_id || n.race_id === raceId) &&
+        newsReaches(n, stage),
     ),
   );
 }

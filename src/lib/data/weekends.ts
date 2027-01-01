@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { validateIngest, type IngestBody } from "@/lib/ingest-core";
-import { FACTORS, NEWS_DIRECTIONS, NEWS_SIZES, NEWS_STAGES, NEWS_TYPES } from "@/lib/model";
+import { FACTORS, NEWS_DIRECTIONS, NEWS_SIZES, NEWS_STAGES, STORED_NEWS_TYPES } from "@/lib/model";
 import { NEWS_HELPS_MAX } from "@/lib/news-gains";
 import type { WeekendNewsRow } from "./weekend-news";
 import { validateResults, type ResultsBody } from "@/lib/results-core";
@@ -56,7 +56,7 @@ const newsFile = z.strictObject({
       race_id: z.string(),
       team_id: z.string(),
       driver_id: z.string().nullable(),
-      type: z.enum(NEWS_TYPES),
+      type: z.enum(STORED_NEWS_TYPES),
       size: z.enum(NEWS_SIZES),
       direction: z.enum(NEWS_DIRECTIONS),
       factor: z.enum(FACTORS),
