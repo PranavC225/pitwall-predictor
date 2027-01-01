@@ -18,7 +18,7 @@ The news job ran only in race week, so the site showed nothing newer than 15 Dec
 Out of scope:
 
 - An exact 6:00. GitHub starts the hourly workflow hours late; only a timer outside GitHub could fix that.
-- Any change to what counts for the odds.
+- Any change to the rules for what counts for the odds. More stories now reach them (see Notes).
 
 Constraints: no change to the workflow file, the stored file format or the scripts.
 
@@ -34,7 +34,8 @@ Files touched: `src/lib/data/due.ts`, `src/test/due.test.ts`, `docs/RUNBOOK.md`,
 
 - 1 January 2027: four expectations in `due.test.ts` changed on purpose. Before race week and from a race's start on, the daily news is now due where nothing was. The test that nothing is due after a result now has a news run that day. The test for the warning without a key uses a time at which no news is due.
 - 1 January 2027: "once a day" counts a news run of any round. Otherwise the evening of a race would ask at once for the next race's news, with the stories of that morning.
-- 1 January 2027: news found before qualifying is stored for race week, so it never moves the pre-season odds. Two months of it cannot pile up on the first race: each story counts once, and each factor is limited to 0.1.
-- Every collection is a commit, also without new stories, because the file holds the time of the last look. So the site is rebuilt at least once a day.
+- 1 January 2027: news found before qualifying is stored for race week, so it never moves the pre-season odds. It does move the "With news" odds of race week: those of round 1 then include the stories since January, and a story does not count less as it gets older. Each story counts once, and all stories together move a factor by at most 0.1. Between two races, the daily news also moves the "With news" odds made for the next race after the last result. The odds without news stay the same.
+- A collection with a new story is a commit, and the site is rebuilt. One without is not stored, so "News last fetched" on the race page is the time of the last change, not of the last look.
+- Before this change no news was stored before race week. A correction of the calendar or the line-up must now also correct the stored news, or the export refuses it (`docs/RUNBOOK.md`, "Before the season").
 - A step that fails has no run written down, so it is tried again at every run. For news this can use up a free key's daily limit (`docs/RUNBOOK.md`).
 - The comment at the top of `.github/workflows/race-weekend.yml` still says that news is collected when it is 12 hours old. Pranav edits that file himself.

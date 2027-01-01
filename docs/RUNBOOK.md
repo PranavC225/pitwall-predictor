@@ -53,6 +53,7 @@ The odds and results have the same form as the requests the Lovable app took (`d
    Correct anything else in two places: the CSV file, which the model reads, and `races.json` or `drivers.json` in `data/app-export/2026-12-18/`, from which the site's own tables are made.
    - **Races that change places:** change their `round` and dates, not the circuit. The weather and news of the backup then stay with their race.
    - **Another driver:** change the row of the driver he replaces (`driver_id`, code, name, number, and the team if it differs). In `drivers.json` keep the row's `id`, set `driver_skill`, `experience` and `wet_skill` to 0.5 and `last_season_position` to null, and remove the rows of `news_events.json` that have this `id` as `driver_id`: they are about the old driver.
+   - **Collected news:** it is stored every day from January on, so correct `data/weekends/2027-*/news.json` too. Run `git pull` first. When races change places, move the file to the folder of its race's new round. For another driver, or a driver who changes team, remove the `rows` with this `id` as `driver_id`, and the entries with it under `helps` in other rows (the whole `helps` when nothing is left in it). The export refuses news of another race and drivers on the wrong team, but it cannot see that a row is about the driver who was replaced.
 
    Then make everything that depends on them again, in this order. It needs the collected history (step 2) and `jq`:
 
@@ -99,7 +100,7 @@ The workflow pushes to this repo with the token GitHub gives each run, so your t
 
 What to know:
 
-- **GitHub switches the schedule off after 60 days without activity in the repo.** The daily news normally prevents that, as each collection is a commit. It can still happen when there is no key for the news, or between the season's last race and the next calendar. Switch it on again under Actions, Race weekend, Enable workflow, or with `gh workflow enable race-weekend.yml`.
+- **GitHub switches the schedule off after 60 days without activity in the repo.** The daily news normally prevents that, as each new story is a commit; a day without one makes none. It can still happen when there is no key for the news, or between the season's last race and the next calendar. Switch it on again under Actions, Race weekend, Enable workflow, or with `gh workflow enable race-weekend.yml`.
 - **A scheduled run can start hours late** when GitHub is busy, so the daily news comes some time after 6:00, not at 6:00. A run that is missed is made up for by the next one, but odds, weather and news are made only before the race starts.
 - **A failed run** is reported to the person who last changed the schedule in the workflow file, by email if GitHub's notification settings allow it. The next run tries again. Data that is not published yet is no failure: the run is green, with a note.
 - **An expired token stops everything**, also weather and news. The run says `PITWALL_DATA_TOKEN may have expired`. Make a new one and replace the secret.

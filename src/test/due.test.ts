@@ -351,6 +351,9 @@ describe("due.ts", () => {
     expect(stdout).toBe("race_week 1\nweather 1\n");
     expect(stderr).toContain("no news: ");
     expect(status).toBe(0);
+    const quiet = folder("jolpica")(["--now", "2027-01-11T12:00:00Z"], {});
+    expect([quiet.status, quiet.stdout]).toEqual([0, ""]);
+    expect(quiet.stderr).toContain("no news: ");
     const made = folder("jolpica", { ".weekend-runs.local": "2027-01-11T05:10:00Z news 1\n" });
     expect(made(["--now", "2027-01-11T12:00:00Z"], {}).stderr).toBe("");
   });
