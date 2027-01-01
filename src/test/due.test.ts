@@ -151,6 +151,10 @@ describe("the daily news", () => {
     // GitHub can start a run hours late.
     expect(news("2027-01-11T13:10:00Z", before)).toEqual(["news 1"]);
     expect(news("2027-01-11T23:00:00Z", { "news 1": "2027-01-11T13:10:00Z" })).toEqual([]);
+    // One so late that it came after midnight does not take the place of that morning's.
+    const night = { "news 1": "2027-01-11T02:00:00Z" };
+    expect(news("2027-01-11T04:59:59Z", night)).toEqual([]);
+    expect(news("2027-01-11T05:00:00Z", night)).toEqual(["news 1"]);
   });
 
   it("keeps to 6:00 in Stockholm in summer, and on the days the clocks change", () => {

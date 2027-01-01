@@ -35,6 +35,7 @@ const show = (over: Partial<Parameters<typeof RaceNews>[0]> = {}) =>
       hasOdds={true}
       target={(n) => n.driver_id ?? n.team_id}
       stage="race_week"
+      later={0}
       {...over}
     />,
   );
@@ -107,5 +108,18 @@ describe("the news card of a race", () => {
   it("says so when there is nothing at all", () => {
     show();
     expect(screen.getByText("No news items apply at this stage.")).toBeTruthy();
+    expect(screen.queryByTestId("news-later")).toBeNull();
+  });
+
+  it("says that news is there when it counts only from a later stage on", () => {
+    const { unmount } = show({ stage: "pre_season", later: 3 });
+    expect(screen.getByTestId("news-later").textContent).toBe(
+      "3 stories are stored for this race. They count from a later stage on; the News page lists them.",
+    );
+    unmount();
+    show({ stage: "pre_season", later: 1 });
+    expect(screen.getByTestId("news-later").textContent).toBe(
+      "1 story is stored for this race. It counts from a later stage on; the News page lists it.",
+    );
   });
 });

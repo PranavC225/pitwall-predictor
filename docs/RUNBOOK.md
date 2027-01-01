@@ -72,7 +72,7 @@ The odds and results have the same form as the requests the Lovable app took (`d
    Do this before round 1. Changing the line-up later would make the stored files of earlier rounds invalid. It is not needed either: a driver who joins or changes team during the season is handled each weekend (see "Special cases").
 
 5. **A rehearsal.** `scripts/weekend/race-week.sh --round 1 --dry-run` collects, makes the odds and checks them, and stores nothing.
-6. **GitHub Actions.** Set up its two secrets and try it (next section). Do this in the two weeks before round 1, and look then whether GitHub has switched the workflow off.
+6. **GitHub Actions.** Set up its two secrets as soon as the calendar is in, and try it (next section): the news is collected every day, also long before round 1. In the two weeks before round 1, try it once more and look whether GitHub has switched the workflow off.
 
 ## Automatic runs on GitHub
 
@@ -100,7 +100,7 @@ The workflow pushes to this repo with the token GitHub gives each run, so your t
 
 What to know:
 
-- **GitHub switches the schedule off after 60 days without activity in the repo.** The daily news normally prevents that, as a day with any new story is a commit, also when the model keeps none of them: the file lists the stories left out too. It can still happen when there is no key for the news, or between the season's last race and the next calendar. Switch it on again under Actions, Race weekend, Enable workflow, or with `gh workflow enable race-weekend.yml`.
+- **GitHub switches the schedule off after 60 days without activity in the repo.** The daily news normally prevents that, as a day with a new story about a team or driver is a commit, also when the model keeps none of them: the file lists the stories left out too. (Only a story with an unusable answer is not stored; it is asked about again.) It can still happen when there is no key for the news, or between the season's last race and the next calendar. Switch it on again under Actions, Race weekend, Enable workflow, or with `gh workflow enable race-weekend.yml`.
 - **A scheduled run can start hours late** when GitHub is busy, so the daily news comes some time after 6:00, not at 6:00. A run that is missed is made up for by the next one, but odds, weather and news are made only before the race starts.
 - **A failed run** is reported to the person who last changed the schedule in the workflow file, by email if GitHub's notification settings allow it. The next run tries again. Data that is not published yet is no failure: the run is green, with a note.
 - **An expired token stops everything**, also weather and news. The run says `PITWALL_DATA_TOKEN may have expired`. Make a new one and replace the secret.

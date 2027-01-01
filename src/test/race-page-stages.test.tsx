@@ -48,7 +48,7 @@ const race = (round: number, start_date: string, race_date: string) => ({
 });
 const races = [race(1, "2027-03-12", "2027-03-14"), race(3, "2027-04-02", "2027-04-04")];
 
-const showRace3 = (raceWeekMadeAt: string) => {
+const showRace3 = (raceWeekMadeAt: string, news: object[] = []) => {
   const odds = (stage: string, p_win: number, generated_at: string) => ({
     id: stage,
     race_id: "r3",
@@ -79,7 +79,7 @@ const showRace3 = (raceWeekMadeAt: string) => {
     ],
     factors: [],
     weather: [],
-    news: [],
+    news,
     grid: [],
     missing: [],
   } as never);
@@ -104,6 +104,32 @@ it("names the round behind a later race's odds, and still says when race week's 
   expect(shown).toBe("After round 1");
   expect(note).toMatch(/Race.week odds/i);
   expect(text).toContain("After round 1, base:");
+});
+
+// docs/work/PRA-65-daily-news.md: daily news stores stories well before the stage they count from.
+it("says that stored news counts only from a later stage on", () => {
+  const { text } = showRace3("2027-03-29T09:00:00+00:00", [
+    {
+      id: "n1",
+      race_id: "r3",
+      team_id: "t1",
+      driver_id: null,
+      headline: "Red Bull changes its floor",
+      summary: "",
+      factor: "team_pace",
+      type: "upgrade",
+      size: "small",
+      direction: "up",
+      confidence: 0.5,
+      stage: "post_quali",
+      source_name: "Example",
+      source_url: null,
+      is_sample: false,
+      published_at: "2027-03-29T08:00:00Z",
+    },
+  ]);
+  expect(text).not.toContain("Red Bull changes its floor");
+  expect(text).toContain("1 story is stored for this race. It counts from a later stage on");
 });
 
 it("stops saying when a stage's odds come once that day has passed", () => {
