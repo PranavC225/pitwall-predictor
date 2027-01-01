@@ -37,8 +37,8 @@ const at = (now: Date, stored: string[] = [], runs: Record<string, Date> = {}) =
 const of = (job: Job, list: string[]) => list.filter((d) => d.startsWith(`${job} `));
 
 describe("due", () => {
-  it("has nothing to do before race week", () => {
-    expect(at(after(first.race, -6 * 24 - 1))).toEqual([]);
+  it("has only the daily news to do before race week", () => {
+    expect(at(after(first.race, -6 * 24 - 1))).toEqual(["news 1"]);
   });
 
   it("starts race week six days before the race", () => {
@@ -120,7 +120,8 @@ describe("due", () => {
       ).filter((line) => /^(weather|news) /.test(line));
     expect(both(-37)).toEqual([]);
     expect(both(-36)).toEqual(["weather 1", "news 1"]);
-    expect(both(0)).toEqual([]);
+    // From then on the daily news is for the next race.
+    expect(both(0)).toEqual(["news 2"]);
   });
 
   it("does the round before first, and the odds in the order they are made", () => {
@@ -128,6 +129,72 @@ describe("due", () => {
     const jobs = ["race_week 4", "post_quali 4", "weather 4", "news 4", "outlook 3"];
     expect(at(now, THREE)).toEqual(jobs);
     expect(at(now)[0]).toBe("results 1");
+  });
+});
+
+// The news of every day (docs/work/PRA-65-daily-news.md).
+describe("the daily news", () => {
+  const news = (now: string | Date, runs: Record<string, string | Date> = {}) =>
+    of(
+      "news",
+      at(
+        new Date(now),
+        [],
+        Object.fromEntries(Object.entries(runs).map(([run, time]) => [run, new Date(time)])),
+      ),
+    );
+
+  it("is due once from 6:00 in Stockholm on, in winter", () => {
+    const before = { "news 1": "2027-01-10T05:30:00Z" };
+    expect(news("2027-01-11T04:59:59Z", before)).toEqual([]);
+    expect(news("2027-01-11T05:00:00Z", before)).toEqual(["news 1"]);
+    // GitHub can start a run hours late.
+    expect(news("2027-01-11T13:10:00Z", before)).toEqual(["news 1"]);
+    expect(news("2027-01-11T23:00:00Z", { "news 1": "2027-01-11T13:10:00Z" })).toEqual([]);
+  });
+
+  it("keeps to 6:00 in Stockholm in summer, and on the days the clocks change", () => {
+    // One race, far from race week on all these days.
+    const race = { ...first, race: "2027-12-05T13:00:00Z", qualifying: "2027-12-04T13:00:00Z" };
+    const dueAt = (now: string, run: string) =>
+      due({
+        rounds: [race],
+        stored: () => false,
+        lastRun: (job) => (job === "news" ? new Date(run) : undefined),
+        now: new Date(now),
+      }).map(({ job }) => job);
+
+    expect(dueAt("2027-07-15T03:59:59Z", "2027-07-14T04:00:00Z")).toEqual([]);
+    expect(dueAt("2027-07-15T04:00:00Z", "2027-07-14T04:00:00Z")).toEqual(["news"]);
+    // To summer time on 28 March, and back on 31 October: both at 01:00 UTC.
+    expect(dueAt("2027-03-28T03:59:59Z", "2027-03-27T05:00:00Z")).toEqual([]);
+    expect(dueAt("2027-03-28T04:00:00Z", "2027-03-27T05:00:00Z")).toEqual(["news"]);
+    expect(dueAt("2027-10-31T04:59:59Z", "2027-10-30T04:00:00Z")).toEqual([]);
+    expect(dueAt("2027-10-31T05:00:00Z", "2027-10-30T04:00:00Z")).toEqual(["news"]);
+  });
+
+  it("is for the next race only, from the start of the one before on", () => {
+    const morning = after(second.race, -6 * 24 - 2);
+    expect(Date.parse(first.race)).toBeLessThan(morning.getTime());
+    expect(news(morning)).toEqual(["news 2"]);
+    expect(news(after(first.race, -1))).toEqual(["news 1"]);
+    expect(news(after(first.race, 0))).toEqual(["news 2"]);
+  });
+
+  it("is not made twice on a race day, for that race and for the next", () => {
+    const morning = after(first.race, -4);
+    expect(news(after(first.race, 3), { "news 1": morning })).toEqual([]);
+    expect(news(after(first.race, 24), { "news 1": morning })).toEqual(["news 2"]);
+  });
+
+  it("does not keep race week from its news every twelve hours", () => {
+    const run = after(first.race, -48);
+    expect(news(after(first.race, -36.1), { "news 1": run })).toEqual([]);
+    expect(news(after(first.race, -36), { "news 1": run })).toEqual(["news 1"]);
+  });
+
+  it("stops with the season's last race", () => {
+    expect(news(after(rounds.at(-1)!.race, 0))).toEqual([]);
   });
 });
 
@@ -196,7 +263,8 @@ describe("the odds of the later races", () => {
   it("are due until every one of them is made from the results stored now", () => {
     const all = [...THREE, ...made(from(4))];
     expect(later(evening, all)).toEqual([]);
-    expect(at(evening, all, { "results 3": evening })).toEqual([]);
+    const today = { "results 3": evening, "news 3": after(third.race, -1) };
+    expect(at(evening, all, today)).toEqual([]);
     const without = all.filter((s) => s !== "outlook 5");
     expect(later(evening, without)).toEqual([5]);
     expect(of("outlook", at(evening, without))).toEqual(["outlook 3"]);
@@ -283,7 +351,8 @@ describe("due.ts", () => {
     expect(stdout).toBe("race_week 1\nweather 1\n");
     expect(stderr).toContain("no news: ");
     expect(status).toBe(0);
-    expect(run(["--now", after(first.race, -30 * 24).toISOString()], {}).stderr).toBe("");
+    const made = folder("jolpica", { ".weekend-runs.local": "2027-01-11T05:10:00Z news 1\n" });
+    expect(made(["--now", "2027-01-11T12:00:00Z"], {}).stderr).toBe("");
   });
 
   it("with --late, prints the races about to start without post_quali odds", () => {
