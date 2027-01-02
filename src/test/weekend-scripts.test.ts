@@ -15,7 +15,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 // The commands the race-weekend scripts run, with a stand-in for docker that only writes them down
 // (docs/work/PRA-59-static-race-weekends.md, AC-7). What the commands do is tested where they live.
 // A command that contains FAIL_ON fails with FAIL_WITH; a ";" in it is the command's end. LATER is the rounds that
-// need new odds after a result.
+// need new odds after a result, AWAITED those whose missing result the next race's odds still wait for.
 const DOCKER = `#!/usr/bin/env bash
 [[ "$1 $2 $3 $4 $5 $6 $7 $8 $9" == "compose run --rm -T dev timeout -k 60 1h" ]] ||
   { echo "unexpected: docker $*" >&2; exit 99; }
@@ -26,6 +26,7 @@ if [[ -n "\${NO_GRID:-}" && "$*" == *"publish --season 2027 --stage post_quali -
   mkdir -p out/requests && touch out/requests/2027-2-post_quali.provisional
 fi
 if [[ "$*" == *"due.ts --outlook"* ]]; then printf '%s\\n' \${LATER:-}; fi
+if [[ "$*" == *"due.ts --awaited"* ]]; then printf '%s\\n' \${AWAITED:-}; fi
 `;
 
 let root: string;
@@ -95,11 +96,57 @@ describe("race-week.sh", () => {
     ]);
   });
 
-  it("exits 75 while the race before has no result", () => {
-    const { status, stderr, commands } = run("race-week.sh", ["--round", "2"]);
-    expect(status).toBe(75);
-    expect(stderr).toMatch(/round 1 has no result/);
-    expect(commands).toHaveLength(2);
+  const AWAITED = "app: bun scripts/weekend/due.ts --awaited";
+  const AGAIN = `${COLLECT} --round 1 --refresh`;
+  // The collector says so itself, or it has the race without a result.
+  const NO_RESULT = {
+    "not out yet": { FAIL_ON: "--round 1 --refresh;", FAIL_WITH: "75" },
+    none: {},
+  };
+
+  it.each(Object.entries(NO_RESULT))(
+    "exits 75 while the result of the race before is awaited (%s)",
+    (_, env) => {
+      const args = ["--round", "2", "--now", "2027-03-16T12:00:00Z"];
+      // Round 12 must not count as round 1, nor 1 as 11.
+      const { status, stderr, commands } = run("race-week.sh", args, { ...env, AWAITED: "1 12" });
+      expect(status).toBe(75);
+      expect(stderr).toMatch(/round 1 has no result/);
+      expect(commands.slice(1)).toEqual([AGAIN, `${AWAITED} --now 2027-03-16T12:00:00Z`]);
+    },
+  );
+
+  it.each(Object.entries(NO_RESULT))(
+    "goes on with a warning once the result of the race before is not awaited any more (%s)",
+    (_, env) => {
+      const { status, stderr, commands } = run("race-week.sh", ["--round", "2"], {
+        ...env,
+        AWAITED: "2 11 12",
+      });
+      expect(stderr).toMatch(/warning: round 1 has no result/);
+      expect(commands.slice(1, 5)).toEqual([
+        AGAIN,
+        AWAITED,
+        TIMES,
+        `${MODEL} publish --season 2027 --stage race_week --round 2 --dry-run`,
+      ]);
+      expect(status).toBe(0);
+    },
+  );
+
+  it("uses the result it has when the race before cannot be collected again yet", () => {
+    collected("01");
+    const { status, commands } = run("race-week.sh", ["--round", "2"], NO_RESULT["not out yet"]);
+    expect(commands).not.toContain(AWAITED);
+    expect(status).toBe(0);
+  });
+
+  it("stops when collecting the race before fails for another reason", () => {
+    collected("01");
+    const env = { FAIL_ON: "--round 1 --refresh;", FAIL_WITH: "1" };
+    const { status, commands } = run("race-week.sh", ["--round", "2"], env);
+    expect(status).toBe(1);
+    expect(commands.at(-1)).toBe(AGAIN);
   });
 
   it("goes on without an earlier race that has no result, with a warning", () => {

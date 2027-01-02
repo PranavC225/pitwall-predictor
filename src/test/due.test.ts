@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  awaitedResults,
   due,
   outlookRounds,
   parseRuns,
@@ -25,9 +26,9 @@ const THREE = ["results 1", "results 2", "results 3"];
 const after = (time: string, hours: number) => new Date(Date.parse(time) + hours * 3_600_000);
 
 /** The jobs due at `now`, as "<job> <round>"; `stored` and `runs` are written the same way. */
-const at = (now: Date, stored: string[] = [], runs: Record<string, Date> = {}) => {
+const at = (now: Date, stored: string[] = [], runs: Record<string, Date> = {}, season = rounds) => {
   const input: DueInput = {
-    rounds,
+    rounds: season,
     stored: (job, round) => stored.includes(`${job} ${round}`),
     lastRun: (job, round) => runs[`${job} ${round}`],
     now,
@@ -50,6 +51,29 @@ describe("due", () => {
     expect(at(now)).toContain("results 1");
     expect(of("race_week", at(now))).toEqual([]);
     expect(of("race_week", at(now, ["results 1"]))).toEqual(["race_week 2"]);
+  });
+
+  it("goes on without the result of the race before once the stewards can no longer change it", () => {
+    const week = (hours: number) => at(after(first.race, hours), ["race_week 1"]);
+    expect(of("race_week", week(71.9))).toEqual([]);
+    expect(of("race_week", week(72))).toEqual(["race_week 2"]);
+    // It stays due itself: a late one still counts for the scores and the odds after it.
+    expect(of("results", week(72))).toEqual(["results 1"]);
+  });
+
+  it("does not wait for a race that was moved to after the next one", () => {
+    const moved = rounds.map((r) =>
+      r.round === 1
+        ? {
+            ...r,
+            practice: after(fourth.practice, 24 * 7).toISOString(),
+            qualifying: after(fourth.qualifying, 24 * 7).toISOString(),
+            race: after(fourth.race, 24 * 7).toISOString(),
+          }
+        : r,
+    );
+    const now = after(second.race, -5 * 24);
+    expect(of("race_week", at(now, [], {}, moved))).toEqual(["race_week 2"]);
   });
 
   it("does not make stored race-week odds again because time passed", () => {
@@ -311,6 +335,20 @@ describe("the odds of the later races", () => {
   });
 });
 
+describe("awaitedResults", () => {
+  const awaited = (now: Date, stored: string[] = []) =>
+    awaitedResults({ rounds, stored: (job, round) => stored.includes(`${job} ${round}`), now });
+  const last = rounds.at(-1)!;
+
+  it("is every race before the last one that has no result and can still get one in time", () => {
+    const all = rounds.slice(0, -1).map(({ round }) => round);
+    expect(awaited(after(first.race, 71.9))).toEqual(all);
+    expect(awaited(after(first.race, 72))).toEqual(all.slice(1));
+    expect(awaited(after(first.race, 5), ["results 1"])).toEqual(all.slice(1));
+    expect(awaited(after(last.race, 5), THREE)).toEqual([]);
+  });
+});
+
 describe("due.ts", () => {
   const NOW = after(first.race, -5 * 24).toISOString();
   const NEWS = {
@@ -370,6 +408,18 @@ describe("due.ts", () => {
     expect(folder("jolpica", odds)(now, {}).stdout).toBe("");
   });
 
+  it("with --awaited, prints the races whose result the next race's odds still wait for", () => {
+    const waits = (hours: number, files = {}) => {
+      const now = ["--awaited", "--now", after(first.race, hours).toISOString()];
+      const { status, stdout, stderr } = folder("jolpica", files)(now, {});
+      expect([status, stderr]).toEqual([0, ""]);
+      return stdout.split("\n").includes("1");
+    };
+    expect(waits(50)).toBe(true);
+    expect(waits(50, { "data/weekends/2027-01/results.json": "{}" })).toBe(false);
+    expect(waits(72)).toBe(false);
+  });
+
   it("with --outlook, prints the later races that need new odds, until they are made from these results", () => {
     const now = ["--now", after(third.race, 5).toISOString()];
     const raced = [1, 2, 3].map((round) => ({
@@ -415,7 +465,7 @@ describe("due.ts", () => {
   });
 
   it("refuses what it cannot read", () => {
-    for (const args of [["--now", "Sunday"], ["--round", "1"], ["now"]]) {
+    for (const args of [["--now", "Sunday"], ["--round", "1"], ["now"], ["--late", "--awaited"]]) {
       const { status, stdout, stderr } = folder("jolpica")(args);
       expect(status).toBe(2);
       expect(stdout).toBe("");

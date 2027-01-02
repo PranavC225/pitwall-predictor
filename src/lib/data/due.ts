@@ -46,6 +46,28 @@ export type DueInput = {
 const withResult = ({ rounds, stored }: Pick<DueInput, "rounds" | "stored">): number[] =>
   rounds.map(({ round }) => round).filter((round) => stored("results", round));
 
+const byRound = (rounds: RoundTimes[]): RoundTimes[] =>
+  [...rounds].sort((a, b) => a.round - b.round);
+
+/**
+ * The races whose missing result the next race's race_week odds wait for. They do not wait for ever: a result that is
+ * missing when the stewards can no longer change it may never come, such as a cancelled race's. Nor do they wait for a
+ * race that was moved to after the next one.
+ */
+export const awaitedResults = ({ rounds, stored, now }: Omit<DueInput, "lastRun">): number[] =>
+  byRound(rounds)
+    .filter(({ round, race }, i, inOrder) => {
+      const next = inOrder[i + 1];
+      const start = Date.parse(race);
+      return (
+        next !== undefined &&
+        start < Date.parse(next.race) &&
+        now.getTime() < start + RESULT_CAN_CHANGE &&
+        !stored("results", round)
+      );
+    })
+    .map(({ round }) => round);
+
 /**
  * The start of a race's race week, 00:00 UTC on its Monday. The app calls race_week odds made from then on "Race week"
  * and earlier ones "After round N" (src/lib/format.ts).
@@ -82,7 +104,8 @@ function latestNewsHour(now: number): number {
 export function due(input: DueInput): { job: Job; round: number }[] {
   const { rounds, stored, lastRun } = input;
   const now = input.now.getTime();
-  const inOrder = [...rounds].sort((a, b) => a.round - b.round);
+  const inOrder = byRound(rounds);
+  const awaited = awaitedResults(input);
   // Of any round: the evening after a race, the next one's news waits for the morning.
   const newsToday = rounds.some(
     ({ round }) => (lastRun("news", round)?.getTime() ?? -Infinity) >= latestNewsHour(now),
@@ -101,7 +124,7 @@ export function due(input: DueInput): { job: Job; round: number }[] {
 
     const isDue: Record<(typeof JOBS)[number], boolean> = {
       race_week:
-        raceWeek && (!before || stored("results", before.round)) && !stored("race_week", round),
+        raceWeek && !(before && awaited.includes(before.round)) && !stored("race_week", round),
       practice:
         raceWeek &&
         now < qualifying &&
@@ -113,7 +136,7 @@ export function due(input: DueInput): { job: Job; round: number }[] {
           newSince("post_quali", race - LAST_LOOK)),
       weather: raceWeek && old("weather"),
       news: raceWeek ? old("news") : nextRace && !newsToday,
-      // Missing results stay due: the next round's odds and the scores need them.
+      // Missing results stay due: the scores and the odds for later rounds need them, however late.
       results:
         now >= race + RACE_TAKES &&
         (!stored("results", round) || (now < race + RESULT_CAN_CHANGE && old("results"))),
