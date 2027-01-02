@@ -160,6 +160,62 @@ describe("results ingest validation", () => {
     ]);
   });
 
+  describe("rule 7 in a race stopped early", () => {
+    // FIA 2027 Formula 1 Regulations, Section A, Article A2.2.1.
+    const scales: [string, number[]][] = [
+      ["under 25 %", [6, 4, 3, 2, 1]],
+      ["25 to under 50 %", [13, 10, 8, 6, 5, 4, 3, 2, 1]],
+      ["50 to under 75 %", [19, 14, 12, 10, 8, 6, 4, 3, 2, 1]],
+    ];
+    const scored = (b: { race: ResultEntry[] }, scale: number[]) => {
+      for (const e of b.race) e.points = scale[(e.finish_position ?? 99) - 1] ?? 0;
+    };
+
+    it.each(scales)("accepts the official scale for %s of the distance", (_, scale) => {
+      const b = body();
+      retire(b.race[21]!);
+      scored(b, scale);
+      expect(validateResults(b, ctx)).toEqual({ ok: true, data: b });
+      // The sprint of the same weekend keeps its own full table.
+      const s = sprintBody();
+      scored(s, scale);
+      expect(errorsOf(s, sprintCtx)).toEqual([]);
+    });
+
+    it.each(scales)("refuses one wrong value on the scale for %s", (_, scale) => {
+      const b = body();
+      scored(b, scale);
+      b.race[1]!.points += 1;
+      expect(errorsOf(b).join()).toMatch(/Rule 7 \(points, race\): ALO has \d+ points/);
+    });
+
+    it("refuses points for a driver who is not classified", () => {
+      const b = body();
+      retire(b.race[21]!);
+      scored(b, scales[0]![1]);
+      b.race[21]!.points = 1;
+      expect(errorsOf(b).join()).toMatch(/VER has 1 points; an unclassified driver scores 0/);
+    });
+
+    it("refuses half points, a mix of two scales and a race in which nobody scored", () => {
+      const half = body();
+      for (const e of half.race) e.points /= 2; // the rule of 2021 Belgium
+      expect(errorsOf(half)).toHaveLength(10);
+      const mixed = body();
+      scored(mixed, [19, 14, 12, 6, 5, 4, 3, 2, 1]);
+      expect(errorsOf(mixed).join()).toMatch(/Rule 7/);
+      const none = body();
+      scored(none, []);
+      expect(errorsOf(none)).toHaveLength(10);
+    });
+
+    it("holds a sprint to its full table", () => {
+      const s = sprintBody();
+      for (const e of s.sprint) e.points = scales[0]![1][e.finish_position! - 1] ?? 0;
+      expect(errorsOf(s, sprintCtx)).toHaveLength(8);
+    });
+  });
+
   it("rule 8: status agrees with position", () => {
     const b = body();
     b.race[21]!.finish_position = null; // still "finished"

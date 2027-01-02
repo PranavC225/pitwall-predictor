@@ -83,12 +83,12 @@ The app accepts a request only if every rule holds. On any failure it stores not
 4. **Line-up:** in `race`, and in `sprint` if present, every driver appears once and is either on the season's line-up or named in `reserves`. Each team has exactly two drivers per list, a driver counting for the team `reserves` gives him, else for his line-up team; so a line-up driver may be missing only when another driver has his seat. Every driver in `reserves` drives in `race` or `sprint`, names a team on the season line-up, is not on the line-up for that same team, and is listed once. For 2027 the line-up is `actors/f1-model/lineup_2027.csv`, which the app's `drivers` table matches.
 5. **Classified positions:** in each list, the non-null `finish_position` values are unique and the smallest is 1. They need not run 1 to k without a gap: after a post-race disqualification Jolpica can leave one (2023 United States: 1–15, 19, 20; 2024 Belgium: 1–18, 20).
 6. **Grid:** in each list, the non-null `grid` values are unique. Several pit-lane starters all have `null`.
-7. **Points:** each entry's `points` equals the 2025+ table for its `finish_position`, within 1e-9. Race: 25, 18, 15, 12, 10, 8, 6, 4, 2, 1 for positions 1–10; sprint: 8, 7, 6, 5, 4, 3, 2, 1 for positions 1–8; 0 otherwise, and 0 when not classified. There is no fastest-lap point.
+7. **Points:** each entry's `points` equals the 2025+ table for its `finish_position`, within 1e-9. Race: 25, 18, 15, 12, 10, 8, 6, 4, 2, 1 for positions 1–10; sprint: 8, 7, 6, 5, 4, 3, 2, 1 for positions 1–8; 0 otherwise, and 0 when not classified. There is no fastest-lap point. A race stopped early may instead follow one of the official reduced scales (FIA 2027 Formula 1 Regulations, Section A, Article A2.2.1) for every driver: 6, 4, 3, 2, 1 (under 25 % of the distance); 13, 10, 8, 6, 5, 4, 3, 2, 1 (25 to under 50 %); 19, 14, 12, 10, 8, 6, 4, 3, 2, 1 (50 to under 75 %). One value off that scale and every driver is checked against the full table. A sprint has no reduced scale.
 8. **Status agrees with position:** `finished` needs a `finish_position`; `dns` and `dsq` have none. `dnf` may have one (a classified retirement).
 
 Rules 2 to 8 are beyond what JSON Schema can express, so the app checks them in code. Rule 8 was added on top of the requested rules.
 
-**Checked on real data.** The sender's builder was run over every race and sprint from 2018 to 2026, with each race's own entrants as the line-up. For 2025 and 2026 every request passes all eight rules. Earlier seasons fail rule 7 only where their own points rules differed: the fastest-lap point (2019–2024), the 2021 sprint and the half points at 2021 Belgium.
+**Checked on real data.** The sender's builder was run over every race and sprint from 2018 to 2026, with each race's own entrants as the line-up. For 2025 and 2026 every request passes all eight rules. Earlier seasons fail rule 7 only where their own points rules differed: the fastest-lap point (2019–2024), the 2021 sprint and the half points at 2021 Belgium (no scale of today's rules).
 
 ## What the app stores
 
@@ -111,7 +111,7 @@ The sender prints the stored counts, stops at the first `401` or `422` and print
 An admin can enter or correct a result by hand on the race page (unlock admin by adding `#admin` to the end of any page's address, then "Enter result"), for a race stopped early or changed by the stewards. The form saves one session at a time, race or sprint, through the same code as this endpoint: rules 4 to 8 for that session, the same single transaction (the other session stays as stored) and the same re-score. Two differences:
 
 - **Rule 3** only refuses a sprint result on a weekend without a sprint; a race can be saved before or after its sprint.
-- **Reduced points:** when the admin ticks "reduced points", rule 7 accepts any points from 0 up to the full table value for the position (still 0 when not classified). Without the tick, points follow the position.
+- **Reduced points:** when the admin ticks "reduced points", rule 7 accepts any points from 0 up to the full table value for the position (still 0 when not classified). Without the tick, rule 7 holds as above.
 
 A reserve can be chosen in a seat only if the app already knows him (stored from an earlier request's `reserves`). The form cannot enter a line-up driver in another team's car.
 
@@ -121,4 +121,4 @@ All closed on 18 December 2026.
 
 - **Table changes:** `results` has a `points` column, sprints are stored in `sprint_results` (same columns), and no sample rows exist any more (the database refuses them).
 - **Reserves:** the endpoint accepts `reserves` and stores them as above, in the same transaction as the results (the same handling as the predictions endpoint). A reserve is a `drivers` row marked `is_reserve`; the line-up is every driver without that mark.
-- **Shortened races (decided 18 December 2026: stop and fix by hand):** a race stopped early scores reduced points (2021 Belgium). Rule 7 then fails locally and nothing is sent; that race's result is entered in the app by hand, with "reduced points" ticked (see Manual entry). The contract has no reduced-points scale.
+- **Shortened races:** a race with the official reduced points is accepted by rule 7 (since January 2027; before that it was refused and entered by hand). Any other points, such as a race that gives none because fewer than two laps were run, still fail locally and nothing is sent; that result is entered in the app by hand, with "reduced points" ticked (see Manual entry).
