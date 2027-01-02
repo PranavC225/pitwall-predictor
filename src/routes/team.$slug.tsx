@@ -3,6 +3,7 @@ import { createFileRoute, notFound } from "@tanstack/react-router";
 import { DriverProfile, oddsCeiling } from "@/components/driver-profile";
 import { NotFoundPanel } from "@/components/route-states";
 import { teamSlug } from "@/lib/format";
+import { metaTags, teamMeta } from "@/lib/page-meta";
 import { calendarQuery, driversQuery, latestOddsQuery, type DriverLite } from "@/lib/queries";
 
 /** A team's drivers: the line-up first, then reserves, each by code. */
@@ -26,22 +27,11 @@ export const Route = createFileRoute("/team/$slug")({
       drivers: mine.filter((d) => !d.is_reserve).map((d) => d.name),
     };
   },
-  head: ({ loaderData }) => {
-    if (!loaderData)
-      return { meta: [{ title: "Team — Pitwall 2027" }, { name: "robots", content: "noindex" }] };
-    const title = `${loaderData.name} — Pitwall 2027`;
-    const description = `${loaderData.name} in 2027: ${loaderData.drivers.join(" and ")} side by side, with the latest win and podium odds for every race.`;
-    return {
-      meta: [
-        { title },
-        { name: "description", content: description },
-        { property: "og:title", content: title },
-        { property: "og:description", content: description },
-        { property: "og:type", content: "website" },
-        { name: "twitter:card", content: "summary_large_image" },
-      ],
-    };
-  },
+  head: ({ loaderData }) => ({
+    meta: loaderData
+      ? metaTags(teamMeta(loaderData.name, loaderData.drivers))
+      : [{ title: "Team — Pitwall 2027" }, { name: "robots", content: "noindex" }],
+  }),
   component: TeamPage,
   notFoundComponent: TeamNotFound,
 });

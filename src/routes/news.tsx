@@ -23,25 +23,14 @@ import {
   staffStories,
   type NewsFilter,
 } from "@/lib/news-filter";
+import { metaTags, NEWS_META } from "@/lib/page-meta";
 import { newsQuery, type NewsFeedRow } from "@/lib/queries";
 import { cn } from "@/lib/utils";
-
-const description =
-  "Team-by-team Formula 1 news: upgrades, reliability updates, staff changes and rumours, with sources and clearly labelled sample items.";
 
 export const Route = createFileRoute("/news")({
   validateSearch: newsPageSearch,
   loader: ({ context }) => context.queryClient.ensureQueryData(newsQuery),
-  head: () => ({
-    meta: [
-      { title: "News — Pitwall 2027" },
-      { name: "description", content: description },
-      { property: "og:title", content: "News — Pitwall 2027" },
-      { property: "og:description", content: description },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-  }),
+  head: () => ({ meta: metaTags(NEWS_META) }),
   component: NewsPage,
   notFoundComponent: RouteNotFound,
 });

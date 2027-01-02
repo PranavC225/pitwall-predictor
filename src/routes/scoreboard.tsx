@@ -14,6 +14,7 @@ import { EmptyState } from "@/components/page-bits";
 import { RouteNotFound } from "@/components/route-states";
 import { pad2, scoringStarts } from "@/lib/format";
 import { defaultStage, isStage, type Stage, STAGES } from "@/lib/model";
+import { metaTags, SCOREBOARD_META } from "@/lib/page-meta";
 import { calendarQuery, scoresQuery } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
@@ -30,24 +31,7 @@ export const Route = createFileRoute("/scoreboard")({
       context.queryClient.ensureQueryData(calendarQuery),
     ]);
   },
-  head: () => ({
-    meta: [
-      { title: "Scoreboard — Pitwall 2027" },
-      {
-        name: "description",
-        content:
-          "Brier scores per race and prediction stage for the Pitwall model, its news-adjusted version, the championship-order and grid baselines and the bookmakers, scored on real results only.",
-      },
-      { property: "og:title", content: "Scoreboard — Pitwall 2027" },
-      {
-        property: "og:description",
-        content:
-          "Brier scores per race and prediction stage for the Pitwall model, its news-adjusted version, the championship-order and grid baselines and the bookmakers, scored on real results only.",
-      },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-  }),
+  head: () => ({ meta: metaTags(SCOREBOARD_META) }),
   component: ScoreboardPage,
   notFoundComponent: RouteNotFound,
 });

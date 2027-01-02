@@ -3,6 +3,7 @@ import { createFileRoute, notFound } from "@tanstack/react-router";
 import { DriverProfile, oddsCeiling } from "@/components/driver-profile";
 import { DriverLink, TeamLink } from "@/components/entity-links";
 import { NotFoundPanel } from "@/components/route-states";
+import { driverMeta, metaTags } from "@/lib/page-meta";
 import { calendarQuery, driversQuery, latestOddsQuery, type DriverLite } from "@/lib/queries";
 
 const findDriver = (drivers: DriverLite[], code: string) =>
@@ -19,22 +20,11 @@ export const Route = createFileRoute("/driver/$code")({
     await context.queryClient.ensureQueryData(latestOddsQuery([driver.id]));
     return { name: driver.name, team: driver.team.name };
   },
-  head: ({ loaderData }) => {
-    if (!loaderData)
-      return { meta: [{ title: "Driver — Pitwall 2027" }, { name: "robots", content: "noindex" }] };
-    const title = `${loaderData.name} — Pitwall 2027`;
-    const description = `${loaderData.name} (${loaderData.team}) in 2027: latest win and podium odds for every race and the factors that most often drive them.`;
-    return {
-      meta: [
-        { title },
-        { name: "description", content: description },
-        { property: "og:title", content: title },
-        { property: "og:description", content: description },
-        { property: "og:type", content: "website" },
-        { name: "twitter:card", content: "summary_large_image" },
-      ],
-    };
-  },
+  head: ({ loaderData }) => ({
+    meta: loaderData
+      ? metaTags(driverMeta(loaderData.name, loaderData.team))
+      : [{ title: "Driver — Pitwall 2027" }, { name: "robots", content: "noindex" }],
+  }),
   component: DriverPage,
   notFoundComponent: DriverNotFound,
 });
