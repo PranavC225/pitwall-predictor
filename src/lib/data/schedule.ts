@@ -132,26 +132,34 @@ const addDays = (date: string, days: number) =>
 
 /**
  * The race to take each circuit's times from: the newest one with a start time. `seasons` runs from the calendar's own
- * season back; an older one is asked for only while a circuit is missing.
+ * season back; an older one is asked for only while a circuit is missing. When a season has two races at a circuit
+ * (2020, 2021), the one nearest to our date in the year counts.
  */
 export async function newestRaces(
-  circuits: { circuit_id: string }[],
+  circuits: { circuit_id: string; race_date: string }[],
   seasons: number[],
   getSeason: (season: number) => Promise<JolpicaRace[]>,
 ): Promise<Map<string, JolpicaRace>> {
   const found = new Map<string, JolpicaRace>();
-  const missing = () => circuits.map((c) => c.circuit_id).filter((id) => !found.has(id));
+  const missing = () => circuits.filter((c) => !found.has(c.circuit_id));
   for (const season of seasons) {
     const wanted = missing();
     if (wanted.length === 0) break;
-    for (const race of await getSeason(season)) {
-      const { circuitId } = race.Circuit;
-      if (race.time && wanted.includes(circuitId)) found.set(circuitId, race);
+    const races = await getSeason(season);
+    for (const { circuit_id, race_date } of wanted) {
+      const daysOff = (r: JolpicaRace) =>
+        Math.abs(Date.parse(race_date.slice(0, 4) + r.date.slice(4)) - Date.parse(race_date));
+      const [race] = races
+        .filter((r) => r.Circuit.circuitId === circuit_id)
+        .sort((a, b) => daysOff(a) - daysOff(b));
+      if (race?.time) found.set(circuit_id, race);
     }
   }
   if (missing().length)
     throw new Error(
-      `no race with a start time at ${missing().join(", ")} from ${seasons[0]} back to ${seasons.at(-1)}`,
+      `no race with a start time at ${missing()
+        .map((c) => c.circuit_id)
+        .join(", ")} from ${seasons[0]} back to ${seasons.at(-1)}`,
     );
   return found;
 }

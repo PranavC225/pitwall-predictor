@@ -114,17 +114,23 @@ collect_finished() {
   fi
 }
 
-# The race_week odds wait for the race before: its result, and any change the stewards made to it later.
+# The race_week odds wait for the race before: its result, up to 72 hours after its start, and any change
+# the stewards made to it later.
 collect_race_before() {
   collect_finished
   (( ROUND > 1 )) || return 0
-  local previous=$((ROUND - 1))
+  local previous=$((ROUND - 1)) code=0 awaited
   step "collect round $previous again, for any change the stewards made after Sunday"
-  collect --round "$previous" --refresh
-  if ! has_result "$previous"; then
+  collect --round "$previous" --refresh || code=$?
+  (( code == 0 || code == NOT_OUT_YET )) || exit "$code"
+  if has_result "$previous"; then return; fi
+  # A cancelled race never gets a result: src/lib/data/due.ts says how long to wait for one.
+  awaited="$(in_dev . bun scripts/weekend/due.ts --awaited "${NOW[@]}")"
+  if grep -qx "$previous" <<<"$awaited"; then
     echo "round $previous has no result in the collector data yet: run after-race.sh --round $previous first" >&2
     exit "$NOT_OUT_YET"
   fi
+  echo "warning: round $previous has no result, and is not waited for any longer: these odds do without it" >&2
 }
 
 done_line() {

@@ -43,16 +43,21 @@ function readLine<T extends NonNullable<ParseArgsConfig["options"]>>(usage: stri
   }
 }
 
-/** [--late | --outlook] [--now TIME], for due.ts, which changes nothing. */
-export function readDue(usage: string): { now: Date; late: boolean; outlook: boolean } {
+/** [--late | --outlook | --awaited] [--now TIME], for due.ts, which changes nothing. */
+export function readDue(usage: string): {
+  now: Date;
+  which?: "late" | "outlook" | "awaited";
+} {
   const { values, positionals, refuse, time } = readLine(usage, {
     now: { type: "string" },
     late: { type: "boolean", default: false },
     outlook: { type: "boolean", default: false },
+    awaited: { type: "boolean", default: false },
   });
   if (positionals.length > 0) refuse(`${positionals.join(" ")}: takes no files`);
-  if (values.late && values.outlook) refuse("--late and --outlook: one at a time");
-  return { now: time(values.now), late: values.late, outlook: values.outlook };
+  const asked = (["late", "outlook", "awaited"] as const).filter((name) => values[name]);
+  if (asked.length > 1) refuse(`--${asked.join(" and --")}: one at a time`);
+  return { now: time(values.now), which: asked[0] };
 }
 
 /**

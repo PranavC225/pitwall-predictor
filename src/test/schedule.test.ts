@@ -150,7 +150,10 @@ describe("the races the times are taken from", () => {
     ...(time ? { time } : {}),
     Circuit: { circuitId, Location: { lat: "1", long: "1" } },
   });
-  const circuits = [{ circuit_id: "bahrain" }, { circuit_id: "portimao" }];
+  const circuits = [
+    { circuit_id: "bahrain", race_date: "2027-05-02" },
+    { circuit_id: "portimao", race_date: "2027-05-02" },
+  ];
 
   it("are the newest with a start time at each circuit, and no older season is asked for", async () => {
     const seasons: Record<number, JolpicaRace[]> = {
@@ -169,6 +172,27 @@ describe("the races the times are taken from", () => {
       ["portimao", "2025"],
     ]);
   });
+
+  it.each([2027, 2026])(
+    "are the nearest to our date when %i has two at one circuit",
+    async (year) => {
+      const at = (date: string, time?: string) => ({
+        ...race("bahrain", year, time),
+        date: `${year}-${date}`,
+      });
+      const from = async (races: JolpicaRace[]) =>
+        (
+          await newestRaces(circuits.slice(0, 1), [2027, 2026, 2025], async (season) =>
+            season === year ? races : season === 2025 ? [race("bahrain", 2025, "15:00:00Z")] : [],
+          )
+        ).get("bahrain")?.date;
+      const ours = at("05-09", "15:00:00Z");
+      expect(await from([ours, at("10-10", "17:00:00Z")])).toBe(ours.date);
+      expect(await from([at("04-18", "17:00:00Z"), ours])).toBe(ours.date);
+      // Ours has no time yet: an older race gives it, not the other one.
+      expect(await from([at("05-09"), at("10-10", "17:00:00Z")])).toBe("2025-05-02");
+    },
+  );
 
   it("must include every circuit", async () => {
     await expect(newestRaces(circuits, [2027, 2026], async () => [])).rejects.toThrow(

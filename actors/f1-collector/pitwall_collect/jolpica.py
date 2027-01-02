@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 import pyarrow as pa
 from httpx2 import AsyncClient
 
+from .calendars import OurRace
 from .http import Fetcher
 from .snapshots import SnapshotWriter
 
@@ -83,24 +85,35 @@ async def _fetch_pages(fetcher: Fetcher, writer: SnapshotWriter, path: str, name
 
 
 async def fetch_weekend(fetcher: Fetcher, writer: SnapshotWriter, season: int, round: int,
-                        before_race: bool = False, after_practice: bool = False) -> dict[str, Any]:
+                        before_race: bool = False, after_practice: bool = False,
+                        ours: OurRace | None = None) -> dict[str, Any]:
     """Snapshots one weekend's race info and result lists; returns the race row. before_race: the race has
     not been run yet, so qualifying is required instead of results (for post-qualifying predictions).
-    after_practice: neither is required."""
-    fetched = await fetcher.get(f'/{season}/{round}.json', {})
+    after_practice: neither is required. ours: `round` is our calendar's number for this race, and Jolpica is
+    asked for it under its own; without it the two are the same."""
+    theirs = round
+    if ours is not None:
+        listed = find_race(await season_races(fetcher, season), ours)
+        if listed is None:
+            raise NotOutYet(f'Jolpica has no {ours.circuit_id} race (our round {round}) in {season}.')
+        theirs = int(listed['round'])
+    fetched = await fetcher.get(f'/{season}/{theirs}.json', {})
     races = _races(fetched.json()) if fetched.status == 200 else []
     if not races:
-        raise NotOutYet(f'Jolpica has no round {round} in {season}.')
+        raise NotOutYet(f'Jolpica has no round {theirs} in {season}.')
+    race = parse_race(races[0], round)
+    if ours is not None and ours.circuit_id != race['circuit_id']:
+        raise JolpicaError(f'Jolpica answered {race["circuit_id"]} for its {season} round {theirs}, '
+                           f'which its schedule has at {ours.circuit_id}.')
     writer.save('race', fetched)
-    race = parse_race(races[0])
 
-    results = await _fetch_pages(fetcher, writer, f'/{season}/{round}/results.json', 'results')
+    results = await _fetch_pages(fetcher, writer, f'/{season}/{theirs}/results.json', 'results')
     if results == 0 and not before_race and not after_practice:
         raise NotOutYet(f'Jolpica has no results yet for {race["race_id"]}.')
-    if await _fetch_pages(fetcher, writer, f'/{season}/{round}/qualifying.json', 'qualifying') == 0 and before_race:
+    if await _fetch_pages(fetcher, writer, f'/{season}/{theirs}/qualifying.json', 'qualifying') == 0 and before_race:
         raise NotOutYet(f'Jolpica has no qualifying yet for {race["race_id"]}.')
     if race['is_sprint']:
-        await _fetch_pages(fetcher, writer, f'/{season}/{round}/sprint.json', 'sprint')
+        await _fetch_pages(fetcher, writer, f'/{season}/{theirs}/sprint.json', 'sprint')
     return race
 
 
@@ -108,6 +121,13 @@ async def season_races(fetcher: Fetcher, season: int) -> list[dict[str, Any]]:
     """The season's schedule (not snapshotted: it only decides which weekends to collect)."""
     fetched = await fetcher.get(f'/{season}.json', {'limit': PAGE_LIMIT})
     return _races(fetched.json()) if fetched.status == 200 else []
+
+
+def find_race(races: list[dict[str, Any]], ours: OurRace) -> dict[str, Any] | None:
+    """Our race in a season's schedule. A circuit can have two races in one season (2020, 2021): ours is the one
+    nearest to the calendar's date."""
+    there = [r for r in races if r['Circuit']['circuitId'] == ours.circuit_id]
+    return min(there, key=lambda r: abs(date.fromisoformat(r['date']) - ours.race_date), default=None)
 
 
 def _int(value: Any) -> int | None:
@@ -124,8 +144,9 @@ def _float(value: Any) -> float | None:
         return None
 
 
-def parse_race(race: dict[str, Any]) -> dict[str, Any]:
-    season, rnd = int(race['season']), int(race['round'])
+def parse_race(race: dict[str, Any], round: int | None = None) -> dict[str, Any]:
+    """The race row. round: our number for it, where it is not Jolpica's."""
+    season, rnd = int(race['season']), int(race['round']) if round is None else round
     circuit = race['Circuit']
     location = circuit.get('Location', {})
     return {
@@ -188,9 +209,10 @@ def _pages(data: dict[str, Any], prefix: str) -> list[dict[str, Any]]:
     return [data[n] for n in sorted(names, key=lambda n: int(n.rsplit('-p', 1)[1]))]
 
 
-def tables_from_snapshot(data: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
-    """Pure: snapshot contents -> table rows. A race split across pages is joined back in page order."""
-    race = parse_race(_races(data['race'])[0])
+def tables_from_snapshot(data: dict[str, Any], round: int | None = None) -> dict[str, list[dict[str, Any]]]:
+    """Pure: snapshot contents -> table rows. A race split across pages is joined back in page order.
+    round: the number every row gets; Jolpica's own without it."""
+    race = parse_race(_races(data['race'])[0], round)
     keys = {k: race[k] for k in ('race_id', 'season', 'round')}
     tables: dict[str, list[dict[str, Any]]] = {'races': [race]}
     for prefix, (list_key, table) in RESULT_LISTS.items():

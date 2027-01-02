@@ -111,13 +111,15 @@ WEEKEND = {
 
 
 class FakeJolpica:
-    """Serves one race weekend. Pages result lists by the limit and offset the client sends."""
+    """Serves one race weekend. Pages result lists by the limit and offset the client sends.
+    Set `schedule` for a season list with other races than that one."""
 
     def __init__(
         self, race: dict[str, Any] | None = None, status: int = 200, results: list[dict[str, Any]] | None = None,
         qualifying: list[dict[str, Any]] | None = None,
     ) -> None:
         self.race = race or RACE
+        self.schedule: list[dict[str, Any]] | None = None
         self.status = status
         self.results = RESULTS if results is None else results
         self.qualifying = QUALIFYING if qualifying is None else qualifying
@@ -151,7 +153,7 @@ class FakeJolpica:
             return self._page(request, 'SprintResults', RESULTS[:2])
         if path == f'/{season}.json':
             body = {'MRData': {'limit': '100', 'offset': '0', 'total': '1',
-                               'RaceTable': {'season': season, 'Races': [self.race]}}}
+                               'RaceTable': {'season': season, 'Races': self.schedule or [self.race]}}}
             return Response(200, json=body)
         return Response(404, json={'detail': 'Not found'})
 

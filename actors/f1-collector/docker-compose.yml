@@ -8,6 +8,8 @@ services:
     working_dir: /work
     volumes:
       - .:/work
+      # calendar_{season}.csv: our round numbers, see pitwall_collect/calendars.py.
+      - ../f1-model:/f1-model:ro
     environment:
       PYTHONDONTWRITEBYTECODE: "1"
     command: pytest
