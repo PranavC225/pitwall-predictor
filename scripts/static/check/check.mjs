@@ -178,8 +178,17 @@ const headOf = (page) =>
     HEAD_TAGS,
   );
 
-// These two show the next race, which the file written at build time cannot name.
-const SHOWS_NEXT_RACE = ["/lab", "/race/"];
+// These show the next race or the newest one, which the file written at build time cannot name: the app's title does.
+const TITLE_IN_APP = {
+  "/lab": /^.+ Grand Prix strategy lab — Pitwall 2027$/,
+  "/race/": /^.+ Grand Prix 2027 odds — Pitwall 2027$/,
+  "/replay": /^.+ Grand Prix \d{4} replay — Pitwall 2027$/,
+  "/qualifying": /^.+ Grand Prix \d{4} qualifying — Pitwall 2027$/,
+};
+// On these two the other tags name the race as well.
+const TAGS_IN_APP = ["/lab", "/race/"];
+// Where the site is served (scripts/static/pages.ts): a shared link needs the picture's full address.
+const SITE_ORIGIN = process.env.SITE_ORIGIN ?? "https://pranavc225.github.io";
 
 // Every page is a file of its own with status 200, its own title and description and a picture for shared links;
 // the app then shows the same title and description.
@@ -187,6 +196,17 @@ const served = new Map();
 async function checkFile(route) {
   const problems = [];
   const page = await browser.newPage({ javaScriptEnabled: false });
+  try {
+    return await readFileHead(page, route, problems);
+  } catch (e) {
+    problems.push(e.message);
+    return null;
+  } finally {
+    await page.close();
+    if (problems.length) failures.push({ route: `${route} (the file)`, problems });
+  }
+}
+async function readFileHead(page, route, problems) {
   const res = await page.goto(`${origin}${BASE}${route.replace(/^\//, "")}`);
   if (res.status() !== 200) problems.push(`status ${res.status()}`);
   if (res.request().redirectedFrom()) problems.push(`answered with a redirect to ${res.url()}`);
@@ -202,8 +222,9 @@ async function checkFile(route) {
   if (head.robots.length) problems.push(`robots: ${head.robots.join()}`);
   const image = head["og:image"][0];
   if (image) {
-    const { pathname, protocol } = new URL(image, "relative:/");
-    if (protocol !== "https:") problems.push(`og:image is not a full address: ${image}`);
+    const { pathname } = new URL(image, origin);
+    if (!image.startsWith(`${SITE_ORIGIN}/`))
+      problems.push(`og:image is not an address on ${SITE_ORIGIN}: ${image}`);
     const picture = await page.request.get(origin + pathname);
     if (picture.status() !== 200 || picture.headers()["content-type"] !== "image/png")
       problems.push(`og:image: ${picture.status()} for ${pathname}`);
@@ -211,24 +232,21 @@ async function checkFile(route) {
   for (const [other, title] of served)
     if (title === head.title[0]) problems.push(`same title as ${other}: ${title}`);
   served.set(route, head.title[0]);
-  await page.close();
-  if (problems.length) failures.push({ route: `${route} (the file)`, problems });
   return head;
 }
 
 // The app keeps the file's tags it agrees with and adds its own next to those it does not.
 async function sameHead(page, route, file) {
   const shown = await headOf(page);
-  const names = ["description", "og:title", "og:description"];
-  if (SHOWS_NEXT_RACE.includes(route)) {
-    if (!(await page.title()).endsWith(" — Pitwall 2027"))
-      throw new Error(`title: ${await page.title()}`);
-    return;
-  }
-  for (const name of names)
+  const title = await page.title();
+  if (shown.robots.length) throw new Error(`robots: ${shown.robots.join()}`);
+  const named = TITLE_IN_APP[route];
+  if (named ? !named.test(title) : file && title !== file.title[0])
+    throw new Error(`title: ${title}; the file says ${file?.title[0]}`);
+  if (!file || TAGS_IN_APP.includes(route)) return; // without a file it is already reported
+  for (const name of ["description", "og:title", "og:description"])
     if (shown[name].length !== 1 || shown[name][0] !== file[name][0])
       throw new Error(`${name}: ${shown[name].join(" | ")}; the file says ${file[name][0]}`);
-  if (shown.robots.length) throw new Error(`robots: ${shown.robots.join()}`);
 }
 async function check(route, act) {
   const page = await browser.newPage();
@@ -325,7 +343,8 @@ await check("/race/7#next", async (page) => {
   await page.goBack();
   await page.waitForFunction((title) => document.title === title, before);
 });
-// Any other address is not a page: it still loads the app, with status 404.
+// An address without a file has status 404. It still loads the app, which says so unless it knows the page by
+// another spelling (/driver/ham).
 for (const route of ["/race/99", "/driver/XXX", "/nothing-here"]) {
   const page = await browser.newPage();
   const res = await page.goto(`${origin}${BASE}${route.slice(1)}`, { waitUntil: "networkidle" });
