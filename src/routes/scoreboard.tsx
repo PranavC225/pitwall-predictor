@@ -10,6 +10,7 @@ import {
   YAxis,
 } from "recharts";
 import { z } from "zod";
+import { Backtest2026 } from "@/components/backtest-2026";
 import { EmptyState } from "@/components/page-bits";
 import { RouteNotFound } from "@/components/route-states";
 import { pad2, scoringStarts } from "@/lib/format";
@@ -356,6 +357,8 @@ function ScoreboardPage() {
           </section>
         </>
       )}
+
+      <Backtest2026 stage={stage} stageLabel={STAGE_LABEL[stage]} outcome={metric} />
     </div>
   );
 }

@@ -27,7 +27,9 @@ Uniform odds (1/N win, 3/N podium) score 0.0434 and 0.1178.
 
 - **Before qualifying, the model beats the championship order on podium odds.** It is slightly worse on win odds: its win Brier is 0.0371 against 0.0364 pre-season. Win log-loss is about even, at 0.1245 against 0.1253.
 - **After qualifying, it ties the grid.** It is a little better on win odds and a little worse on podium odds. Once the grid is known, the model adds almost nothing to it.
-- **LightGBM, run as a comparison with the same features, scored better on 2026 at every stage.** For example, its pre-season podium Brier is 0.0793. The logistic regression was fixed as the default on the development seasons before 2026 was scored, so it stays the default.
+- **LightGBM, run as a comparison with the same features, scored better on 2026 at every stage.** For example, its pre-season podium Brier is 0.0793. The logistic regression scored better on the development seasons (2023–2025), so it stays the default. Both had been scored on 2026 once before that comparison was made.
+
+The scoreboard page shows these numbers under "Tested on the 2026 season", apart from the live 2027 scores.
 
 The report also covers the protocol, calibration, season openers, feature coverage, the feature rounds tried and the leakage checks.
 
