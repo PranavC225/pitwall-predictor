@@ -335,6 +335,9 @@ describe("a past race simulated", () => {
   });
 });
 
+// The seasons whose files were all looked at by hand. A later race comes in by itself after its weekend: a flaw in its
+// source data must not keep the whole site from being built, so only what would break the page is checked for it.
+const LOOKED_AT = [2023, 2024, 2025, 2026];
 // Metres in one second. The fastest cars reach about 103 m/s (370 km/h); the profile's noise adds up to 12 for a second.
 const TOP_SPEED = 120;
 // The stopped time is cut from the clock at one moment for all cars, which makes a few laps beside a cut too short.
@@ -349,10 +352,12 @@ const SHORT_LAPS: Record<string, string[]> = {
 };
 
 describe("the races in data/replay", () => {
-  it("are the ones in the index, 2023 to 2026, with the source and its licence", () => {
+  it("are the ones in the index, from 2023 on, with the source and its licence", () => {
     const files = readdirSync(dir).filter((f) => f !== "index.json");
     expect(files.sort()).toEqual(index.races.map((r) => `${raceKey(r)}.json`).sort());
-    expect(new Set(index.races.map((r) => r.season))).toEqual(new Set([2023, 2024, 2025, 2026]));
+    expect([...new Set(index.races.map((r) => r.season))]).toEqual(
+      expect.arrayContaining(LOOKED_AT),
+    );
     expect(index.licence).toBe("CC BY-NC-SA 4.0");
     for (const f of files) {
       const race = read<ReplayRace>(`data/replay/${f}`);
@@ -391,6 +396,7 @@ describe("the races in data/replay", () => {
         seen.set(car.code, progress);
       }
     }
+    if (!LOOKED_AT.includes(race.season)) return;
     expect([...tooFast].sort()).toEqual(SHORT_LAPS[key] ?? []);
     // The front of the grid leads the start, not a car in the pit lane (listed as grid 0).
     const started = race.cars.filter((c) => c.times.length > 0 && c.grid > 0);

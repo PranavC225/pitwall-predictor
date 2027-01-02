@@ -4,13 +4,16 @@ import json
 
 import numpy as np
 import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 from pitwall_collect.tables import write_parquet
 
 from pitwall_model import quali_export as qx
+from pitwall_model.publish import NotOutYet
 
 from . import synthetic
-from .test_replay_export import iso, lap_on, outline
+from .test_replay_export import DAY_AFTER, TWO_DAYS_AFTER, iso, lap_on, outline, rounds, store, stored
 
 RACE = '2025-03-alpha'
 KEYS = {'race_id': RACE, 'season': 2025, 'round': 3, 'session_key': 31}
@@ -65,7 +68,7 @@ LAPS = {1: (90.0, None), 2: (91.8, None), 3: (92.7, None), 4: (93.6, 'stale'), 5
         7: (96.3, 'gap'), 8: (97.2, None)}
 
 
-def session(out, laps=LAPS, blank: tuple[int, ...] = ()) -> None:
+def session(out, laps=LAPS, blank: tuple[int, ...] = (), no_sector_3: tuple[int, ...] = ()) -> None:
     """One qualifying lap per car round the test outline, all along the same line, each slower than the last."""
     folder, part = out / 'parquet', '2025-03.parquet'
 
@@ -93,7 +96,8 @@ def session(out, laps=LAPS, blank: tuple[int, ...] = ()) -> None:
             location.append({**own, 'date': iso(START + s), 'x': float(where[i, 0]), 'y': float(where[i, 1])})
         timing.append({'driver_number': number, 'lap_number': 5, 'date_start': iso(START), 'lap_duration': duration,
                        'duration_sector_1': duration * 0.3, 'duration_sector_2': duration * 0.4,
-                       'duration_sector_3': duration * 0.3, 'is_pit_out_lap': False})
+                       'duration_sector_3': None if number in no_sector_3 else duration * 0.3,
+                       'is_pit_out_lap': False})
     write('openf1_telemetry/car_data', car)
     write('openf1_telemetry/location', location)
     write('openf1/laps', timing)
@@ -194,6 +198,17 @@ def test_a_lap_the_telemetry_cannot_place_is_left_out_with_the_reason(doc):
         {'code': 'D7', 'name': 'Driver 7', 'reason': 'samples'}, {'code': 'D9', 'name': 'Driver 9', 'reason': 'none'}]
 
 
+def test_a_lap_without_all_its_sector_times_is_left_out(places):
+    data, tracks, quali = places
+    session(data, no_sector_3=(1,))
+    qx.export(data, tracks, quali, seasons=[2025])
+    text = (quali / '2025-03.json').read_text()
+    assert 'NaN' not in text  # not JSON: the page could not read the file
+    doc = json.loads(text)
+    assert [lap['code'] for lap in doc['laps']][:2] == ['D2', 'D3']
+    assert {'code': 'D1', 'name': 'Driver 1', 'reason': 'sectors'} in doc['left_out']
+
+
 def test_the_index_lists_the_sessions_and_those_without_telemetry(places):
     data, tracks, quali = places
     session(data)
@@ -224,3 +239,57 @@ def test_a_grid_step_of_one_metre_places_the_same_lap_as_the_default():
     coarse, _ = telemetry.project(trace, telemetry.reference_grid(trace))
     assert np.abs(fine - trace['dist_m']).max() <= 1.0
     assert np.abs(fine - coarse).max() <= 5.0
+
+
+def no_lap_for_driver_9(data) -> None:
+    """Driver 9 has an official time but no lap in the timing data; this takes the official time away too."""
+    path = data / 'parquet' / 'jolpica' / 'qualifying' / '2025-03.parquet'
+    table, schema = pd.read_parquet(path), pq.read_schema(path)
+    table.loc[table['driver_number'].astype(int) == 9, ['q1', 'q2', 'q3']] = None
+    pq.write_table(pa.Table.from_pandas(table, schema=schema, preserve_index=False), path)
+
+
+def test_one_session_is_written_and_every_other_line_stays(places):
+    data, tracks, quali = places
+    session(data)
+    store(quali, races=[(2024, 5, 'x'), (2026, 1, 'x')], left_out=[(2025, 1, 'track')])
+    before = stored(quali)
+    qx.export(data, tracks, quali, [2025], only=(2025, 3), today=TWO_DAYS_AFTER)
+    after = stored(quali)
+    assert rounds(after['races']) == [(2024, 5), (2025, 3), (2026, 1)]
+    assert [after['races'][0], after['races'][2]] == before['races'] and after['left_out'] == before['left_out']
+
+
+def test_a_session_without_telemetry_is_not_out_yet_until_two_days_after_the_race(places):
+    data, tracks, quali = places
+    assert not (data / 'parquet' / 'openf1_telemetry').exists()
+    with pytest.raises(NotOutYet):
+        qx.export(data, tracks, quali, [2025], only=(2025, 3), today=DAY_AFTER)
+    assert not list(quali.glob('*'))
+    qx.export(data, tracks, quali, [2025], only=(2025, 3), today=TWO_DAYS_AFTER)
+    assert stored(quali)['left_out'] == [{'season': 2025, 'round': 3, 'name': 'alpha GP', 'reason': 'telemetry'}]
+
+
+def test_a_session_still_short_of_a_timed_drivers_lap_is_not_out_yet(places):
+    data, tracks, quali = places
+    session(data)
+    with pytest.raises(NotOutYet, match='D9'):
+        qx.export(data, tracks, quali, [2025], only=(2025, 3), today=DAY_AFTER)
+    qx.export(data, tracks, quali, [2025], only=(2025, 3), today=TWO_DAYS_AFTER)
+    assert {'code': 'D9', 'name': 'Driver 9', 'reason': 'none'} in json.loads(
+        (quali / '2025-03.json').read_text())['left_out']
+
+
+def test_a_driver_who_set_no_time_does_not_hold_the_session_up(places):
+    data, tracks, quali = places
+    session(data)
+    no_lap_for_driver_9(data)
+    qx.export(data, tracks, quali, [2025], only=(2025, 3), today=DAY_AFTER)
+    assert rounds(stored(quali)['races']) == [(2025, 3)]
+
+
+def test_main_ends_with_75_when_the_session_is_not_out_yet(places):
+    data, tracks, quali = places
+    args = ['--data', str(data), '--tracks', str(tracks), '--out', str(quali), '--season', '2025', '--round', '3']
+    assert qx.main([*args, '--today', '2025-03-31']) == 75
+    assert qx.main([*args, '--today', '2025-04-01']) == 0

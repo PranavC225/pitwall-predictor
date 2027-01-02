@@ -6,14 +6,17 @@ and brake samples and the place on the lap of each one. The laps are the ones Ph
 Place: a lap is matched to the session's fastest usable lap by position (telemetry.project), so the same distance is
 the same place on the track for every driver. A lap is checked before it is shown: its positions have to go once round
 the circuit without standing still or jumping, and its sector times have to end where the other laps' sectors end.
+
+    python -m pitwall_model quali-export                         all sessions there is data for
+    python -m pitwall_model quali-export --season S --round N    one, after its day (scripts/weekend/quali-laps.sh)
 """
 
 from __future__ import annotations
 
 import argparse
-import json
 import os
 from collections.abc import Callable
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -22,9 +25,22 @@ import pandas as pd
 from pitwall_collect.history import read_folder
 
 from . import features, telemetry
-from .replay_export import LICENCE, SOURCE, _tables, circuit_slugs, fit_track, outline
+from .publish import NOT_OUT_YET, NotOutYet
+from .replay_export import (
+    FRESH,
+    LICENCE,
+    SEASONS,
+    SOURCE,
+    _tables,
+    circuit_slugs,
+    fit_track,
+    named_races,
+    outline,
+    read_args,
+    wanted_races,
+    write_files,
+)
 
-SEASONS = [2023, 2024, 2025, 2026]
 # OpenF1 sends 104 for throttle and brake while the car's feed is stale; the speed stands still then too.
 STALE_ABOVE = 100
 GRID_STEP_M = 1.0
@@ -188,7 +204,7 @@ def session_doc(rows: Callable[[str, str], pd.DataFrame], meta: dict[tuple[int, 
 
     shown = []
     for number, lap in laps.items():
-        if not agree[number]:
+        if not agree[number] or np.isnan(lap['sectors']).any():
             reasons[number] = 'sectors'
             continue
         if misplaced(*lap['trace'][['t', 'd', 'speed']].to_numpy().T):
@@ -217,31 +233,38 @@ def lap_facts(out: Path) -> dict[tuple[int, int], Row]:
     """Per (session, car number): the tyre compound and whether race control deleted the lap's time."""
     car = features._pandas(read_folder(out / 'parquet' / 'openf1_telemetry' / 'car_data'), telemetry.CAR_COLUMNS)
     laps = car[car['session_name'] == 'Qualifying'].drop_duplicates(['session_key', 'driver_number'])
+    if laps.empty:
+        return {}
     return {(int(r['session_key']), int(r['driver_number'])): r
             for r in telemetry.lap_meta(out, laps).to_dict('records')}
 
 
-def export(out: Path, tracks: Path, quali: Path, seasons: list[int]) -> None:
+def still_to_come(rows: Callable[[str, str], pd.DataFrame], race: Row, doc: Row) -> list[str]:
+    """The codes of the drivers with an official time but no timed lap in OpenF1's data."""
+    official = rows('jolpica/qualifying', race['race_id'])
+    timed = set(official.loc[official[['q1', 'q2', 'q3']].notna().any(axis=1), 'driver_code'])
+    return [lap['code'] for lap in doc['left_out'] if lap['reason'] == 'none' and lap['code'] in timed]
+
+
+def export(out: Path, tracks: Path, quali: Path, seasons: list[int], *, only: tuple[int, int] | None = None,
+           today: date | None = None) -> None:
+    """only: (season, round) of the one session to write."""
     rows, meta = _tables(out, WANTED), lap_facts(out)
-    races = features.list_races(out)
-    quali.mkdir(parents=True, exist_ok=True)
-    shown, left_out = [], []
-    for race in races[races['season'].isin(seasons)].to_dict('records'):
-        race['name'] = rows('jolpica/races', race['race_id'])['race_name'].iloc[0]
-        which = {'season': int(race['season']), 'round': int(race['round']), 'name': race['name']}
+    today = today or datetime.now(UTC).date()
+
+    def make(race: Row) -> Row | str:
         doc = session_doc(rows, meta, race, tracks)
         if isinstance(doc, str):
-            left_out.append({**which, 'reason': doc})
-            print(f"{race['race_id']}: left out ({doc})")
-            continue
-        path = quali / f"{doc['season']}-{doc['round']:02d}.json"
-        path.write_text(json.dumps(doc, separators=(',', ':'), ensure_ascii=False) + '\n')
-        shown.append({**which, 'circuit': doc['circuit'], 'date': doc['date']})
+            return doc
+        missing = still_to_come(rows, race, doc)
+        if missing and today < date.fromisoformat(race['date']) + FRESH:
+            raise NotOutYet(f"{race['race_id']}: no timed lap yet for {', '.join(missing)}")
         without = ', '.join(f"{lap['code']} {lap['reason']}" for lap in doc['left_out'])
-        print(f"{race['race_id']}: {len(doc['laps'])} laps, {path.stat().st_size / 1000:.0f} kB"
-              + (f' (without {without})' if without else ''))
-    index = {'source': SOURCE, 'licence': LICENCE, 'races': shown, 'left_out': left_out}
-    (quali / 'index.json').write_text(json.dumps(index, indent=1, ensure_ascii=False) + '\n')
+        print(f"{race['race_id']}: {len(doc['laps'])} laps" + (f' (without {without})' if without else ''))
+        return doc
+
+    write_files(quali, wanted_races(named_races(out, rows, seasons), only), make,
+                lambda doc: {'circuit': doc['circuit'], 'date': doc['date']}, only=only, today=today)
 
 
 def main(argv: list[str]) -> int:
@@ -249,6 +272,10 @@ def main(argv: list[str]) -> int:
     parser.add_argument('--data', type=Path, default=Path(os.environ.get('PITWALL_DATA', 'data')))
     parser.add_argument('--tracks', type=Path, default=Path(os.environ.get('PITWALL_TRACKS', 'tracks')))
     parser.add_argument('--out', type=Path, default=Path(os.environ.get('PITWALL_QUALI', 'quali')))
-    args = parser.parse_args(argv)
-    export(args.data, args.tracks, args.out, SEASONS)
+    args = read_args(parser, argv)
+    try:
+        export(args.data, args.tracks, args.out, SEASONS, only=args.only, today=args.today)
+    except NotOutYet as error:
+        print(f'{error}; nothing was written')
+        return NOT_OUT_YET
     return 0

@@ -151,7 +151,7 @@ describe("due", () => {
   it("does the round before first, and the odds in the order they are made", () => {
     const now = after(fourth.qualifying, 2);
     const jobs = ["race_week 4", "post_quali 4", "weather 4", "news 4", "outlook 3"];
-    expect(at(now, THREE)).toEqual(jobs);
+    expect(at(now, THREE)).toEqual([...jobs, "quali_laps 4"]);
     expect(at(now)[0]).toBe("results 1");
   });
 });
@@ -292,7 +292,7 @@ describe("the odds of the later races", () => {
     const all = [...THREE, ...made(from(4))];
     expect(later(evening, all)).toEqual([]);
     const today = { "results 3": evening, "news 3": after(third.race, -1) };
-    expect(at(evening, all, today)).toEqual([]);
+    expect(at(evening, all, today)).toEqual(["quali_laps 3", "replay 3"]);
     const without = all.filter((s) => s !== "outlook 5");
     expect(later(evening, without)).toEqual([5]);
     expect(of("outlook", at(evening, without))).toEqual(["outlook 3"]);
@@ -323,15 +323,63 @@ describe("the odds of the later races", () => {
     expect(of("practice", at(after(fourth.practice, 6), stored))).toEqual([]);
   });
 
-  it("come after every other job", () => {
+  it("come after every other job but the pages' files", () => {
     const jobs = at(after(fourth.race, -5 * 24), THREE);
     expect(jobs).toContain("race_week 4");
-    expect(jobs.at(-1)).toBe("outlook 3");
+    expect(jobs.filter((job) => !/^(quali_laps|replay) /.test(job)).at(-1)).toBe("outlook 3");
+    expect(at(evening, THREE).slice(-3)).toEqual(["outlook 3", "quali_laps 3", "replay 3"]);
   });
 
   it("are not due after the last race", () => {
     const last = rounds.at(-1)!;
     expect(later(after(last.race, 5), [...THREE, `results ${last.round}`])).toEqual([]);
+  });
+});
+
+// docs/work/PRA-72-replay-after-race.md, AC-1 to AC-3.
+describe("the files of the qualifying and the replay page", () => {
+  const laps = (now: Date, stored: string[] = []) => of("quali_laps", at(now, stored));
+  const replay = (now: Date, stored: string[] = [], runs: Record<string, Date> = {}) =>
+    of("replay", at(now, stored, runs));
+
+  it("have the qualifying laps due two hours after qualifying, until the page has the round", () => {
+    expect(laps(after(first.qualifying, 1.9))).toEqual([]);
+    expect(laps(after(first.qualifying, 2))).toEqual(["quali_laps 1"]);
+    expect(laps(after(first.race, 5), ["results 1"])).toEqual(["quali_laps 1"]);
+    expect(laps(after(first.qualifying, 2), ["quali_laps 1"])).toEqual([]);
+  });
+
+  it("have the replay due once the result is stored, until the page has the round", () => {
+    expect(replay(after(first.race, 5))).toEqual([]);
+    expect(replay(after(first.race, 5), ["results 1"])).toEqual(["replay 1"]);
+    expect(replay(after(first.race, 5), ["results 1", "replay 1"])).toEqual([]);
+  });
+
+  it("have the replay due again after each later look at the result", () => {
+    const stored = ["results 1", "replay 1"];
+    const runs = { "results 1": after(first.race, 5), "replay 1": after(first.race, 5.5) };
+    expect(replay(after(first.race, 20), stored, runs)).toEqual([]);
+    const again = { ...runs, "results 1": after(first.race, 19) };
+    expect(replay(after(first.race, 20), stored, again)).toEqual(["replay 1"]);
+  });
+
+  it("are not due any more once the last look at the result is over", () => {
+    const pages = (hours: number) => {
+      const now = after(first.race, hours);
+      return [...laps(now, ["results 1"]), ...replay(now, ["results 1"])];
+    };
+    expect(pages(83.9)).toEqual(["quali_laps 1", "replay 1"]);
+    expect(pages(84)).toEqual([]);
+  });
+
+  it("come after every other job, oldest round first", () => {
+    // Two races a day apart, as no season has them: round 1's files are still due at round 2's qualifying.
+    const season = [first, { ...second, race: after(first.race, 24).toISOString() }];
+    const stored = ["results 1", "results 2"];
+    const jobs = at(after(first.race, 30), stored, {}, season);
+    const pages = ["quali_laps 1", "replay 1", "replay 2"];
+    expect(jobs.slice(-3)).toEqual(pages);
+    expect(jobs.filter((job) => /^(quali_laps|replay) /.test(job))).toEqual(pages);
   });
 });
 
@@ -450,10 +498,32 @@ describe("due.ts", () => {
     expect([status, stdout, stderr]).toEqual([0, later, ""]);
     const upToDate = folder("jolpica", { ...results, ...made(mark) });
     expect(upToDate(["--outlook", ...now], {}).stdout).toBe("");
-    expect(upToDate(now, {}).stdout).toBe("results 3\n");
+    expect(upToDate(now, {}).stdout).toBe("results 3\nquali_laps 3\nreplay 3\n");
     const corrected = folder("jolpica", { ...results, ...made("0123456789abcdef") });
     expect(corrected(["--outlook", ...now], {}).stdout).toBe(later);
-    expect(corrected(now, {}).stdout).toBe("results 3\noutlook 3\n");
+    expect(corrected(now, {}).stdout).toBe("results 3\noutlook 3\nquali_laps 3\nreplay 3\n");
+  });
+
+  it("asks for a page's file until this season's round is in the page's index, shown or left out", () => {
+    const index = (races: object[], left_out: object[] = []) => JSON.stringify({ races, left_out });
+    const pages = (quali: string, replay: string) => {
+      const run = folder("jolpica", {
+        "data/weekends/2027-01/results.json": "{}",
+        "public/data/quali/index.json": quali,
+        "data/replay/index.json": replay,
+      });
+      const { status, stdout } = run(["--now", after(first.race, 5).toISOString()], {});
+      expect(status).toBe(0);
+      return stdout.split("\n").filter((line) => /^(quali_laps|replay) /.test(line));
+    };
+    const ours = { season: 2027, round: 1 };
+    const others = [
+      { season: 2026, round: 1 },
+      { season: 2027, round: 2 },
+    ];
+    expect(pages(index(others), index(others))).toEqual(["quali_laps 1", "replay 1"]);
+    expect(pages(index([ours]), index(others))).toEqual(["replay 1"]);
+    expect(pages(index(others), index(others, [ours]))).toEqual(["quali_laps 1"]);
   });
 
   it("warns when the start of a race it works for is an estimate", () => {

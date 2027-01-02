@@ -12,6 +12,7 @@ import {
   parseRuns,
   withoutOdds,
   type DueInput,
+  type Job,
 } from "../../src/lib/data/due";
 import { parseSchedule } from "../../src/lib/data/schedule";
 import { newsConfig } from "../../src/lib/data/weekend-news";
@@ -22,6 +23,20 @@ import { main, readDue, SEASON } from "./run";
 /** auto.sh writes this one. */
 const RUNS = ".weekend-runs.local";
 
+/** The pages' files lie in folders of their own, each with an index of the rounds it shows and leaves out. */
+const PAGE_INDEX: Partial<Record<Job, string>> = {
+  quali_laps: "public/data/quali/index.json",
+  replay: "data/replay/index.json",
+};
+type PageIndex = Record<"races" | "left_out", { season: number; round: number }[]>;
+
+/** This season's rounds in a page's index. */
+function listed(file: string): Set<number> {
+  if (!existsSync(file)) return new Set();
+  const { races, left_out }: PageIndex = JSON.parse(readFileSync(file, "utf8"));
+  return new Set([...races, ...left_out].filter((r) => r.season === SEASON).map((r) => r.round));
+}
+
 const ROUNDS = { late: withoutOdds, outlook: outlookRounds, awaited: awaitedResults };
 
 const { now, which } = readDue("due.ts [--late | --outlook | --awaited] [--now TIME]");
@@ -31,7 +46,10 @@ await main(() => {
   const weekends = readWeekendFolders(STORE_PATHS.weekends);
   const mark = resultsMark(weekends);
   const folders = new Map(weekends.map(({ dir, files }) => [dir, files]));
+  const pages = new Map(Object.entries(PAGE_INDEX).map(([job, file]) => [job, listed(file)]));
   const stored: DueInput["stored"] = (job, round) => {
+    const page = pages.get(job);
+    if (page) return page.has(round);
     const files = folders.get(weekendDir(SEASON, round)) ?? {};
     return job === "outlook" ? madeFrom(files[job]) === mark : job in files;
   };

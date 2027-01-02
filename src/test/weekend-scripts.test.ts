@@ -221,7 +221,7 @@ describe("after-result.sh", () => {
     onTheSite("02");
     const collector = run("after-result.sh", ["--round", "2"], LATER);
     expect(collector.status).toBe(75);
-    expect(collector.stderr).toMatch(/no odds without round 2/);
+    expect(collector.stderr).toMatch(/nothing is made without round 2/);
     expect(collector.commands).toEqual([COLLECT]);
   });
 
@@ -240,6 +240,120 @@ describe("after-result.sh", () => {
   it("is not for the Lovable app", () => {
     withEnv();
     const { status, commands } = run("after-result.sh", ["--round", "1", "--lovable"], LATER);
+    expect(status).toBe(2);
+    expect(commands).toEqual([]);
+  });
+});
+
+describe("quali-laps.sh", () => {
+  const LAPS = "f1-collector: python -m pitwall_collect telemetry --season 2027";
+  const EXPORT = `${MODEL} quali-export --season 2027`;
+
+  it("collects the round before its race and the laps, then makes the qualifying page's file", () => {
+    const { status, commands } = run("quali-laps.sh", ["--round", "2"]);
+    expect(commands).toEqual([
+      `${COLLECT} --round 2 --before-race --refresh`,
+      `${LAPS} --round 2 --refresh`,
+      `${EXPORT} --round 2`,
+    ]);
+    expect(status).toBe(0);
+  });
+
+  it.each([
+    ["the site", onTheSite],
+    ["the collector", collected],
+  ])("keeps the result that %s has", (_, hold) => {
+    hold("02");
+    const { commands } = run("quali-laps.sh", ["--round", "2"]);
+    expect(commands[0]).toBe(`${COLLECT} --round 2 --refresh`);
+    expect(commands).toHaveLength(3);
+  });
+
+  it("passes the day of --now on", () => {
+    const { commands } = run("quali-laps.sh", ["--round", "2", "--now", "2027-03-20T20:00:00Z"]);
+    expect(commands.at(-1)).toBe(`${EXPORT} --round 2 --today 2027-03-20`);
+  });
+
+  it.each([
+    ["--before-race", 1],
+    ["quali-export", 3],
+  ])("exits 75 while %s says that not all is out yet", (command, steps) => {
+    const { status, commands } = run("quali-laps.sh", ["--round", "2"], {
+      FAIL_ON: command,
+      FAIL_WITH: "75",
+    });
+    expect(status).toBe(75);
+    expect(commands).toHaveLength(steps);
+  });
+
+  it("stops when the laps cannot be collected", () => {
+    const { status, commands } = run("quali-laps.sh", ["--round", "2"], {
+      FAIL_ON: "telemetry",
+      FAIL_WITH: "1",
+    });
+    expect(status).toBe(1);
+    expect(commands).toHaveLength(2);
+  });
+});
+
+describe("replay.sh", () => {
+  const EXPORT = `${MODEL} replay-export --season 2027`;
+
+  it("collects the race again and those before it, then makes the replay page's file", () => {
+    collected("01");
+    onTheSite("01");
+    const { status, commands } = run("replay.sh", ["--round", "1"]);
+    expect(commands).toEqual([`${COLLECT} --round 1 --refresh`, COLLECT, `${EXPORT} --round 1`]);
+    expect(status).toBe(0);
+  });
+
+  it("passes the day of --now on", () => {
+    collected("01");
+    onTheSite("01");
+    const { commands } = run("replay.sh", ["--round", "1", "--now", "2027-03-15T06:00:00Z"]);
+    expect(commands.slice(1)).toEqual([
+      `${COLLECT} --today 2027-03-15`,
+      `${EXPORT} --round 1 --today 2027-03-15`,
+    ]);
+  });
+
+  it("exits 75 while the site has no result of the race", () => {
+    const { status, stderr, commands } = run("replay.sh", ["--round", "1"]);
+    expect(status).toBe(75);
+    expect(stderr).toMatch(/the site has no result of round 1/);
+    expect(commands).toEqual([]);
+  });
+
+  it("exits 75 while the race has no laps yet", () => {
+    collected("01");
+    onTheSite("01");
+    const env = { FAIL_ON: "replay-export", FAIL_WITH: "75" };
+    const { status, commands } = run("replay.sh", ["--round", "1"], env);
+    expect(status).toBe(75);
+    expect(commands).toHaveLength(3);
+  });
+});
+
+describe.each([
+  ["quali-laps.sh", "public/data/quali/2027-01.json"],
+  ["replay.sh", "data/replay/2027-01.json"],
+])("%s", (script, file) => {
+  beforeEach(() => {
+    collected("01");
+    onTheSite("01");
+  });
+
+  it("makes no file on a dry run, and says which one it would make", () => {
+    const { status, stdout, commands } = run(script, ["--round", "1", "--dry-run"]);
+    expect(stdout).toContain(file);
+    expect(commands.filter((c) => c.startsWith("f1-model"))).toEqual([]);
+    expect(commands).not.toEqual([]);
+    expect(status).toBe(0);
+  });
+
+  it("is not for the Lovable app", () => {
+    withEnv();
+    const { status, commands } = run(script, ["--round", "1", "--lovable"]);
     expect(status).toBe(2);
     expect(commands).toEqual([]);
   });
@@ -290,7 +404,7 @@ describe("a race that the site has and the collector does not", () => {
       collected("02");
       const { status, stderr, commands } = run(script, ["--round", "3"]);
       expect(status).toBe(75);
-      expect(stderr).toMatch(/no odds without round 1: the site has its result/);
+      expect(stderr).toMatch(/nothing is made without round 1: the site has its result/);
       expect(commands).toEqual([COLLECT]);
     },
   );

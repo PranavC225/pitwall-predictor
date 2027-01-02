@@ -9,8 +9,12 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 NOT_OUT_YET=75
 
 # All that the jobs change in the repository, and so all that is ever committed.
-FILES=(data/weekends data/schedule data/sim public/data)
+FILES=(data/weekends data/schedule data/sim data/replay public/data)
 OTHER_FILES=(. "${FILES[@]/#/:(exclude)}")
+
+# The jobs for the replay and qualifying pages. They collect for minutes, so they come last and may take only so long.
+PAGE_JOBS='^(quali_laps|replay) '
+PAGE_LIMIT=30m
 
 # Notes of this script, which git ignores:
 LOCK=.weekend-lock.local
@@ -26,8 +30,8 @@ MADE_BY="Made-by: scripts/weekend/auto.sh"
 usage() {
   cat >&2 <<END
 usage: $(basename "$0") [--dry-run | --no-push] [--now TIME]
-  Does what is due now for the static site, then tests, commits and pushes data/weekends/, data/schedule/, data/sim/
-  and public/data/. Needs a clean main branch.
+  Does what is due now for the static site, then tests, commits and pushes data/weekends/, data/schedule/, data/sim/,
+  data/replay/ and public/data/. Needs a clean main branch.
   --dry-run  only say what is due
   --no-push  do it and run the tests, but leave the files uncommitted; works on any branch
   --now      act as if it were TIME, such as 2027-03-13T18:00:00Z; only with one of the two above
@@ -51,16 +55,32 @@ run_job() {  # run_job JOB ROUND
     post_quali) bash scripts/weekend/after-quali.sh "${options[@]}" ;;
     results) bash scripts/weekend/after-race.sh "${options[@]}" ;;
     outlook) bash scripts/weekend/after-result.sh "${options[@]}" ;;
+    quali_laps) timeout -k 60 "$PAGE_LIMIT" bash scripts/weekend/quali-laps.sh "${options[@]}" ;;
+    replay) timeout -k 60 "$PAGE_LIMIT" bash scripts/weekend/replay.sh "${options[@]}" ;;
     weather | news) in_app bun "scripts/weekend/$1.ts" "${options[@]}" ;;
     *) complain "unknown job: $1"; return 1 ;;
   esac
 }
 
-# Does every job in the list once, then those that became due on the way: a result makes the next race's odds due.
-do_jobs() {  # do_jobs LIST
-  local list="$1" line job round code started before todo tried=("")
+page_folder() {  # page_folder JOB: the folder of the page that the job makes files for, or nothing
+  case "$1" in
+    quali_laps) echo public/data/quali ;;
+    replay) echo data/replay ;;
+  esac
+}
+
+put_back() {  # put_back FOLDER: as it was committed
+  if [[ -n "$(git ls-files -- "$1")" ]]; then git restore -q -- "$1" || return 1; fi
+  git clean -fdq -- "$1"
+}
+
+# Does every job of one kind in $LIST once, then those that became due on the way: a result makes the next race's odds
+# due. $LIST is then what is due after the last of them.
+do_jobs() {  # do_jobs page|other
+  local line job round code started before folder todo tried=("") kind=(-E)
+  if [[ "$1" == other ]]; then kind=(-vE); fi
   while true; do
-    mapfile -t todo < <(grep -vxF -f <(printf '%s\n' "${tried[@]}") <<<"$list")
+    mapfile -t todo < <(grep "${kind[@]}" "$PAGE_JOBS" <<<"$LIST" | grep -vxF -f <(printf '%s\n' "${tried[@]}"))
     (( ${#todo[@]} )) || return 0
     for line in "${todo[@]}"; do
       read -r job round <<<"$line"
@@ -70,7 +90,12 @@ do_jobs() {  # do_jobs LIST
       # The start, not the end: a session that ends while the job runs is not in what the job made.
       started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
       before="$(made_files)"
+      folder="$(page_folder "$job")"
+      # What somebody else changed there is not put back.
+      if [[ -n "$folder" && -n "$(changed "$folder")" ]]; then folder=""; fi
       run_job "$job" "$round" || code=$?
+      # A race's file without its line in the page's index fails the tests.
+      if [[ "$code" != 0 && -n "$folder" ]]; then put_back "$folder" || FAILED=true; fi
       # Before anything else: files that a run left without this note are not published.
       if $PUSH; then made_files >"$MADE"; fi
       case "$code" in
@@ -91,7 +116,7 @@ do_jobs() {  # do_jobs LIST
         *) complain "$job for round $round failed (exit $code)"; FAILED=true ;;
       esac
     done
-    list="$(whats_due)" || { complain "could not work out what is due"; FAILED=true; return 0; }
+    LIST="$(whats_due)" || { complain "could not work out what is due"; FAILED=true; return 0; }
   done
 }
 
@@ -227,10 +252,21 @@ publish() {
       return 1
     fi
     echo "pushed; the site follows when the pages workflow is done"
+    # Now, and not at the end: the files of the replay and qualifying pages can take an hour more.
+    if [[ -n "${AFTER_PUSH:-}" ]]; then bash -c "$AFTER_PUSH" || complain "this failed: $AFTER_PUSH"; fi
   else
     echo "no file changed"
   fi
   rm -f "$UNFINISHED" "$MADE" "$UNPUSHED"
+}
+
+# Their commit would keep the next odds back. Only when nothing else goes with it: otherwise all stays as it is.
+drop_page_files() {  # drop_page_files LINES: how many lines RUNS had before these jobs
+  if [[ -n "$(changed "${FILES[@]}")" ]]; then return 1; fi
+  main_is_free && only_our_commits HEAD && git reset -q --keep origin/main || return 1
+  sed -i "$(($1 + 1)),\$d" "$RUNS"
+  rm -f "$UNPUSHED"
+  complain "so the files of the replay and qualifying pages are dropped; a later run makes them again"
 }
 
 # A function, so that bash has read all of this file before the sync can change it.
@@ -253,15 +289,14 @@ main() {
     flock -n 9 || { echo "another run is going"; exit 0; }
     if $PUSH; then undo_stopped_rebase || exit 1; fi
   fi
-  local list
-  list="$(whats_due)" || { complain "could not work out what is due"; exit 1; }
-  if $DRY || [[ -z "$list" && ! ( $PUSH == true && ( -e "$UNFINISHED" || -e "$UNPUSHED" ) ) ]]; then
-    echo "${list:-nothing is due}"
+  LIST="$(whats_due)" || { complain "could not work out what is due"; exit 1; }
+  if $DRY || [[ -z "$LIST" && ! ( $PUSH == true && ( -e "$UNFINISHED" || -e "$UNPUSHED" ) ) ]]; then
+    echo "${LIST:-nothing is due}"
     exit 0
   fi
 
   if $PUSH; then main_is_free || exit 1; fi
-  local left
+  local left noted
   left="$(changed "${FILES[@]}")"
   # The notes speak for the files of that one run only.
   if [[ -z "$left" ]]; then rm -f "$UNFINISHED" "$MADE"; fi
@@ -274,13 +309,24 @@ main() {
     exit 1
   fi
 
-  do_jobs "$list"
+  do_jobs other
+  # The replay and qualifying pages can wait, the odds cannot: whatever these jobs do, the rest is pushed by then.
   if $PUSH; then
-    publish || FAILED=true
-  elif $DONE; then
-    step "the tests"
-    in_app bun run test || { complain "the tests fail with the new files"; FAILED=true; }
-    echo "The files are not committed: look at them with git diff."
+    if ! publish; then
+      FAILED=true
+    elif grep -qE "$PAGE_JOBS" <<<"$LIST"; then
+      touch "$UNFINISHED" "$MADE" "$RUNS"
+      noted="$(wc -l <"$RUNS")"
+      do_jobs page
+      publish || { FAILED=true; drop_page_files "$noted" || true; }
+    fi
+  else
+    do_jobs page
+    if $DONE; then
+      step "the tests"
+      in_app bun run test || { complain "the tests fail with the new files"; FAILED=true; }
+      echo "The files are not committed: look at them with git diff."
+    fi
   fi
 
   # Waiting for data is no failure, so nobody is told about it. Close to a race somebody has to know.

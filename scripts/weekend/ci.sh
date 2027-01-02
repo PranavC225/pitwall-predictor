@@ -4,6 +4,7 @@
 #   scripts/weekend/ci.sh news     ask the news model one question, to see that the key and the model's name are right
 #   scripts/weekend/ci.sh history  fetch the 2018-2026 data that the model needs from the private repository
 #   scripts/weekend/ci.sh run      do what is due, push it, deploy the site; output keep_notes=true when all is pushed
+#   scripts/weekend/ci.sh deploy   start the Pages workflow; auto.sh does this after each push of "run"
 # Only for GitHub Actions: it writes over .env.local. Anywhere else, run auto.sh.
 set -euo pipefail
 
@@ -65,11 +66,21 @@ history() {
   echo "The data of 2018-2026 is in actors/f1-collector/data."
 }
 
+# A push made with GITHUB_TOKEN starts no workflow. "run" looks in $DEPLOYED for the last commit that went on the site.
+deploy() {
+  local pushed
+  pushed="$(git rev-parse origin/main)"
+  three_times gh workflow run pages.yml --ref main || return 1
+  if [[ -n "${DEPLOYED:-}" ]]; then echo "$pushed" >"$DEPLOYED"; fi
+}
+
 run() {
   export GIT_AUTHOR_NAME="github-actions[bot]" GIT_COMMITTER_NAME="github-actions[bot]"
   export GIT_AUTHOR_EMAIL="41898282+github-actions[bot]@users.noreply.github.com"
   export GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
-  local before code=0 failed=false
+  local before now code=0 failed=false
+  DEPLOYED="$(mktemp)"
+  export DEPLOYED AFTER_PUSH="bash scripts/weekend/ci.sh deploy"
   before="$(git rev-parse origin/main)"
   bash "$AUTO" || code=$?
   case "$code" in
@@ -80,9 +91,9 @@ run() {
 
   # Whatever failed above, what is pushed goes on the site.
   git fetch -q origin main || true
-  if [[ "$(git rev-parse origin/main)" != "$before" ]]; then
-    # A push made with GITHUB_TOKEN starts no workflow.
-    three_times gh workflow run pages.yml --ref main || {
+  now="$(git rev-parse origin/main)"
+  if [[ "$now" != "$before" && "$now" != "$(<"$DEPLOYED")" ]]; then
+    deploy || {
       echo "::error::the new files are pushed, but the Pages workflow could not be started: start it by hand"
       failed=true
     }
@@ -103,6 +114,6 @@ export UID GID
 GID="$(id -g)"
 
 case "${1:-}" in
-  due | news | history | run) "$1" ;;
-  *) echo "usage: $0 due | news | history | run" >&2; exit 2 ;;
+  due | news | history | run | deploy) "$1" ;;
+  *) echo "usage: $0 due | news | history | run | deploy" >&2; exit 2 ;;
 esac
