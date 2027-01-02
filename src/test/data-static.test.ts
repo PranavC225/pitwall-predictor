@@ -308,8 +308,8 @@ describe("static backend on synthetic tables", () => {
     ]);
   });
 
-  it("names Open-Meteo as the source of a real forecast, not of placeholders", async () => {
-    const day = (session: string, is_sample: boolean) => ({
+  it("names Open-Meteo as the source of a forecast and of the usual weather, not of placeholders", async () => {
+    const day = (session: string, is_sample: boolean, is_climate?: true) => ({
       id: session,
       race_id: "r1",
       session,
@@ -319,14 +319,16 @@ describe("static backend on synthetic tables", () => {
       wind_kph: 10,
       humidity: 0.5,
       is_sample,
+      ...(is_climate && { is_climate }),
     });
-    const weather = [day("saturday", true), day("sunday", false)];
+    const weather = [day("friday", false, true), day("saturday", true), day("sunday", false)];
     const { weather: rows } = await createStaticBackend(
       fromTables({ circuits, races: [race("r1", 2027, 1)], weather }),
     ).race(1);
-    expect(rows.map((w) => [w.session, w.source])).toEqual([
-      ["saturday", undefined],
-      ["sunday", "open-meteo"],
+    expect(rows.map((w) => [w.session, w.source, w.is_climate])).toEqual([
+      ["friday", "open-meteo", true],
+      ["saturday", undefined, undefined],
+      ["sunday", "open-meteo", undefined],
     ]);
   });
 

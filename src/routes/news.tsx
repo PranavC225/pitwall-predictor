@@ -232,6 +232,7 @@ function TeamNews({ items, teams }: SectionProps) {
   const { team, type, kind } = Route.useSearch();
   const shown = filterNews(items, { team, type, kind });
   const filtered = [team, type, kind].some((choice) => choice !== undefined);
+  const samples = items.some((n) => n.is_sample);
   return (
     <>
       <SectionHeader
@@ -243,8 +244,8 @@ function TeamNews({ items, teams }: SectionProps) {
                 <span className="num text-foreground">{shown.length}</span> of{" "}
               </>
             )}
-            {count(items.length, "item")} ·{" "}
-            {count(shown.filter((n) => n.is_sample).length, "sample")}
+            {count(items.length, "item")}
+            {samples && <> · {count(shown.filter((n) => n.is_sample).length, "sample")}</>}
           </>
         }
       />
@@ -252,8 +253,9 @@ function TeamNews({ items, teams }: SectionProps) {
         Each item moves one rating of a driver or a team: its size says how far, and the confidence
         scales that down. The “With news” odds of a race use these, and several reports of one story
         count once. Bad news for one can help a rival: “Helps” names who gains, at most half as
-        much. Greyed-out items labelled “Sample” are made-up placeholders, not reporting; they never
-        count.
+        much.
+        {samples &&
+          " Greyed-out items labelled “Sample” are made-up placeholders, not reporting; they never count."}
       </p>
       {items.length > 0 && (
         <div className="mb-4 flex flex-wrap items-end gap-3">
@@ -272,15 +274,17 @@ function TeamNews({ items, teams }: SectionProps) {
               .sort()
               .map((type) => ({ value: type, label: typeLabel(type) }))}
           />
-          <FilterSelect
-            field="kind"
-            label="Real or sample"
-            all="Both"
-            options={[
-              { value: "real", label: "Real news" },
-              { value: "sample", label: "Samples" },
-            ]}
-          />
+          {samples && (
+            <FilterSelect
+              field="kind"
+              label="Real or sample"
+              all="Both"
+              options={[
+                { value: "real", label: "Real news" },
+                { value: "sample", label: "Samples" },
+              ]}
+            />
+          )}
           {filtered && shown.length > 0 && <ClearFilter />}
         </div>
       )}

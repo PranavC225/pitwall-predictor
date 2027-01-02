@@ -1,4 +1,5 @@
 import { Cloud, CloudRain, Thermometer, Wind } from "lucide-react";
+import { CLIMATE } from "@/lib/climate-years";
 import type { WeatherRow } from "@/lib/queries";
 
 const ORDER = ["friday", "saturday", "sunday"];
@@ -15,6 +16,7 @@ export function WeatherCard({
 }) {
   const rows = [...weather].sort((a, b) => ORDER.indexOf(a.session) - ORDER.indexOf(b.session));
   const sample = rows.some((r) => r.is_sample);
+  const climate = rows.some((r) => r.is_climate);
   const openMeteo = rows.some((r) => r.source === "open-meteo");
   return (
     <section className="panel p-4" aria-labelledby="weather-heading">
@@ -23,6 +25,7 @@ export function WeatherCard({
           Weather
         </h2>
         {sample && <span className="chip label-caps">Placeholder</span>}
+        {climate && <span className="chip label-caps">Usual weather</span>}
       </div>
       {rows.length === 0 ? (
         <p className="mt-3 text-sm text-muted-foreground">
@@ -48,12 +51,20 @@ export function WeatherCard({
                 <dl className="mt-2.5 space-y-1 text-[0.6875rem] text-muted-foreground">
                   <div className="flex items-center gap-1.5">
                     <Thermometer className="size-3 shrink-0" aria-hidden />
-                    <dt className="sr-only">Air and track temperature</dt>
+                    <dt className="sr-only">
+                      {r.is_climate ? "Air temperature" : "Air and track temperature"}
+                    </dt>
                     <dd className="num">
-                      <span className="whitespace-nowrap">{Math.round(r.air_temp_c)}° /</span>{" "}
-                      <span className="whitespace-nowrap">
-                        {r.track_temp_c === null ? "—" : `${Math.round(r.track_temp_c)}°`}
-                      </span>
+                      {r.is_climate ? (
+                        `${Math.round(r.air_temp_c)}°`
+                      ) : (
+                        <>
+                          <span className="whitespace-nowrap">{Math.round(r.air_temp_c)}° /</span>{" "}
+                          <span className="whitespace-nowrap">
+                            {r.track_temp_c === null ? "—" : `${Math.round(r.track_temp_c)}°`}
+                          </span>
+                        </>
+                      )}
                     </dd>
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -68,13 +79,23 @@ export function WeatherCard({
         </div>
       )}
       <p className="mt-3 text-xs text-muted-foreground">
-        {sample ? "Placeholder numbers, not a forecast. " : ""}
-        Rain chance, air / track temperature and wind. Typical rain chance at this circuit:{" "}
-        <span className="num text-foreground">{Math.round(climatology * 100)}%</span>.
+        {climate ? (
+          <>
+            Not a forecast: that comes about six days before the race. Rain chance, air temperature
+            and wind as they usually are at these hours, from the days within {CLIMATE.days} days of
+            each date in {CLIMATE.from}–{CLIMATE.to}.
+          </>
+        ) : (
+          <>
+            {sample ? "Placeholder numbers, not a forecast. " : ""}
+            Rain chance, air / track temperature and wind. Typical rain chance at this circuit:{" "}
+            <span className="num text-foreground">{Math.round(climatology * 100)}%</span>.
+          </>
+        )}
         {openMeteo && (
           <>
             {" "}
-            Forecast derived from{" "}
+            {climate ? "Derived" : "Forecast derived"} from{" "}
             <a className="underline hover:text-foreground" href="https://open-meteo.com/">
               Open-Meteo
             </a>{" "}

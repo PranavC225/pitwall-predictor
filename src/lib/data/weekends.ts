@@ -26,24 +26,25 @@ export const WEATHER_SESSIONS = ["friday", "saturday", "sunday"] as const;
 const time = z.iso.datetime({ offset: false });
 const fraction = z.number().min(0).max(1);
 
+export const weatherSessions = z
+  .array(
+    z.strictObject({
+      session: z.enum(WEATHER_SESSIONS),
+      rain_prob: fraction,
+      air_temp_c: z.number(),
+      track_temp_c: z.number().nullable(),
+      wind_kph: z.number().min(0),
+      humidity: fraction,
+    }),
+  )
+  .refine(
+    (s) => s.length === 3 && new Set(s.map((x) => x.session)).size === 3,
+    "must be friday, saturday and sunday, once each",
+  );
 const weatherFile = z.strictObject({
   fetched_at: time,
   source: z.string().min(1),
-  sessions: z
-    .array(
-      z.strictObject({
-        session: z.enum(WEATHER_SESSIONS),
-        rain_prob: fraction,
-        air_temp_c: z.number(),
-        track_temp_c: z.number().nullable(),
-        wind_kph: z.number().min(0),
-        humidity: fraction,
-      }),
-    )
-    .refine(
-      (s) => s.length === 3 && new Set(s.map((x) => x.session)).size === 3,
-      "must be friday, saturday and sunday, once each",
-    ),
+  sessions: weatherSessions,
 });
 export type WeatherFile = z.infer<typeof weatherFile>;
 

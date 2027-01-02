@@ -1,0 +1,634 @@
+{
+  "season": 2027,
+  "source": "open-meteo",
+  "fetched_at": "2027-01-02T14:41:00Z",
+  "from": 2017,
+  "to": 2026,
+  "days": 7,
+  "circuits": {
+    "bahrain": [
+      {
+        "session": "friday",
+        "rain_prob": 0.03,
+        "air_temp_c": 24.8,
+        "track_temp_c": null,
+        "wind_kph": 18,
+        "humidity": 0.44
+      },
+      {
+        "session": "saturday",
+        "rain_prob": 0.02,
+        "air_temp_c": 20.9,
+        "track_temp_c": null,
+        "wind_kph": 15,
+        "humidity": 0.63
+      },
+      {
+        "session": "sunday",
+        "rain_prob": 0.03,
+        "air_temp_c": 21.5,
+        "track_temp_c": null,
+        "wind_kph": 16,
+        "humidity": 0.61
+      }
+    ],
+    "jeddah": [
+      {
+        "session": "friday",
+        "rain_prob": 0.01,
+        "air_temp_c": 26.4,
+        "track_temp_c": null,
+        "wind_kph": 20,
+        "humidity": 0.56
+      },
+      {
+        "session": "saturday",
+        "rain_prob": 0,
+        "air_temp_c": 24.3,
+        "track_temp_c": null,
+        "wind_kph": 14,
+        "humidity": 0.66
+      },
+      {
+        "session": "sunday",
+        "rain_prob": 0,
+        "air_temp_c": 24.4,
+        "track_temp_c": null,
+        "wind_kph": 14,
+        "humidity": 0.65
+      }
+    ],
+    "albert-park": [
+      {
+        "session": "friday",
+        "rain_prob": 0.12,
+        "air_temp_c": 20.4,
+        "track_temp_c": null,
+        "wind_kph": 16,
+        "humidity": 0.56
+      },
+      {
+        "session": "saturday",
+        "rain_prob": 0.11,
+        "air_temp_c": 19.2,
+        "track_temp_c": null,
+        "wind_kph": 16,
+        "humidity": 0.61
+      },
+      {
+        "session": "sunday",
+        "rain_prob": 0.11,
+        "air_temp_c": 18.9,
+        "track_temp_c": null,
+        "wind_kph": 16,
+        "humidity": 0.61
+      }
+    ],
+    "suzuka": [
+      {
+        "session": "friday",
+        "rain_prob": 0.15,
+        "air_temp_c": 16.7,
+        "track_temp_c": null,
+        "wind_kph": 16,
+        "humidity": 0.56
+      },
+      {
+        "session": "saturday",
+        "rain_prob": 0.19,
+        "air_temp_c": 15.2,
+        "track_temp_c": null,
+        "wind_kph": 15,
+        "humidity": 0.65
+      },
+      {
+        "session": "sunday",
+        "rain_prob": 0.18,
+        "air_temp_c": 16.2,
+        "track_temp_c": null,
+        "wind_kph": 16,
+        "humidity": 0.62
+      }
+    ],
+    "shanghai": [
+      {
+        "session": "friday",
+        "rain_prob": 0.1,
+        "air_temp_c": 21.2,
+        "track_temp_c": null,
+        "wind_kph": 14,
+        "humidity": 0.55
+      },
+      {
+        "session": "saturday",
+        "rain_prob": 0.09,
+        "air_temp_c": 19.1,
+        "track_temp_c": null,
+        "wind_kph": 13,
+        "humidity": 0.63
+      },
+      {
+        "session": "sunday",
+        "rain_prob": 0.1,
+        "air_temp_c": 19.2,
+        "track_temp_c": null,
+        "wind_kph": 13,
+        "humidity": 0.62
+      }
+    ],
+    "miami": [
+      {
+        "session": "friday",
+        "rain_prob": 0.28,
+        "air_temp_c": 28.6,
+        "track_temp_c": null,
+        "wind_kph": 14,
+        "humidity": 0.55
+      },
+      {
+        "session": "saturday",
+        "rain_prob": 0.19,
+        "air_temp_c": 27,
+        "track_temp_c": null,
+        "wind_kph": 15,
+        "humidity": 0.61
+      },
+      {
+        "session": "sunday",
+        "rain_prob": 0.19,
+        "air_temp_c": 27,
+        "track_temp_c": null,
+        "wind_kph": 15,
+        "humidity": 0.62
+      }
+    ],
+    "montreal": [
+      {
+        "session": "friday",
+        "rain_prob": 0.18,
+        "air_temp_c": 19.9,
+        "track_temp_c": null,
+        "wind_kph": 15,
+        "humidity": 0.5
+      },
+      {
+        "session": "saturday",
+        "rain_prob": 0.14,
+        "air_temp_c": 19.4,
+        "track_temp_c": null,
+        "wind_kph": 14,
+        "humidity": 0.54
+      },
+      {
+        "session": "sunday",
+        "rain_prob": 0.13,
+        "air_temp_c": 19.5,
+        "track_temp_c": null,
+        "wind_kph": 14,
+        "humidity": 0.53
+      }
+    ],
+    "monaco": [
+      {
+        "session": "friday",
+        "rain_prob": 0.11,
+        "air_temp_c": 23.7,
+        "track_temp_c": null,
+        "wind_kph": 10,
+        "humidity": 0.62
+      },
+      {
+        "session": "saturday",
+        "rain_prob": 0.08,
+        "air_temp_c": 23.3,
+        "track_temp_c": null,
+        "wind_kph": 8,
+        "humidity": 0.63
+      },
+      {
+        "session": "sunday",
+        "rain_prob": 0.11,
+        "air_temp_c": 23.7,
+        "track_temp_c": null,
+        "wind_kph": 9,
+        "humidity": 0.62
+      }
+    ],
+    "portimao": [
+      {
+        "session": "friday",
+        "rain_prob": 0.05,
+        "air_temp_c": 26.4,
+        "track_temp_c": null,
+        "wind_kph": 16,
+        "humidity": 0.48
+      },
+      {
+        "session": "saturday",
+        "rain_prob": 0.05,
+        "air_temp_c": 25.7,
+        "track_temp_c": null,
+        "wind_kph": 17,
+        "humidity": 0.5
+      },
+      {
+        "session": "sunday",
+        "rain_prob": 0.05,
+        "air_temp_c": 25.8,
+        "track_temp_c": null,
+        "wind_kph": 17,
+        "humidity": 0.5
+      }
+    ],
+    "silverstone": [
+      {
+        "session": "friday",
+        "rain_prob": 0.15,
+        "air_temp_c": 20.7,
+        "track_temp_c": null,
+        "wind_kph": 17,
+        "humidity": 0.56
+      },
+      {
+        "session": "saturday",
+        "rain_prob": 0.11,
+        "air_temp_c": 20.3,
+        "track_temp_c": null,
+        "wind_kph": 17,
+        "humidity": 0.56
+      },
+      {
+        "session": "sunday",
+        "rain_prob": 0.15,
+        "air_temp_c": 20.6,
+        "track_temp_c": null,
+        "wind_kph": 17,
+        "humidity": 0.55
+      }
+    ],
+    "red-bull-ring": [
+      {
+        "session": "friday",
+        "rain_prob": 0.21,
+        "air_temp_c": 23.4,
+        "track_temp_c": null,
+        "wind_kph": 8,
+        "humidity": 0.5
+      },
+      {
+        "session": "saturday",
+        "rain_prob": 0.19,
+        "air_temp_c": 22.1,
+        "track_temp_c": null,
+        "wind_kph": 7,
+        "humidity": 0.58
+      },
+      {
+        "session": "sunday",
+        "rain_prob": 0.2,
+        "air_temp_c": 22.9,
+        "track_temp_c": null,
+        "wind_kph": 8,
+        "humidity": 0.53
+      }
+    ],
+    "spa": [
+      {
+        "session": "friday",
+        "rain_prob": 0.24,
+        "air_temp_c": 21.4,
+        "track_temp_c": null,
+        "wind_kph": 14,
+        "humidity": 0.59
+      },
+      {
+        "session": "saturday",
+        "rain_prob": 0.22,
+        "air_temp_c": 21.2,
+        "track_temp_c": null,
+        "wind_kph": 14,
+        "humidity": 0.6
+      },
+      {
+        "session": "sunday",
+        "rain_prob": 0.25,
+        "air_temp_c": 21.5,
+        "track_temp_c": null,
+        "wind_kph": 14,
+        "humidity": 0.6
+      }
+    ],
+    "hungaroring": [
+      {
+        "session": "friday",
+        "rain_prob": 0.14,
+        "air_temp_c": 27.6,
+        "track_temp_c": null,
+        "wind_kph": 12,
+        "humidity": 0.44
+      },
+      {
+        "session": "saturday",
+        "rain_prob": 0.09,
+        "air_temp_c": 26.7,
+        "track_temp_c": null,
+        "wind_kph": 12,
+        "humidity": 0.46
+      },
+      {
+        "session": "sunday",
+        "rain_prob": 0.13,
+        "air_temp_c": 27.3,
+        "track_temp_c": null,
+        "wind_kph": 12,
+        "humidity": 0.44
+      }
+    ],
+    "monza": [
+      {
+        "session": "friday",
+        "rain_prob": 0.17,
+        "air_temp_c": 25.3,
+        "track_temp_c": null,
+        "wind_kph": 6,
+        "humidity": 0.57
+      },
+      {
+        "session": "saturday",
+        "rain_prob": 0.14,
+        "air_temp_c": 24.7,
+        "track_temp_c": null,
+        "wind_kph": 6,
+        "humidity": 0.6
+      },
+      {
+        "session": "sunday",
+        "rain_prob": 0.13,
+        "air_temp_c": 25.2,
+        "track_temp_c": null,
+        "wind_kph": 6,
+        "humidity": 0.56
+      }
+    ],
+    "madring": [
+      {
+        "session": "friday",
+        "rain_prob": 0.05,
+        "air_temp_c": 27.1,
+        "track_temp_c": null,
+        "wind_kph": 9,
+        "humidity": 0.32
+      },
+      {
+        "session": "saturday",
+        "rain_prob": 0.05,
+        "air_temp_c": 27.3,
+        "track_temp_c": null,
+        "wind_kph": 10,
+        "humidity": 0.31
+      },
+      {
+        "session": "sunday",
+        "rain_prob": 0.05,
+        "air_temp_c": 27.2,
+        "track_temp_c": null,
+        "wind_kph": 9,
+        "humidity": 0.31
+      }
+    ],
+    "baku": [
+      {
+        "session": "friday",
+        "rain_prob": 0.05,
+        "air_temp_c": 24.1,
+        "track_temp_c": null,
+        "wind_kph": 19,
+        "humidity": 0.55
+      },
+      {
+        "session": "saturday",
+        "rain_prob": 0.03,
+        "air_temp_c": 22,
+        "track_temp_c": null,
+        "wind_kph": 16,
+        "humidity": 0.65
+      },
+      {
+        "session": "sunday",
+        "rain_prob": 0.04,
+        "air_temp_c": 22.5,
+        "track_temp_c": null,
+        "wind_kph": 18,
+        "humidity": 0.61
+      }
+    ],
+    "istanbul": [
+      {
+        "session": "friday",
+        "rain_prob": 0.17,
+        "air_temp_c": 21.6,
+        "track_temp_c": null,
+        "wind_kph": 15,
+        "humidity": 0.58
+      },
+      {
+        "session": "saturday",
+        "rain_prob": 0.19,
+        "air_temp_c": 20.3,
+        "track_temp_c": null,
+        "wind_kph": 15,
+        "humidity": 0.64
+      },
+      {
+        "session": "sunday",
+        "rain_prob": 0.17,
+        "air_temp_c": 20.2,
+        "track_temp_c": null,
+        "wind_kph": 14,
+        "humidity": 0.64
+      }
+    ],
+    "marina-bay": [
+      {
+        "session": "friday",
+        "rain_prob": 0.2,
+        "air_temp_c": 28.4,
+        "track_temp_c": null,
+        "wind_kph": 10,
+        "humidity": 0.77
+      },
+      {
+        "session": "saturday",
+        "rain_prob": 0.15,
+        "air_temp_c": 27.2,
+        "track_temp_c": null,
+        "wind_kph": 9,
+        "humidity": 0.85
+      },
+      {
+        "session": "sunday",
+        "rain_prob": 0.2,
+        "air_temp_c": 27.4,
+        "track_temp_c": null,
+        "wind_kph": 9,
+        "humidity": 0.84
+      }
+    ],
+    "cota": [
+      {
+        "session": "friday",
+        "rain_prob": 0.11,
+        "air_temp_c": 25.3,
+        "track_temp_c": null,
+        "wind_kph": 17,
+        "humidity": 0.47
+      },
+      {
+        "session": "saturday",
+        "rain_prob": 0.07,
+        "air_temp_c": 23.8,
+        "track_temp_c": null,
+        "wind_kph": 15,
+        "humidity": 0.5
+      },
+      {
+        "session": "sunday",
+        "rain_prob": 0.12,
+        "air_temp_c": 24.8,
+        "track_temp_c": null,
+        "wind_kph": 16,
+        "humidity": 0.47
+      }
+    ],
+    "mexico-city": [
+      {
+        "session": "friday",
+        "rain_prob": 0.13,
+        "air_temp_c": 22.6,
+        "track_temp_c": null,
+        "wind_kph": 9,
+        "humidity": 0.38
+      },
+      {
+        "session": "saturday",
+        "rain_prob": 0.15,
+        "air_temp_c": 21.2,
+        "track_temp_c": null,
+        "wind_kph": 12,
+        "humidity": 0.43
+      },
+      {
+        "session": "sunday",
+        "rain_prob": 0.13,
+        "air_temp_c": 22.5,
+        "track_temp_c": null,
+        "wind_kph": 11,
+        "humidity": 0.37
+      }
+    ],
+    "interlagos": [
+      {
+        "session": "friday",
+        "rain_prob": 0.31,
+        "air_temp_c": 21.8,
+        "track_temp_c": null,
+        "wind_kph": 18,
+        "humidity": 0.74
+      },
+      {
+        "session": "saturday",
+        "rain_prob": 0.24,
+        "air_temp_c": 19.9,
+        "track_temp_c": null,
+        "wind_kph": 18,
+        "humidity": 0.82
+      },
+      {
+        "session": "sunday",
+        "rain_prob": 0.24,
+        "air_temp_c": 20.9,
+        "track_temp_c": null,
+        "wind_kph": 18,
+        "humidity": 0.78
+      }
+    ],
+    "las-vegas": [
+      {
+        "session": "friday",
+        "rain_prob": 0.05,
+        "air_temp_c": 14.6,
+        "track_temp_c": null,
+        "wind_kph": 9,
+        "humidity": 0.32
+      },
+      {
+        "session": "saturday",
+        "rain_prob": 0.05,
+        "air_temp_c": 12.4,
+        "track_temp_c": null,
+        "wind_kph": 8,
+        "humidity": 0.37
+      },
+      {
+        "session": "sunday",
+        "rain_prob": 0.05,
+        "air_temp_c": 12.2,
+        "track_temp_c": null,
+        "wind_kph": 8,
+        "humidity": 0.37
+      }
+    ],
+    "lusail": [
+      {
+        "session": "friday",
+        "rain_prob": 0.01,
+        "air_temp_c": 22.8,
+        "track_temp_c": null,
+        "wind_kph": 14,
+        "humidity": 0.64
+      },
+      {
+        "session": "saturday",
+        "rain_prob": 0.01,
+        "air_temp_c": 20,
+        "track_temp_c": null,
+        "wind_kph": 12,
+        "humidity": 0.77
+      },
+      {
+        "session": "sunday",
+        "rain_prob": 0.01,
+        "air_temp_c": 20.8,
+        "track_temp_c": null,
+        "wind_kph": 12,
+        "humidity": 0.73
+      }
+    ],
+    "yas-marina": [
+      {
+        "session": "friday",
+        "rain_prob": 0.03,
+        "air_temp_c": 26.3,
+        "track_temp_c": null,
+        "wind_kph": 16,
+        "humidity": 0.46
+      },
+      {
+        "session": "saturday",
+        "rain_prob": 0.01,
+        "air_temp_c": 23.1,
+        "track_temp_c": null,
+        "wind_kph": 12,
+        "humidity": 0.65
+      },
+      {
+        "session": "sunday",
+        "rain_prob": 0.01,
+        "air_temp_c": 23.5,
+        "track_temp_c": null,
+        "wind_kph": 13,
+        "humidity": 0.62
+      }
+    ]
+  }
+}

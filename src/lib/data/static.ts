@@ -39,7 +39,8 @@ export type StaticTables = {
   scores: Tables<"scores">;
   sprint_results: Tables<"sprint_results">;
   teams: Tables<"teams">;
-  weather: Omit<Tables<"weather">, "track_temp_c"> & Pick<WeatherRow, "track_temp_c">;
+  weather: Omit<Tables<"weather">, "track_temp_c"> &
+    Pick<WeatherRow, "track_temp_c" | "is_climate">;
 };
 export type TableName = keyof StaticTables;
 export type LoadTable = <T extends TableName>(table: T) => Promise<StaticTables[T][]>;
@@ -280,8 +281,9 @@ export function createStaticBackend(load: LoadTable): Backend {
               "humidity",
               "is_sample",
             ]),
-            // The backup has placeholders only; every real forecast comes from scripts/weekend/weather.ts.
+            // Every row that is not made up comes from scripts/weekend/weather.ts or climate.ts.
             ...(!w.is_sample && { source: "open-meteo" }),
+            ...(w.is_climate && { is_climate: true }),
           })),
         // Newest first; like Postgres's DESC, rows without a date come first.
         news: news

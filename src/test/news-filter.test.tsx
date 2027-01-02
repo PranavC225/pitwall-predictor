@@ -105,6 +105,16 @@ it("names those who gain from a story, only on a story that has them", async () 
 });
 
 describe("the news filter", () => {
+  it("does not speak of samples when there are none", async () => {
+    await openNews(
+      "/news",
+      STORED.filter((n) => !n.is_sample),
+    );
+    expect(screen.getByRole("status").textContent).toBe("4 items");
+    expect(screen.queryByRole("combobox", { name: "Real or sample" })).toBeNull();
+    expect(screen.queryByText(/sample/i)).toBeNull();
+  });
+
   it("shows every item without a choice", async () => {
     await openNews("/news");
     expect(shown()).toHaveLength(5);

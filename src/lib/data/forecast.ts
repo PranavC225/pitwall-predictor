@@ -46,8 +46,27 @@ const answerShape = z.object({
   }),
 });
 
-const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
-const round = (value: number, decimals: number) => Number(value.toFixed(decimals));
+export const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
+export const round = (value: number, decimals: number) => Number(value.toFixed(decimals));
+
+/** The days of a race's weather, each with the session that it is for. */
+export const sessionStarts = (times: RoundTimes) =>
+  [
+    ["friday", times.practice],
+    ["saturday", times.qualifying],
+    ["sunday", times.race],
+  ] as const;
+
+/**
+ * The hours of a session that starts at this second, each by its end. Open-Meteo gives the rain of the hour before
+ * each time, so a session has the hours that end after it starts.
+ */
+export function sessionHours(from: number): number[] {
+  const ends: number[] = [];
+  for (let end = (Math.floor(from / HOUR) + 1) * HOUR; end - HOUR < from + SESSION; end += HOUR)
+    ends.push(end);
+  return ends;
+}
 
 /**
  * The forecast for first practice, qualifying and the race: the wettest hour's chance of rain and the mean of the
@@ -65,16 +84,8 @@ export function weekendForecast(
       throw new Error(`Open-Meteo: ${hourly[v].length} of ${v} for ${hourly.time.length} hours`);
 
   const sessions: WeatherFile["sessions"] = [];
-  for (const [session, start] of [
-    ["friday", times.practice],
-    ["saturday", times.qualifying],
-    ["sunday", times.race],
-  ] as const) {
-    const from = Date.parse(start) / 1000;
-    // Open-Meteo gives the rain of the hour before each time, so a session has the hours that end after it starts.
-    const ends: number[] = [];
-    for (let end = (Math.floor(from / HOUR) + 1) * HOUR; end - HOUR < from + SESSION; end += HOUR)
-      ends.push(hourly.time.indexOf(end));
+  for (const [session, start] of sessionStarts(times)) {
+    const ends = sessionHours(Date.parse(start) / 1000).map((end) => hourly.time.indexOf(end));
     const of = (v: Value) => ends.flatMap((i) => hourly[v][i] ?? []);
     if (NEEDED.some((v) => of(v).length < ends.length))
       return { missing: `no forecast yet for ${session}, ${start}` };

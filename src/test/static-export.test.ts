@@ -7,7 +7,9 @@ import {
   stableId,
   type ExportTables,
   type ModelRequest,
+  withClimate,
 } from "@/lib/data/export";
+import { parseClimate } from "@/lib/data/climate";
 import { STATIC_TABLES } from "@/lib/data/static";
 import { readWeekends } from "@/lib/data/weekends";
 import { HIR } from "./lineup";
@@ -116,8 +118,10 @@ describe.skipIf(!existsSync(BACKUP))("export on the 18 December 2026 backup", ()
         .filter((n) => n.endsWith(".json"))
         .map((n) => read(REQUESTS, n) as ModelRequest);
       expect(requests).toHaveLength(24);
-      const weekends = readWeekends(path.resolve("data/weekends"), backup());
-      const out = applyModelRequests(backup(), read(BACKUP, "odds.json"), requests, weekends);
+      const climate = parseClimate(read(path.resolve("data/climate"), "2027.json"));
+      const ref = withClimate(backup(), climate);
+      const weekends = readWeekends(path.resolve("data/weekends"), ref);
+      const out = applyModelRequests(ref, read(BACKUP, "odds.json"), requests, weekends);
       const published = path.resolve("public/data");
       // The export runs on Bun and this test on Node, whose Math.exp and Math.log can differ in the last bit:
       // numbers within 1e-12, everything else exact.
@@ -139,6 +143,56 @@ describe.skipIf(!existsSync(BACKUP))("export on the 18 December 2026 backup", ()
       }
     },
   );
+
+  // docs/work/PRA-69-real-climate.md, AC-2 and AC-5.
+  it("puts the usual weather in place of the made-up rows and leaves out the sample news", () => {
+    const ref = backup();
+    const day = (session: "friday" | "saturday" | "sunday", rain_prob: number) => ({
+      session,
+      rain_prob,
+      air_temp_c: 21.5,
+      track_temp_c: null,
+      wind_kph: 16,
+      humidity: 0.5,
+    });
+    const sessions = [day("friday", 0.1), day("saturday", 0.2), day("sunday", 0.3)];
+    const out = withClimate(ref, {
+      season: 2027,
+      source: "open-meteo",
+      fetched_at: "2027-01-02T12:00:00Z",
+      from: 2017,
+      to: 2026,
+      days: 7,
+      circuits: { bahrain: sessions },
+    });
+    const circuit = (t: typeof ref, slug: string) => t.circuits.find((c) => c.slug === slug);
+    const race = ref.races.find((r) => r.circuit_id === circuit(ref, "bahrain")?.id);
+    if (!race) throw new Error("no race at bahrain");
+    // A circuit that the file does not have shows no weather, not the made-up one.
+    expect(out.weather).toHaveLength(3);
+    expect(out.weather).toContainEqual({
+      ...day("sunday", 0.3),
+      id: stableId(race.id, "weather", "sunday"),
+      race_id: race.id,
+      is_sample: false,
+      is_climate: true,
+      updated_at: "2027-01-02T12:00:00+00:00",
+    });
+    expect(circuit(out, "bahrain")?.rain_prob_base).toBe(0.3);
+    expect(circuit(out, "spa")).toEqual(circuit(ref, "spa"));
+    expect(ref.news_events.some((n) => n.is_sample)).toBe(true);
+    expect(out.news_events).toEqual(ref.news_events.filter((n) => !n.is_sample));
+  });
+
+  it("publishes no made-up row", () => {
+    for (const t of STATIC_TABLES) {
+      const rows = read(path.resolve("public/data"), `${t}.json`) as { is_sample?: boolean }[];
+      expect(
+        rows.filter((r) => r.is_sample),
+        t,
+      ).toEqual([]);
+    }
+  });
 
   it("gives the same rows and ids on every run", () => {
     const ref = backup();

@@ -14,7 +14,9 @@ import {
   stableId,
   type ExportTables,
   type ModelRequest,
+  withClimate,
 } from "@/lib/data/export";
+import { parseClimate } from "@/lib/data/climate";
 import { STATIC_TABLES } from "@/lib/data/static";
 import { checkWeekend, readWeekends, resultsMark, type Weekend } from "@/lib/data/weekends";
 import { pointsFor, type ResultEntry, type ResultsBody } from "@/lib/results-core";
@@ -265,8 +267,12 @@ describe.skipIf(!existsSync(BACKUP) || !existsSync(REQUESTS))("weekend folders",
     );
   });
 
-  it("store the forecast in place of the placeholder weather", () => {
-    const out = run(weekend(1, { weather }));
+  it("store the forecast in place of the usual weather", () => {
+    const climate = parseClimate(read(path.resolve("data/climate"), "2027.json"));
+    const ref = withClimate(backup(), climate);
+    const out = applyModelRequests(ref, read(BACKUP, "odds.json"), preSeason(), [
+      weekend(1, { weather }),
+    ]);
     const id = raceId(out, 1);
     const rows = out.weather.filter((w) => w.race_id === id);
     expect(rows).toHaveLength(3);

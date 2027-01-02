@@ -168,7 +168,7 @@ describe("the team news", () => {
   it("does not hold the staff stories", async () => {
     await openNews("/news", TEAM_NEWS);
     expect(screen.getAllByTestId("news-item")).toHaveLength(2);
-    expect(screen.getByRole("status").textContent).toBe("2 items · 0 samples");
+    expect(screen.getByRole("status").textContent).toBe("2 items");
     expect(stories()).toEqual([]);
     fireEvent.keyDown(screen.getByRole("combobox", { name: "Type" }), { key: "ArrowDown" });
     await screen.findByRole("option", { name: "All types" });

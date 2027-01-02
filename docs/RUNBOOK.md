@@ -28,12 +28,13 @@ Odds for a stage are not made once the race has started. Pre-season odds for all
 
 Where the files go:
 
-| File                           | What it holds                                                                                                                                             |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `data/weekends/2027-NN/`       | What each step stored for the round: `outlook` (the odds made after an earlier race's result), `race_week`, `post_quali`, `results`, `news` and `weather` |
-| `data/sim/2027-N-<stage>.json` | The strategy lab's settings for that stage                                                                                                                |
-| `data/schedule/2027.json`      | When each round's sessions run; an estimate until Jolpica publishes the times                                                                             |
-| `public/data/*.json`           | The site's tables, made again from the files above and the backup in `data/app-export/2026-12-18/`                                                        |
+| File                           | What it holds                                                                                                                                                                                                  |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data/weekends/2027-NN/`       | What each step stored for the round: `outlook` (the odds made after an earlier race's result), `race_week`, `post_quali`, `results`, `news` and `weather`                                                      |
+| `data/sim/2027-N-<stage>.json` | The strategy lab's settings for that stage                                                                                                                                                                     |
+| `data/schedule/2027.json`      | When each round's sessions run; an estimate until Jolpica publishes the times                                                                                                                                  |
+| `data/climate/2027.json`       | The usual weather of each race, shown until there is a forecast. No step writes it: after a change of the calendar or of the sessions' times, run `docker compose run --rm dev bun scripts/weekend/climate.ts` |
+| `public/data/*.json`           | The site's tables, made again from the files above and the backup in `data/app-export/2026-12-18/`                                                                                                             |
 
 The odds and results have the same form as the requests the Lovable app took (`docs/predictions-ingest.md`, `docs/results-ingest.md`), and are checked against the same rules.
 
@@ -48,11 +49,11 @@ The odds and results have the same form as the requests the Lovable app took (`d
    docker compose run --rm dev bun scripts/weekend/check-season.ts
    ```
 
-   It compares `actors/f1-model/calendar_2027.csv` and `lineup_2027.csv` with Jolpica and lists every difference. It also names each team that does not have two drivers in the line-up, and each driver Jolpica has in two teams: check by eye which team is the current one. A race's name may differ ("Sao Paulo" or "Brazilian Grand Prix"); that is only text. If nothing else differs, only the session times are left to make: run `schedule.ts` from the commands below, then the tests, commit and push, and run `git pull` in the timer's clone if you use one.
+   It compares `actors/f1-model/calendar_2027.csv` and `lineup_2027.csv` with Jolpica and lists every difference. It also names each team that does not have two drivers in the line-up, and each driver Jolpica has in two teams: check by eye which team is the current one. A race's name may differ ("Sao Paulo" or "Brazilian Grand Prix"); that is only text. If nothing else differs, only the session times are left to make: run `schedule.ts` from the commands below, then `climate.ts` (the usual weather at the new times) and `bun scripts/static/export-data.ts` in the same way, then the tests, commit and push, and run `git pull` in the timer's clone if you use one.
 
    Correct anything else in two places: the CSV file, which the model reads, and `races.json` or `drivers.json` in `data/app-export/2026-12-18/`, from which the site's own tables are made.
 
-   - **Races that change places:** change their `round` and dates, not the circuit. The weather and news of the backup then stay with their race.
+   - **Races that change places:** change their `round` and dates, not the circuit. The news of the backup then stays with its race. The usual weather was worked out for the old dates: run `schedule.ts`, `climate.ts` and the export again.
    - **Another driver:** change the row of the driver he replaces (`driver_id`, code, name, number, and the team if it differs). In `drivers.json` keep the row's `id`, set `driver_skill`, `experience` and `wet_skill` to 0.5 and `last_season_position` to null, and remove the rows of `news_events.json` that have this `id` as `driver_id`: they are about the old driver.
    - **Collected news:** it is stored every day from January on, so correct `data/weekends/2027-*/news.json` too. Run `git pull` first. When races change places, move the file to the folder of its race's new round. For another driver, or a driver who changes team, remove the `rows` with this `id` as `driver_id`, and the entries with it under `helps` in other rows (the whole `helps` when nothing is left in it). The export refuses news of another race and drivers on the wrong team, but it cannot see that a row is about the driver who was replaced.
 

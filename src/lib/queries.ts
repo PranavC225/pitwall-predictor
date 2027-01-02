@@ -105,6 +105,8 @@ export interface WeatherRow {
   is_sample: boolean;
   /** Set by the static site only: Open-Meteo's licence asks for a link next to its data. */
   source?: "open-meteo";
+  /** Set by the static site only: what the weather usually is on these dates, while there is no forecast. */
+  is_climate?: true;
 }
 export interface NewsRow {
   id: string;

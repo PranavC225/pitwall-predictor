@@ -85,7 +85,7 @@ v1 runs on free sources that need no login: OpenF1 for laps, tyres, pit stops an
 | Firecrawl (Lovable connector) | Page scraping and structured extraction | Lovable connector | Optional: team press releases |
 | Betting odds | Bookmaker win and podium prices | Not chosen yet | Benchmark on the scoreboard |
 
-Climate averages for pre-season come from session weather recorded at past races at the same track; the live forecast takes over in race week. The forecast is shown on the race page and sets the rain chance the strategy lab starts from; the published odds do not use it.
+Until the forecast is fetched, about six days before the race, the page shows the usual weather: from Open-Meteo's archive, the hours of the sessions on the days within a week of each date, in the last ten years (`scripts/weekend/climate.ts`, [work doc](work/PRA-69-real-climate.md)). The archive is a weather model's reconstruction, not a rain gauge at the track. The forecast is shown on the race page and sets the rain chance the strategy lab starts from; the published odds do not use it.
 
 ## Reference repos
 
@@ -266,7 +266,7 @@ Eight screens make up the prototype. The race page is the core one and should be
 | Strategy lab | Strategy per driver or team, rain and safety-car sliders, odds updating live, best strategy per driver; the setup is kept in the address | `data/sim/` settings, race simulator in a Web Worker |
 | Race replay | A race since 2023 moving on its track outline, with the running order, a timeline of safety cars, red flags and pit stops, and a switch to one simulated race | `data/replay/`, `data/tracks/`, `data/corners.json`, race simulator in a Web Worker |
 | Qualifying comparison | Two drivers' fastest qualifying laps of a 2023–2026 session: speed, throttle, brake and time gap over distance, lap and sector times, and both cars on the track outline | `public/data/quali/`, `data/tracks/`, `data/corners.json` |
-| News and upgrades | Per-team feed with extracted events and the odds each one moved; filter by team, type, and real or sample items; staff changes and rumours in a second section | news\_events |
+| News and upgrades | Per-team feed with extracted events and the odds each one moved; filter by team and type; staff changes and rumours in a second section | news\_events |
 | Driver and team pages | 2026 form, experience, history at each track, teammate head-to-head | drivers, teams, results |
 | Scoreboard | Per-race and running score for model, news-adjusted model, grid baseline and bookmakers; the 2026 backtest of the model in use, apart from the live scores | scores; the backtest is a copy of `reports/rounds.json` in `src/lib/backtest-2026.ts` |
 
