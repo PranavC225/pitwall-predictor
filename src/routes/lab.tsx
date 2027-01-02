@@ -14,6 +14,7 @@ import {
 import { nextRound, pad2, stageName, todayISO } from "@/lib/format";
 import { labSetupSearch, readSetup, setupText, type LabSetupSearch } from "@/lib/lab-setup";
 import { defaultStage, isStage, STAGES, type Stage } from "@/lib/model";
+import { labMeta, metaTags } from "@/lib/page-meta";
 import { calendarQuery, driversQuery, raceQuery } from "@/lib/queries";
 
 const searchSchema = z.object({
@@ -42,26 +43,9 @@ export const Route = createFileRoute("/lab")({
     }
     const round = wanted ?? nextRound(cal.races, todayISO());
     const { race } = await context.queryClient.ensureQueryData(raceQuery(round));
-    return { round, title: `${race.name} strategy lab — Pitwall 2027` };
+    return { round, race: race.name };
   },
-  head: ({ loaderData }) => ({
-    meta: [
-      { title: loaderData?.title ?? "Strategy lab — Pitwall 2027" },
-      {
-        name: "description",
-        content:
-          "Set pit strategies, rain and safety-car chances for any 2027 race and watch the win and podium odds move.",
-      },
-      { property: "og:title", content: loaderData?.title ?? "Strategy lab — Pitwall 2027" },
-      {
-        property: "og:description",
-        content:
-          "Set pit strategies, rain and safety-car chances for any 2027 race and watch the win and podium odds move.",
-      },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-  }),
+  head: ({ loaderData }) => ({ meta: metaTags(labMeta(loaderData?.race)) }),
   component: LabPage,
   notFoundComponent: RouteNotFound,
 });

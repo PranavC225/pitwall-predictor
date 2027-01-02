@@ -9,10 +9,8 @@ import { RunModelButton } from "@/components/run-model-button";
 import { SeasonOutlook } from "@/components/season-outlook";
 import { dateRange, nextRound, pad2, pct, stageName, todayISO } from "@/lib/format";
 import { expectedTotals, latestStageOdds } from "@/lib/model";
+import { metaTags, SEASON_META } from "@/lib/page-meta";
 import { calendarQuery, driversQuery, seasonOddsQuery } from "@/lib/queries";
-
-const DESCRIPTION =
-  "All 24 rounds of the 2027 Formula 1 season with sprint weekends, each race's three most likely winners and each driver's expected wins and podiums.";
 
 export const Route = createFileRoute("/")({
   loader: async ({ context }) => {
@@ -22,16 +20,7 @@ export const Route = createFileRoute("/")({
       context.queryClient.ensureQueryData(seasonOddsQuery),
     ]);
   },
-  head: () => ({
-    meta: [
-      { title: "2027 season calendar — Pitwall 2027" },
-      { name: "description", content: DESCRIPTION },
-      { property: "og:title", content: "2027 season calendar — Pitwall 2027" },
-      { property: "og:description", content: DESCRIPTION },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-  }),
+  head: () => ({ meta: metaTags(SEASON_META) }),
   component: SeasonPage,
   notFoundComponent: RouteNotFound,
 });

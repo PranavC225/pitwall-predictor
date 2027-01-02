@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/select";
 import type { PlacedCorner } from "@/lib/corners";
 import { qualiIndexQuery, qualiQuery } from "@/lib/data/quali";
+import { metaTags, QUALIFYING_META } from "@/lib/page-meta";
 import {
   choosePair,
   leftOutLaps,
@@ -37,21 +38,10 @@ const searchSchema = z.object({
   a: z.coerce.string().toUpperCase().optional(),
   b: z.coerce.string().toUpperCase().optional(),
 });
-const DESCRIPTION =
-  "Compare two drivers' fastest qualifying laps from 2023 on: speed, throttle and brake over the lap, with both cars on the circuit outline.";
 
 export const Route = createFileRoute("/qualifying")({
   validateSearch: searchSchema,
-  head: () => ({
-    meta: [
-      { title: "Qualifying comparison — Pitwall 2027" },
-      { name: "description", content: DESCRIPTION },
-      { property: "og:title", content: "Qualifying comparison — Pitwall 2027" },
-      { property: "og:description", content: DESCRIPTION },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-  }),
+  head: () => ({ meta: metaTags(QUALIFYING_META) }),
   component: QualifyingPage,
   notFoundComponent: RouteNotFound,
 });

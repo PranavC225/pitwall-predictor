@@ -42,6 +42,7 @@ import {
   type Stage,
 } from "@/lib/model";
 import { newsForRace, newsReaches, newsStoriesForRace } from "@/lib/news-stories";
+import { metaTags, raceMeta } from "@/lib/page-meta";
 import { calendarQuery, driversQuery, raceQuery } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
@@ -62,22 +63,11 @@ export const Route = createFileRoute("/race/$round")({
     ]);
     return { name: detail.race.name, round };
   },
-  head: ({ loaderData }) => {
-    if (!loaderData)
-      return { meta: [{ title: "Race — Pitwall 2027" }, { name: "robots", content: "noindex" }] };
-    const title = `${loaderData.name} 2027 odds — Pitwall 2027`;
-    const description = `Win and podium probabilities for every driver at the 2027 ${loaderData.name}, by prediction stage, with the factors behind them and the weekend weather.`;
-    return {
-      meta: [
-        { title },
-        { name: "description", content: description },
-        { property: "og:title", content: title },
-        { property: "og:description", content: description },
-        { property: "og:type", content: "website" },
-        { name: "twitter:card", content: "summary_large_image" },
-      ],
-    };
-  },
+  head: ({ loaderData }) => ({
+    meta: loaderData
+      ? metaTags(raceMeta(loaderData.name))
+      : [{ title: "Race — Pitwall 2027" }, { name: "robots", content: "noindex" }],
+  }),
   component: RacePage,
   notFoundComponent: RouteNotFound,
 });

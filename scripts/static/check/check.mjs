@@ -28,15 +28,16 @@ const BROKEN = [
   "Something went wrong",
 ];
 
-// GitHub Pages, roughly: files under the base path; a folder serves its index.html; anything else gets 404.html
-// with status 404.
+// GitHub Pages, roughly: files under the base path; /lab serves lab.html; a folder serves its index.html, after a
+// redirect to the address with a slash at the end; anything else gets 404.html with status 404.
 async function serve(req, res) {
   const url = new URL(req.url, "http://localhost");
   const send = async (file, status) => {
+    const body = await readFile(file);
     res.writeHead(status, {
       "content-type": TYPES[path.extname(file)] ?? "application/octet-stream",
     });
-    res.end(await readFile(file));
+    res.end(body);
   };
   if (!url.pathname.startsWith(BASE)) {
     res.writeHead(404).end();
@@ -48,7 +49,14 @@ async function serve(req, res) {
     return;
   }
   try {
-    if ((await stat(file)).isDirectory()) file = path.join(file, "index.html");
+    const found = await stat(file).catch(() => null);
+    if (found?.isDirectory()) {
+      if (!url.pathname.endsWith("/")) {
+        res.writeHead(301, { location: `${url.pathname}/${url.search}` }).end();
+        return;
+      }
+      file = path.join(file, "index.html");
+    } else if (!found) file += ".html";
     await send(file, 200);
   } catch {
     await send(path.join(SITE, "404.html"), 404);
@@ -148,6 +156,80 @@ function activeNav(route) {
 const browser = await chromium.launch();
 const failures = [];
 const checked = [];
+
+// What a search engine or a chat app reads: the tags of a head, without running the app.
+const HEAD_TAGS = {
+  description: 'meta[name="description"]',
+  "og:title": 'meta[property="og:title"]',
+  "og:description": 'meta[property="og:description"]',
+  "og:image": 'meta[property="og:image"]',
+  "twitter:card": 'meta[name="twitter:card"]',
+  robots: 'meta[name="robots"]',
+};
+const headOf = (page) =>
+  page.evaluate(
+    (tags) =>
+      Object.fromEntries(
+        Object.entries(tags).map(([name, selector]) => [
+          name,
+          [...new Set([...document.querySelectorAll(selector)].map((m) => m.content))],
+        ]),
+      ),
+    HEAD_TAGS,
+  );
+
+// These two show the next race, which the file written at build time cannot name.
+const SHOWS_NEXT_RACE = ["/lab", "/race/"];
+
+// Every page is a file of its own with status 200, its own title and description and a picture for shared links;
+// the app then shows the same title and description.
+const served = new Map();
+async function checkFile(route) {
+  const problems = [];
+  const page = await browser.newPage({ javaScriptEnabled: false });
+  const res = await page.goto(`${origin}${BASE}${route.replace(/^\//, "")}`);
+  if (res.status() !== 200) problems.push(`status ${res.status()}`);
+  if (res.request().redirectedFrom()) problems.push(`answered with a redirect to ${res.url()}`);
+  const head = { ...(await headOf(page)), title: [await page.title()] };
+  for (const name of ["title", "description", "og:title", "og:description", "og:image"])
+    if (head[name].length !== 1 || !head[name][0])
+      problems.push(`${head[name].length} different ${name} tags in the file`);
+  if (head.title[0] !== head["og:title"][0]) problems.push("og:title is not the page's title");
+  if (head.description[0] !== head["og:description"][0])
+    problems.push("og:description is not the page's description");
+  if (head["twitter:card"].join() !== "summary_large_image")
+    problems.push(`twitter:card: ${head["twitter:card"].join() || "none"}`);
+  if (head.robots.length) problems.push(`robots: ${head.robots.join()}`);
+  const image = head["og:image"][0];
+  if (image) {
+    const { pathname, protocol } = new URL(image, "relative:/");
+    if (protocol !== "https:") problems.push(`og:image is not a full address: ${image}`);
+    const picture = await page.request.get(origin + pathname);
+    if (picture.status() !== 200 || picture.headers()["content-type"] !== "image/png")
+      problems.push(`og:image: ${picture.status()} for ${pathname}`);
+  }
+  for (const [other, title] of served)
+    if (title === head.title[0]) problems.push(`same title as ${other}: ${title}`);
+  served.set(route, head.title[0]);
+  await page.close();
+  if (problems.length) failures.push({ route: `${route} (the file)`, problems });
+  return head;
+}
+
+// The app keeps the file's tags it agrees with and adds its own next to those it does not.
+async function sameHead(page, route, file) {
+  const shown = await headOf(page);
+  const names = ["description", "og:title", "og:description"];
+  if (SHOWS_NEXT_RACE.includes(route)) {
+    if (!(await page.title()).endsWith(" — Pitwall 2027"))
+      throw new Error(`title: ${await page.title()}`);
+    return;
+  }
+  for (const name of names)
+    if (shown[name].length !== 1 || shown[name][0] !== file[name][0])
+      throw new Error(`${name}: ${shown[name].join(" | ")}; the file says ${file[name][0]}`);
+  if (shown.robots.length) throw new Error(`robots: ${shown.robots.join()}`);
+}
 async function check(route, act) {
   const page = await browser.newPage();
   const problems = [];
@@ -175,9 +257,6 @@ async function check(route, act) {
   const url = `${origin}${BASE}${route.replace(/^\//, "")}`;
   page.on("console", (msg) => {
     if (msg.type() !== "error") return;
-    // A deep link's document comes from 404.html with status 404, as on GitHub Pages; Chrome logs that as an
-    // error. Failed subresources are caught by the response handler above.
-    if (msg.text().startsWith("Failed to load resource")) return;
     problems.push(`console error: ${msg.text()}`);
   });
   try {
@@ -225,9 +304,41 @@ async function expectCornerNumbers(page, last) {
   await page.getByText(/^The corner numbers are not official\./).waitFor();
 }
 
-for (const route of routes) await check(route);
+// A few at a time, each in a browser context of its own; the checks further down click and measure, one by one.
+const waiting = [...routes];
+await Promise.all(
+  Array.from({ length: 4 }, async () => {
+    for (let route = waiting.shift(); route; route = waiting.shift()) {
+      const file = await checkFile(route);
+      await check(route, (page) => sameHead(page, route, file));
+    }
+  }),
+);
+// From one page to the next the title follows, whichever file the visit started from.
+await check("/race/7#next", async (page) => {
+  const before = await page.title();
+  await page.getByRole("link", { name: "Scoreboard" }).first().click();
+  await page.waitForURL("**/scoreboard");
+  await page.waitForFunction((title) => document.title !== title, before);
+  if (!(await page.title()).startsWith("Scoreboard"))
+    throw new Error(`the title after a click on Scoreboard: ${await page.title()}`);
+  await page.goBack();
+  await page.waitForFunction((title) => document.title === title, before);
+});
+// Any other address is not a page: it still loads the app, with status 404.
+for (const route of ["/race/99", "/driver/XXX", "/nothing-here"]) {
+  const page = await browser.newPage();
+  const res = await page.goto(`${origin}${BASE}${route.slice(1)}`, { waitUntil: "networkidle" });
+  const text = await page.locator("body").innerText();
+  const problems = [];
+  if (res.status() !== 404) problems.push(`status ${res.status()}, expected 404`);
+  if (!/not found|no .*race/i.test(text)) problems.push("page does not say it was not found");
+  await page.close();
+  checked.push(route);
+  if (problems.length) failures.push({ route, problems });
+}
 // Shared links carry tracking parameters or a hash; the home page must still mark Season active.
-const extra = ["/?utm_source=linkedin", "/?trk=x", "/#main"];
+const extra = ["/?utm_source=linkedin", "/?trk=x", "/#main", "/race"];
 for (const route of extra) await check(route);
 // The strategy lab simulates in the browser: running it must not call a server.
 await check("/lab#simulate", async (page) => {
@@ -481,7 +592,7 @@ console.log(
 );
 for (const f of failures) console.log(`FAIL ${f.route}\n  ${f.problems.join("\n  ")}`);
 if (failures.length) {
-  console.log(`${failures.length} of ${checked.length} page loads failed`);
+  console.log(`${failures.length} checks failed`);
   process.exit(1);
 }
 console.log("all pages rendered with no server calls and no requests outside the site");
