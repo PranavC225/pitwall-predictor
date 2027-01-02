@@ -1,13 +1,15 @@
 // Says what auto.sh has to do now: one "<job> <round>" per line, in the order to do it (src/lib/data/due.ts). Changes
 // nothing. With --late it says which races start before long and have no post_quali odds, with --outlook which later
 // races need new odds because of the latest result, with --awaited which races' missing result the next race's odds
-// still wait for: one round number per line.
+// still wait for: one round number per line. With --next it prints when the next odds or result after a session are due
+// (nothing if that is more than a day away), for the run that waits for it.
 // Runs in the dev container:
-//   docker compose run --rm dev bun scripts/weekend/due.ts [--late | --outlook | --awaited] [--now TIME]
+//   docker compose run --rm dev bun scripts/weekend/due.ts [--late | --outlook | --awaited | --next] [--now TIME]
 import { existsSync, readFileSync } from "node:fs";
 import {
   awaitedResults,
   due,
+  nextLook,
   outlookRounds,
   parseRuns,
   withoutOdds,
@@ -39,7 +41,7 @@ function listed(file: string): Set<number> {
 
 const ROUNDS = { late: withoutOdds, outlook: outlookRounds, awaited: awaitedResults };
 
-const { now, which } = readDue("due.ts [--late | --outlook | --awaited] [--now TIME]");
+const { now, which } = readDue("due.ts [--late | --outlook | --awaited | --next] [--now TIME]");
 
 await main(() => {
   const { rounds } = parseSchedule(JSON.parse(readFileSync(STORE_PATHS.schedule, "utf8")));
@@ -53,16 +55,17 @@ await main(() => {
     const files = folders.get(weekendDir(SEASON, round)) ?? {};
     return job === "outlook" ? madeFrom(files[job]) === mark : job in files;
   };
-  if (which) {
+  if (which && which !== "next") {
     for (const round of ROUNDS[which]({ rounds, stored, now })) console.log(round);
     return;
   }
-  const jobs = due({
-    rounds,
-    stored,
-    lastRun: parseRuns(existsSync(RUNS) ? readFileSync(RUNS, "utf8") : "", now),
-    now,
-  });
+  const lastRun = parseRuns(existsSync(RUNS) ? readFileSync(RUNS, "utf8") : "", now);
+  if (which === "next") {
+    const next = nextLook({ rounds, stored, lastRun, now });
+    if (next) console.log(next.toISOString());
+    return;
+  }
+  const jobs = due({ rounds, stored, lastRun, now });
   const news = newsConfig(process.env);
   const noNews = "problem" in news && jobs.some(({ job }) => job === "news");
   if (noNews)

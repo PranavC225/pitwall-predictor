@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   awaitedResults,
   due,
+  nextLook,
   outlookRounds,
   parseRuns,
   withoutOdds,
@@ -397,6 +398,187 @@ describe("awaitedResults", () => {
   });
 });
 
+describe("nextLook", () => {
+  // Not the calendar's own times, which change when it is refreshed.
+  const weekend = {
+    ...first,
+    practice: "2027-05-07T11:30:00Z",
+    qualifying: "2027-05-08T14:00:00Z",
+    race: "2027-05-09T13:00:00Z",
+  };
+  const week = ["race_week 1"];
+  const PRACTICE = after(weekend.practice, 6);
+  const QUALIFYING = after(weekend.qualifying, 2);
+  const LAST_LOOK = after(weekend.race, -3);
+  const RESULT = after(weekend.race, 3);
+  const next = (
+    now: Date,
+    stored: string[] = week,
+    runs: Record<string, Date> = {},
+    season = [weekend],
+  ) =>
+    nextLook({
+      rounds: season,
+      stored: (job, round) => stored.includes(`${job} ${round}`),
+      lastRun: (job, round) => runs[`${job} ${round}`],
+      now,
+    });
+  const minutes = (from: Date, n: number) => after(from.toISOString(), n / 60);
+
+  it("is the time at which a session's data is next due, in the day before it", () => {
+    expect(next(after(weekend.practice, 6 - 25))).toBeUndefined();
+    expect(next(after(weekend.practice, 6 - 23))).toEqual(PRACTICE);
+    const practised = { "practice 1": PRACTICE };
+    expect(next(minutes(PRACTICE, 60), week, practised)).toEqual(QUALIFYING);
+    const qualified = { ...practised, "post_quali 1": QUALIFYING };
+    expect(next(minutes(QUALIFYING, 20), week, qualified)).toEqual(LAST_LOOK);
+    const looked = { ...practised, "post_quali 1": LAST_LOOK };
+    expect(next(minutes(LAST_LOOK, 20), week, looked)).toEqual(RESULT);
+  });
+
+  it("is half an hour later when a session's data was not out, or its job failed", () => {
+    expect(next(QUALIFYING)).toEqual(minutes(QUALIFYING, 30));
+    expect(next(minutes(QUALIFYING, 42))).toEqual(minutes(QUALIFYING, 72));
+    expect(next(RESULT)).toEqual(minutes(RESULT, 30));
+  });
+
+  it("is never for the news, the weather, the race-week odds or a later look at the result", () => {
+    const now = after(weekend.race, -6 * 24);
+    expect(at(now, [], {}, [weekend])).toEqual(["race_week 1", "weather 1", "news 1"]);
+    expect(next(now, [])).toBeUndefined();
+    const done = [...week, "results 1"];
+    const fetched = { "results 1": RESULT };
+    expect(at(minutes(RESULT, 60 * 13), done, fetched, [weekend])).toContain("results 1");
+    expect(next(minutes(RESULT, 1), done, fetched)).toBeUndefined();
+    expect(next(minutes(RESULT, 60 * 13), done, fetched)).toBeUndefined();
+  });
+
+  it("does not look again at a result that is stored, also when nobody knows since when", () => {
+    expect(next(minutes(RESULT, 60), [...week, "results 1"])).toBeUndefined();
+  });
+
+  it("is the practice's time also while the race-week odds are missing, which it needs", () => {
+    expect(next(after(weekend.practice, 6 - 23), [])).toEqual(PRACTICE);
+    expect(at(PRACTICE, [], {}, [weekend])).not.toContain("practice 1");
+    expect(next(PRACTICE, [])).toEqual(minutes(PRACTICE, 30));
+  });
+
+  it("is nothing between race weekends", () => {
+    expect(next(new Date("2027-01-11T12:00:00Z"), [], {}, rounds)).toBeUndefined();
+  });
+
+  it("follows a session that was moved", () => {
+    const earlier = { ...weekend, qualifying: "2027-05-08T10:00:00Z" };
+    const now = after(weekend.race, -40);
+    const practised = { "practice 1": PRACTICE };
+    expect(next(now, week, practised)).toEqual(QUALIFYING);
+    expect(next(now, week, practised, [earlier])).toEqual(new Date("2027-05-08T12:00:00Z"));
+  });
+
+  it("stops twelve hours after the race starts, as a cancelled race never gets a result", () => {
+    const looked = { "post_quali 1": LAST_LOOK };
+    expect(next(after(weekend.race, 11.4), week, looked)).toEqual(after(weekend.race, 11.9));
+    expect(next(after(weekend.race, 11.5), week, looked)).toBeUndefined();
+    expect(next(after(weekend.race, 100), week, looked)).toBeUndefined();
+  });
+
+  it("does not stop for the next race when the one before got no result", () => {
+    const later = {
+      ...second,
+      practice: "2027-05-14T11:30:00Z",
+      qualifying: "2027-05-15T14:00:00Z",
+      race: "2027-05-16T13:00:00Z",
+    };
+    const now = after(later.qualifying, 1);
+    expect(at(now, [...week, "race_week 2"], {}, [weekend, later])).toContain("results 1");
+    expect(next(now, [...week, "race_week 2"], {}, [weekend, later])).toEqual(
+      after(later.qualifying, 2),
+    );
+  });
+
+  // Together with the workflow: a run takes ten minutes, and its wait ends after five hours at the latest or when a
+  // newer one begins (.github/workflows/race-weekend.yml).
+  describe("with a run only every nine hours", () => {
+    const HOUR = 3_600_000;
+    const RUN = HOUR / 6;
+    /** When each session job is started first, and how many runs there are, in the week of the race and after it. */
+    const simulate = (offset: number, { waits = true, out = {} as Record<string, Date> } = {}) => {
+      const start = Date.parse(weekend.race) - 6 * 24 * HOUR;
+      const end = start + 9 * 24 * HOUR;
+      const runs: Record<string, Date> = {};
+      const stored = new Set<string>();
+      const log: [string, number][] = [];
+      let scheduled = start + offset * HOUR;
+      let woken = Infinity;
+      let free = start;
+      let count = 0;
+      while (Math.min(scheduled, woken) < end) {
+        const now = Math.max(Math.min(scheduled, woken), free);
+        if (scheduled <= now) scheduled += 9 * HOUR;
+        if (woken <= now) woken = Infinity;
+        count += 1;
+        for (const job of at(new Date(now), [...stored], runs, [weekend])) {
+          const isOut = now >= (out[job]?.getTime() ?? 0);
+          log.push([job, now]);
+          if (!isOut) continue;
+          runs[job] = new Date(now);
+          stored.add(job);
+        }
+        free = now + RUN;
+        const wake = next(new Date(free), [...stored], runs);
+        woken = wake && waits ? Math.min(wake.getTime(), free + 5 * HOUR) : Infinity;
+      }
+      /** Minutes from `time` to the first start of the job from then on. */
+      const late = (job: string, time: Date) =>
+        (log.find(([j, t]) => j === job && t >= time.getTime())![1] - time.getTime()) / 60_000;
+      return { late, log, count };
+    };
+    const offsets = Array.from({ length: 18 }, (_, i) => i / 2);
+
+    it("starts every session's job within the hour", () => {
+      for (const offset of offsets) {
+        const { late, count } = simulate(offset);
+        const of = [
+          late("practice 1", PRACTICE),
+          late("post_quali 1", QUALIFYING),
+          late("post_quali 1", LAST_LOOK),
+          late("results 1", RESULT),
+        ];
+        // 40: a run was going, had not seen the job due, and looks again half an hour after its end.
+        expect(Math.max(...of), `offset ${offset}: ${of}`).toBeLessThanOrEqual(40);
+        expect(of.filter((m) => m === 0).length, `offset ${offset}: ${of}`).toBeGreaterThan(2);
+        expect(count).toBeLessThan(60);
+      }
+    });
+
+    it("would miss the last look before the race if no run waited", () => {
+      const missed = offsets.filter((offset) => {
+        const { log } = simulate(offset, { waits: false });
+        return !log.some(([job, t]) => job === "post_quali 1" && t >= LAST_LOOK.getTime());
+      });
+      expect(missed.length).toBeGreaterThan(offsets.length / 2);
+    });
+
+    it("gets data that is published late within half an hour and a run", () => {
+      const results = after(weekend.race, 7.2);
+      for (const offset of offsets)
+        expect(
+          simulate(offset, { out: { "results 1": results } }).late("results 1", results),
+        ).toBeLessThanOrEqual(40);
+    });
+
+    it("comes to an end when the race is cancelled", () => {
+      const never = { out: { "results 1": new Date("2028-01-01") } };
+      for (const offset of offsets) {
+        const { log } = simulate(offset, never);
+        const end = after(weekend.race, 12).getTime();
+        const later = log.filter(([, t]) => t > end).map(([, t]) => t);
+        expect(new Set(later).size).toBeLessThanOrEqual(7);
+      }
+    });
+  });
+});
+
 describe("due.ts", () => {
   const NOW = after(first.race, -5 * 24).toISOString();
   const NEWS = {
@@ -454,6 +636,22 @@ describe("due.ts", () => {
     expect([status, stdout, stderr]).toEqual([0, "1\n", ""]);
     const odds = { "data/weekends/2027-01/post_quali.json": "{}" };
     expect(folder("jolpica", odds)(now, {}).stdout).toBe("");
+  });
+
+  it("with --next, prints when the next session's data is due", () => {
+    const practice = after(first.practice, 6);
+    const files = { "data/weekends/2027-01/race_week.json": "{}" };
+    const next = (hours: number, more = {}) => {
+      const now = ["--next", "--now", after(first.practice, hours).toISOString()];
+      const { status, stdout, stderr } = folder("jolpica", { ...files, ...more })(now, {});
+      expect([status, stderr]).toEqual([0, ""]);
+      return stdout;
+    };
+    expect(next(0)).toBe(`${practice.toISOString()}\n`);
+    expect(next(-60)).toBe("");
+    const done = { ".weekend-runs.local": `${practice.toISOString()} practice 1\n` };
+    expect(next(6.5)).toBe(`${after(first.practice, 7).toISOString()}\n`);
+    expect(next(6.5, done)).not.toContain(after(first.practice, 7).toISOString());
   });
 
   it("with --awaited, prints the races whose result the next race's odds still wait for", () => {
@@ -535,7 +733,7 @@ describe("due.ts", () => {
   });
 
   it("refuses what it cannot read", () => {
-    for (const args of [["--now", "Sunday"], ["--round", "1"], ["now"], ["--late", "--awaited"]]) {
+    for (const args of [["--now", "Sunday"], ["--round", "1"], ["now"], ["--late", "--next"]]) {
       const { status, stdout, stderr } = folder("jolpica")(args);
       expect(status).toBe(2);
       expect(stdout).toBe("");

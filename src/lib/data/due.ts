@@ -25,6 +25,12 @@ const RESULT_CAN_CHANGE = 72 * HOUR;
 const AGAIN = 12 * HOUR;
 /** The page files are last made this long after the race: by then the last look at its result is over. */
 const PAGES_END = RESULT_CAN_CHANGE + AGAIN;
+/** A session's job that is not done, as its data was not out or it failed, is tried again this much later. */
+const TRY_AGAIN = HOUR / 2;
+/** The latest that is done after a race's start: a cancelled one never gets a result. */
+const WAIT_ENDS = 12 * HOUR;
+/** Sessions start at a multiple of this, on the clock. */
+const LOOK_STEP = HOUR / 12;
 /** Before race week the next race's news is due once a day, from this hour in Stockholm on. */
 const DAILY_NEWS_HOUR = 6;
 const stockholmHour = new Intl.DateTimeFormat("en-GB", {
@@ -197,4 +203,31 @@ export function parseRuns(text: string, now: Date): DueInput["lastRun"] {
     const at = last.get(`${job} ${round}`);
     return at === undefined ? undefined : new Date(at);
   };
+}
+
+/**
+ * When the next odds or result that follow a session are due, in the day from now on: GitHub starts the hourly runs
+ * hours late, so a run waits for this time and then starts another one (scripts/weekend/ci.sh). Nothing else is worth
+ * waiting for. What is due now has just been tried: it is due again a little later. The practice odds count also while
+ * the race-week odds, which they need, are missing: the run that waits for them makes those first.
+ */
+export function nextLook(input: DueInput): Date | undefined {
+  const races = new Map(input.rounds.map(({ round, race }) => [round, Date.parse(race)]));
+  const stored: DueInput["stored"] = (job, round) =>
+    job === "race_week" || input.stored(job, round);
+  const isDue = (at: number) =>
+    due({ ...input, stored, now: new Date(at) }).some(
+      ({ job, round }) =>
+        at < races.get(round)! + WAIT_ENDS &&
+        (job === "practice" ||
+          job === "post_quali" ||
+          (job === "results" && !input.stored(job, round))),
+    );
+  const now = input.now.getTime();
+  let at = isDue(now) ? now + TRY_AGAIN : now;
+  while (!isDue(at)) {
+    at = (Math.floor(at / LOOK_STEP) + 1) * LOOK_STEP;
+    if (at > now + DAY) return undefined;
+  }
+  return new Date(at);
 }
