@@ -20,6 +20,16 @@ export const SESSION_POINTS: Record<ResultSession, readonly number[]> = {
   race: [25, 18, 15, 12, 10, 8, 6, 4, 2, 1],
   sprint: [8, 7, 6, 5, 4, 3, 2, 1],
 };
+/**
+ * A race stopped early: the leader ran at least two laps but under 25 %, 25 to under 50 %, 50 to under 75 % of the
+ * distance (FIA 2027 Formula 1 Regulations, Section A, issue 1, Article A2.2.1). A sprint has no such scale: it gives
+ * full points, or none under 50 %.
+ */
+export const REDUCED_RACE_POINTS: readonly (readonly number[])[] = [
+  [6, 4, 3, 2, 1],
+  [13, 10, 8, 6, 5, 4, 3, 2, 1],
+  [19, 14, 12, 10, 8, 6, 4, 3, 2, 1],
+];
 /** Full points for a classified position; 0 outside the points and when not classified. */
 export function pointsFor(session: ResultSession, finishPosition: number | null): number {
   return finishPosition === null ? 0 : (SESSION_POINTS[session][finishPosition - 1] ?? 0);
@@ -70,6 +80,16 @@ function schemaErrors(body: unknown): string[] {
   return [...out];
 }
 
+/** Whether every driver has the points of one official reduced scale; one different value and the full table counts. */
+function onReducedScale(entries: Record<string, unknown>[]): boolean {
+  return REDUCED_RACE_POINTS.some((scale) =>
+    entries.every(({ finish_position: finish, points }) => {
+      const due = isNum(finish) ? (scale[finish - 1] ?? 0) : 0;
+      return isNum(points) && Math.abs(points - due) <= 1e-9;
+    }),
+  );
+}
+
 /** Rules 4 to 8 for one session's list, on whatever part of it is readable. */
 function sessionErrors(
   session: ResultSession,
@@ -105,13 +125,14 @@ function sessionErrors(
   if (dupGrid.length)
     errors.push(`Rule 6 (grid, ${session}): slot ${dupGrid.join(", ")} is given more than once.`);
 
+  const stoppedEarly = session === "race" && onReducedScale(entries);
   for (const e of entries) {
     const who = typeof e["driver_code"] === "string" ? e["driver_code"] : "a driver";
     const finish = e["finish_position"];
     const classified = isNum(finish) && Number.isInteger(finish) && finish >= 1;
     const points = e["points"];
-    // Rule 7: points follow the table for the position.
-    if (isNum(points) && (classified || finish === null)) {
+    // Rule 7: points follow the table for the position, or the whole race follows one reduced scale.
+    if (!stoppedEarly && isNum(points) && (classified || finish === null)) {
       const full = pointsFor(session, classified ? finish : null);
       if (reducedPoints) {
         if (points < 0 || points > full + 1e-9)
@@ -204,7 +225,7 @@ export type ManualCheck =
 /**
  * The manual entry form saves one session at a time through the same rules as the endpoint.
  * Two differences: the other session is left as stored (so rule 3 only refuses a sprint on a
- * weekend without one), and with `reducedPoints` rule 7 accepts a reduced scale.
+ * weekend without one), and with `reducedPoints` rule 7 accepts any points up to the full ones.
  */
 export function validateManualResult(input: ManualResultInput, ctx: ResultsContext): ManualCheck {
   const hasReserves = Array.isArray(input.reserves) && input.reserves.length > 0;

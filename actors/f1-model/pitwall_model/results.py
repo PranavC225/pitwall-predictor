@@ -22,6 +22,10 @@ from . import entries, publish
 RACE_POINTS = (25, 18, 15, 12, 10, 8, 6, 4, 2, 1)
 SPRINT_POINTS = (8, 7, 6, 5, 4, 3, 2, 1)
 POINTS = {'race': RACE_POINTS, 'sprint': SPRINT_POINTS}
+# A race stopped early: the leader ran at least two laps but under 25 %, 25 to under 50 %, 50 to under 75 % of the
+# distance (FIA 2027 Formula 1 Regulations, Section A, issue 1, Article A2.2.1). A sprint has no such scale: it gives
+# full points, or none under 50 %.
+REDUCED_RACE_POINTS = ((6, 4, 3, 2, 1), (13, 10, 8, 6, 5, 4, 3, 2, 1), (19, 14, 12, 10, 8, 6, 4, 3, 2, 1))
 TABLES = {'race': 'results', 'sprint': 'sprint_results'}
 FINISHED = re.compile(r'^(Finished|Lapped|\+\d+ Laps?)$')
 
@@ -30,9 +34,21 @@ def load_schema(docs: Path) -> dict[str, Any]:
     return json.loads((docs / 'results-ingest.schema.json').read_text())
 
 
+def _points(table: tuple[int, ...], finish_position: int | None) -> int:
+    return table[finish_position - 1] if finish_position is not None and 1 <= finish_position <= len(table) else 0
+
+
 def points_for(session: str, finish_position: int | None) -> int:
-    table = POINTS[session]
-    return table[finish_position - 1] if finish_position is not None and finish_position <= len(table) else 0
+    return _points(POINTS[session], finish_position)
+
+
+def _has_points(entry: dict[str, Any], table: tuple[int, ...]) -> bool:
+    points = entry.get('points')
+    return isinstance(points, (int, float)) and abs(points - _points(table, _finish(entry))) <= 1e-9
+
+
+def _finish(entry: dict[str, Any]) -> int | None:
+    return entry['finish_position'] if isinstance(entry.get('finish_position'), int) else None
 
 
 def status_for(position_text: str, status: str) -> str:
@@ -157,17 +173,20 @@ def validate(request: dict[str, Any], schema: dict[str, Any], lineup: dict[str, 
         if len(set(classified)) < len(classified):
             errors.append(f'rule 5: {session}: classified positions repeated: '
                           f'{sorted({p for p in classified if classified.count(p) > 1})}')
-        if classified and min(classified) != 1:
+        if not classified:
+            errors.append(f'rule 5: {session}: no driver is classified')
+        elif min(classified) != 1:
             errors.append(f'rule 5: {session}: classified positions start at {min(classified)}, not 1')
         grid = [e['grid'] for e in rows if isinstance(e.get('grid'), int)]
         if len(set(grid)) < len(grid):
             errors.append(f'rule 6: {session}: grid slots repeated: {sorted({g for g in grid if grid.count(g) > 1})}')
+        # One scale for the whole race: one different value and the full table counts.
+        stopped_early = session == 'race' and any(all(_has_points(e, t) for e in rows) for t in REDUCED_RACE_POINTS)
         for e in rows:
-            finish = e.get('finish_position') if isinstance(e.get('finish_position'), int) else None
-            expected = points_for(session, finish)
-            if not isinstance(e.get('points'), (int, float)) or abs(e['points'] - expected) > 1e-9:
+            finish = _finish(e)
+            if not stopped_early and not _has_points(e, POINTS[session]):
                 errors.append(f"rule 7: {session}: {e.get('driver_code')} has {e.get('points')} points, "
-                              f'the table gives {expected} for position {finish}')
+                              f'the table gives {points_for(session, finish)} for position {finish}')
             status = e.get('status')
             if (status == 'finished' and finish is None) or (status in ('dns', 'dsq') and finish is not None):
                 errors.append(f"rule 8: {session}: {e.get('driver_code')} is {status} with finish_position {finish}")

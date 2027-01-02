@@ -127,6 +127,67 @@ def test_classified_positions_must_start_at_1(tmp_path, schema):
     assert any('start at 2' in e for e in check(request, schema))
 
 
+# FIA 2027 Formula 1 Regulations, Section A, Article A2.2.1: a race stopped early.
+REDUCED = {'under 25 %': (6, 4, 3, 2, 1),
+           '25 to under 50 %': (13, 10, 8, 6, 5, 4, 3, 2, 1),
+           '50 to under 75 %': (19, 14, 12, 10, 8, 6, 4, 3, 2, 1)}
+
+
+def scored(rows: list[dict], scale: tuple[float, ...]) -> None:
+    for e in rows:
+        finish = e['finish_position']
+        e['points'] = scale[finish - 1] if finish is not None and finish <= len(scale) else 0
+
+
+@pytest.mark.parametrize('scale', REDUCED.values(), ids=REDUCED)
+def test_a_race_on_an_official_reduced_scale_is_accepted(tmp_path, schema, scale):
+    request = full_request(tmp_path)
+    scored(request['race'], scale)
+    assert check(request, schema) == []
+    request['race'][1]['points'] += 1  # one wrong value, and the race fits no scale
+    assert any(e.startswith('rule 7: race: ') and request['race'][1]['driver_code'] in e for e in check(request, schema))
+
+
+def test_an_unclassified_driver_scores_nothing_on_a_reduced_scale(tmp_path, schema):
+    request = full_request(tmp_path)
+    scored(request['race'], REDUCED['under 25 %'])
+    request['race'][20]['points'] = 1
+    assert any('for position None' in e for e in check(request, schema))
+
+
+@pytest.mark.parametrize('position', [0, -5, 23])
+def test_a_position_outside_the_order_is_an_error_and_not_a_crash(tmp_path, schema, position):
+    request = full_request(tmp_path)
+    request['race'][0]['finish_position'] = position
+    code = request['race'][0]['driver_code']
+    assert any(e.startswith(f'rule 7: race: {code} has ') for e in check(request, schema))
+
+
+def test_a_race_in_which_nobody_is_classified_is_refused(tmp_path, schema):
+    request = full_request(tmp_path)
+    for e in request['race']:
+        e.update(finish_position=None, status='dnf', points=0)
+    assert check(request, schema) == ['rule 5: race: no driver is classified']
+
+
+@pytest.mark.parametrize('scale', [
+    (12.5, 9, 7.5, 6, 5, 4, 3, 2, 1, 0.5),  # half points, the rule of 2021 Belgium
+    (19, 14, 12, 6, 5, 4, 3, 2, 1),  # two scales mixed
+    (),  # nobody scored
+], ids=['half', 'mixed', 'none'])
+def test_a_race_on_no_official_scale_is_refused(tmp_path, schema, scale):
+    request = full_request(tmp_path)
+    scored(request['race'], scale)
+    assert all(e.startswith('rule 7: race: ') for e in check(request, schema))
+    assert check(request, schema)
+
+
+def test_a_sprint_is_held_to_its_full_table(tmp_path, schema):
+    request = full_request(tmp_path)
+    scored(request['sprint'], REDUCED['under 25 %'])
+    assert len([e for e in check(request, schema) if e.startswith('rule 7: sprint: ')]) == 8
+
+
 def with_reserve(out: Path) -> Path:
     """Row 5 (HUL, Audi) replaced by a reserve, RES #45, in the race; the sprint keeps HUL."""
     path = out / 'parquet' / 'jolpica' / 'results' / '2027-01.parquet'
