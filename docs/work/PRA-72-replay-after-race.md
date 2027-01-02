@@ -13,7 +13,7 @@ The hourly job should make them: the qualifying file some hours after qualifying
 - [x] AC-1: Two hours after qualifying, `quali_laps` is due until the round is in `public/data/quali/index.json`.
 - [x] AC-2: Once the race result is stored, `replay` is due until the round is in `data/replay/index.json`, and again after each later run of the results job, so that a change by the stewards reaches the replay.
 - [x] AC-3: Neither job is due later than 84 hours after the race start.
-- [x] AC-4: `auto.sh` does both after all other jobs, and only after the other jobs' files are pushed. A failure in them leaves those files on the site.
+- [x] AC-4: `auto.sh` does both after all other jobs, and only after the other jobs' files are pushed. A failure in them leaves those files on the site, and nothing of the failed job is published. On GitHub the site is deployed after each of the two pushes. Page files that cannot be pushed are dropped, so that their commit does not keep the next odds back, and a later run makes them again.
 - [x] AC-5: `replay-export` and `quali-export` take `--season` and `--round`. They then write that round's file and its line in the index, and leave every other round as it is. A full run also keeps the rounds it has no data for.
 - [x] AC-6: Until two days after the race date, a round that cannot be shown writes nothing and exits 75, so it is tried again. From then on it is listed as left out, with the reason.
 - [x] AC-7: Until then the same goes for a qualifying session where a driver with an official time has no timed lap in the OpenF1 data.

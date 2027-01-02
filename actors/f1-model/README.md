@@ -25,7 +25,7 @@ All commands run in Docker, from this folder. The `dev` service mounts `../f1-co
 
 ```bash
 docker compose build dev
-docker compose run --rm dev pytest                        # 338 tests (synthetic collector output, a fake ingest endpoint, real-data checks), 13 of them strict xfails
+docker compose run --rm dev pytest                        # 339 tests (synthetic collector output, a fake ingest endpoint, real-data checks), 13 of them strict xfails
 docker compose run --rm dev python -m pitwall_model --rebuild   # features (about 3 min), dev backtest, report
 docker compose run --rm dev python -m pitwall_model       # reuses data/features
 docker compose run --rm dev python -m pitwall_model circuits  # circuit models experiment on dev only (about 7 min); writes reports/circuit-models.md

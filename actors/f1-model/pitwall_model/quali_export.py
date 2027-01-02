@@ -204,7 +204,7 @@ def session_doc(rows: Callable[[str, str], pd.DataFrame], meta: dict[tuple[int, 
 
     shown = []
     for number, lap in laps.items():
-        if not agree[number]:
+        if not agree[number] or np.isnan(lap['sectors']).any():
             reasons[number] = 'sectors'
             continue
         if misplaced(*lap['trace'][['t', 'd', 'speed']].to_numpy().T):

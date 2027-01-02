@@ -38,6 +38,7 @@ change() {
 page() {  # page FOLDER OPTIONS: the file of the round in the options, as the exporter makes it
   local round="\${2#*--round }"
   mkdir -p "$1" && echo "{}" > "$1/2027-0\${round%% *}.json"
+  [[ -z "\${PAGE_FAILS:-}" ]] || exit "$PAGE_FAILS"
 }
 case "$*" in
   *" quali-export "*) page ../../public/data/quali "$*" ;;
@@ -54,7 +55,9 @@ case "$*" in
     [[ -z "\${DURING_WEATHER:-}" ]] || bash -c "$DURING_WEATHER"
     change "$4" weather ;;
   *weekend/news.ts*) change "$4" news ;;
-  *"run test"*) [[ -z "\${DURING_TESTS:-}" ]] || bash -c "$DURING_TESTS" ;;
+  *"run test"*)
+    [[ -z "\${DURING_TESTS:-}" ]] || bash -c "$DURING_TESTS"
+    [[ -z "\${BAD_PAGES:-}" || ! -e public/data/quali ]] || exit 1 ;;
 esac
 if [[ "$(wc -l < "$LOG")" == "\${STOP_AT:-}" ]]; then kill -9 "$(cat "$STATE/pid")"; fi
 `;
@@ -375,6 +378,62 @@ describe("auto.sh: the files of the replay and qualifying pages", () => {
     expect(published()).toEqual([ODDS, "start"]);
     expect(runs().join()).not.toContain("quali_laps");
     expect(changes()).toBe("");
+  });
+
+  it.each([
+    ["fails", "1", 1],
+    ["ends without all of its data", "75", 75],
+  ])("publishes nothing of one that %s halfway", (_, code, exit) => {
+    commit("app", "public/data/quali/index.json", "[]\n", "the page");
+    git("app", "push", "-q");
+    jobs("due", ["weather 1", "quali_laps 1"]);
+    const { status } = auto([], { PAGE_FAILS: code });
+    expect(status).toBe(exit);
+    expect(published()).toEqual(["chore(data): round 1 weather", "the page", "start"]);
+    expect(changes()).toBe("");
+  });
+
+  it("leaves what a person changed in the page's folder when one fails", () => {
+    write("app", "public/data/quali/mine.json", "mine\n");
+    jobs("due", ["quali_laps 1"]);
+    const { status } = auto(["--no-push"], { PAGE_FAILS: "1" });
+    expect(status).toBe(1);
+    expect(changes()).toContain("public/data/quali/mine.json");
+  });
+
+  it("drops them when the tests fail with them, so that they do not keep the next odds back", () => {
+    jobs("due", ["weather 1", "quali_laps 1"]);
+    const first = auto([], { BAD_PAGES: "1" });
+    expect(first.status).toBe(1);
+    expect(first.stderr).toContain("the tests fail");
+    expect(first.stderr).toContain("a later run makes them again");
+    expect(published()).toEqual(["chore(data): round 1 weather", "start"]);
+    expect(changes()).toBe("");
+    expect(git("app", "rev-parse", "HEAD")).toBe(git("app", "rev-parse", "origin/main"));
+    expect(runs().join()).toMatch(/^\S+ weather 1$/);
+
+    jobs("due", ["post_quali 1", "quali_laps 1"]);
+    const second = auto([], { BAD_PAGES: "1" });
+    expect(second.status).toBe(1);
+    expect(published()).toEqual([
+      "chore(data): round 1 post_quali",
+      "chore(data): round 1 weather",
+      "start",
+    ]);
+  });
+
+  it("drops no commit that a person made meanwhile", () => {
+    jobs("due", ["weather 1", "quali_laps 1"]);
+    const { status } = auto([], {
+      BAD_PAGES: "1",
+      DURING_TESTS:
+        "[[ ! -e public/data/quali ]] || { echo mine > mine.txt; git add mine.txt; git commit -q -m mine; }",
+    });
+    expect(status).toBe(1);
+    expect(git("app", "log", "--format=%s", "origin/main..HEAD").split("\n")).toEqual([
+      "mine",
+      "chore(data): round 1 quali_laps",
+    ]);
   });
 
   it("stops one that takes too long, and only these", () => {

@@ -463,14 +463,14 @@ def write_files(folder: Path, races: list[Row], make: Callable[[Row], Row | str]
             print(f"{race['race_id']}: left out ({doc})")
             continue
         folder.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(doc, separators=(',', ':'), ensure_ascii=False) + '\n')
+        path.write_text(json.dumps(doc, separators=(',', ':'), ensure_ascii=False, allow_nan=False) + '\n')
         shown[key] = {**which, **line(doc)}
         left_out.pop(key, None)
         print(f"{race['race_id']}: {path.stat().st_size / 1000:.0f} kB")
     folder.mkdir(parents=True, exist_ok=True)
     index = {'source': SOURCE, 'licence': LICENCE, 'races': [shown[key] for key in sorted(shown)],
              'left_out': [left_out[key] for key in sorted(left_out)]}
-    (folder / 'index.json').write_text(json.dumps(index, indent=1, ensure_ascii=False) + '\n')
+    (folder / 'index.json').write_text(json.dumps(index, indent=1, ensure_ascii=False, allow_nan=False) + '\n')
 
 
 def named_races(out: Path, rows: Callable[[str, str], pd.DataFrame], seasons: list[int]) -> list[Row]:

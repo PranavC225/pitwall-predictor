@@ -20,7 +20,7 @@ Odds follow events: a race's result, the practice day, qualifying, and a last lo
 | Once, when a race's result is stored or changes, from the season's third result on                                        | New odds for every later race not yet in its race week        | `scripts/weekend/after-result.sh --round N`                            |
 | From 3 hours after the race starts; when stored, again every 12 hours for 3 days                                          | Race and sprint result, and the scores                        | `scripts/weekend/after-race.sh --round N`                              |
 | From 2 hours after qualifying starts until 84 hours after the race starts, until the round is on the page                 | The qualifying page's laps                                    | `scripts/weekend/quali-laps.sh --round N`                              |
-| Once, when a race's result is stored or changes, until 84 hours after the race starts                                     | The race on the replay page                                   | `scripts/weekend/replay.sh --round N`                                  |
+| After every run of the results job, so about every 12 hours, until 84 hours after the race starts                         | The race on the replay page                                   | `scripts/weekend/replay.sh --round N`                                  |
 
 The odds for later races are the model's `race_week` odds, made early. They start once three races of the season have a result: after one or two, such odds gained little on wins and were worse on podiums than the season-start ones (`docs/work/PRA-62-later-races.md`, "Backtest"). The site shows them with the label "After round N" until that race's own `race_week` odds replace them. They are due again when a stored result is added or changed, not otherwise. They use the season's line-up: a driver who changes teams or leaves shows in a race's odds only once that race has an entry list.
 
@@ -90,7 +90,7 @@ The odds and results have the same form as the requests the Lovable app took (`d
 
 ## Automatic runs on GitHub
 
-`.github/workflows/race-weekend.yml` looks every hour, at 23 minutes past, whether anything is due. Mostly nothing is, and the run ends after a minute or two. When something is, it fetches the private 2018–2026 data, collects the 2027 races already driven, runs `auto.sh` and starts the `pages` workflow. `auto.sh` pushes the odds, results, weather and news to `main` first. Only then does it make the files of the replay and qualifying pages, and pushes again, so a failure there holds nothing else up. A schedule works only for a workflow file on `main`.
+`.github/workflows/race-weekend.yml` looks every hour, at 23 minutes past, whether anything is due. Mostly nothing is, and the run ends after a minute or two. When something is, it fetches the private 2018–2026 data, collects the 2027 races already driven and runs `auto.sh`. `auto.sh` pushes the odds, results, weather and news to `main` first, and the `pages` workflow starts at once. Only then does it make the files of the replay and qualifying pages, push again and start `pages` again. A failure there holds nothing else up: files that cannot be pushed are dropped, and a later run makes them again. A schedule works only for a workflow file on `main`.
 
 **Two secrets.** Add them in this repo under Settings, Secrets and variables, Actions, New repository secret. Never put them in a file or a chat.
 
@@ -187,7 +187,7 @@ Every command stops at its first error and stores nothing after it. Each can be 
 
 **`replay.sh`** needs round N's result on the site: run `after-race.sh` first. It collects the race again and makes its file. The start line, the direction and the lap come from the weekend's qualifying file, or else from another year's replay of the circuit.
 
-Both change only round N's file and its line in the index. OpenF1 can be late or incomplete, so until two days after the race's date they write nothing when something is missing, and exit 75. From then on they make the file with what there is, or list the round as left out, with the reason. A qualifying session listed as left out is not tried again by itself, and a race only when its result is stored again within those 84 hours: run the script by hand if OpenF1 completes the data later. To look at a race that is already on the page again, run the script for it; if the data has got worse, the file there is stays.
+Both change only round N's file and its line in the index. OpenF1 can be late or incomplete, so until two days after the race's date they write nothing when something is missing, and exit 75. From then on they make the file with what there is, or list the round as left out, with the reason. A qualifying session listed as left out is not tried again by itself, and a race only until 84 hours after its start: run the script by hand if OpenF1 completes the data later. If the collector itself finds nothing to collect until the 84 hours are over, the round is not listed at all. To look at a race that is already on the page again, run the script for it. Every run makes the file from the data there is at that moment, also when OpenF1 then has less than before. Only when nothing can be made from it does the file there is stay.
 
 ## Checks on the live site
 

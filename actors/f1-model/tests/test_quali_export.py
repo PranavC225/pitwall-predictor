@@ -68,7 +68,7 @@ LAPS = {1: (90.0, None), 2: (91.8, None), 3: (92.7, None), 4: (93.6, 'stale'), 5
         7: (96.3, 'gap'), 8: (97.2, None)}
 
 
-def session(out, laps=LAPS, blank: tuple[int, ...] = ()) -> None:
+def session(out, laps=LAPS, blank: tuple[int, ...] = (), no_sector_3: tuple[int, ...] = ()) -> None:
     """One qualifying lap per car round the test outline, all along the same line, each slower than the last."""
     folder, part = out / 'parquet', '2025-03.parquet'
 
@@ -96,7 +96,8 @@ def session(out, laps=LAPS, blank: tuple[int, ...] = ()) -> None:
             location.append({**own, 'date': iso(START + s), 'x': float(where[i, 0]), 'y': float(where[i, 1])})
         timing.append({'driver_number': number, 'lap_number': 5, 'date_start': iso(START), 'lap_duration': duration,
                        'duration_sector_1': duration * 0.3, 'duration_sector_2': duration * 0.4,
-                       'duration_sector_3': duration * 0.3, 'is_pit_out_lap': False})
+                       'duration_sector_3': None if number in no_sector_3 else duration * 0.3,
+                       'is_pit_out_lap': False})
     write('openf1_telemetry/car_data', car)
     write('openf1_telemetry/location', location)
     write('openf1/laps', timing)
@@ -195,6 +196,17 @@ def test_a_lap_the_telemetry_cannot_place_is_left_out_with_the_reason(doc):
     assert doc['left_out'] == [
         {'code': 'D5', 'name': 'Driver 5', 'reason': 'position'}, {'code': 'D6', 'name': 'Driver 6', 'reason': 'sectors'},
         {'code': 'D7', 'name': 'Driver 7', 'reason': 'samples'}, {'code': 'D9', 'name': 'Driver 9', 'reason': 'none'}]
+
+
+def test_a_lap_without_all_its_sector_times_is_left_out(places):
+    data, tracks, quali = places
+    session(data, no_sector_3=(1,))
+    qx.export(data, tracks, quali, seasons=[2025])
+    text = (quali / '2025-03.json').read_text()
+    assert 'NaN' not in text  # not JSON: the page could not read the file
+    doc = json.loads(text)
+    assert [lap['code'] for lap in doc['laps']][:2] == ['D2', 'D3']
+    assert {'code': 'D1', 'name': 'Driver 1', 'reason': 'sectors'} in doc['left_out']
 
 
 def test_the_index_lists_the_sessions_and_those_without_telemetry(places):

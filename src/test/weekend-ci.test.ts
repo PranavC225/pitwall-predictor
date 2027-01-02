@@ -36,6 +36,10 @@ case "$*" in
     [[ -n "\${UNCHANGED:-}" ]] || echo "$*" >> public/data/races.json
     name="$(basename "$2" .ts)"
     sed -i "/^$name /d" "$STATE/due" ;;
+  *" quali-export "*)
+    mkdir -p ../../public/data/quali && echo "{}" > ../../public/data/quali/2027-01.json
+    sed -i "/^quali_laps /d" "$STATE/due" ;;
+  *"run test"*) [[ -z "\${BAD_PAGES:-}" || ! -e public/data/quali ]] || exit 1 ;;
 esac
 `;
 const GH = `#!/usr/bin/env bash
@@ -103,6 +107,8 @@ beforeEach(() => {
   cpSync("scripts/weekend", at("app/scripts/weekend"), { recursive: true });
   cpSync(".gitignore", at("app/.gitignore"));
   mkdirSync(at("app/actors/f1-collector"), { recursive: true });
+  mkdirSync(at("app/actors/f1-model"));
+  writeFileSync(at("app/actors/f1-model/README.md"), "");
   cpSync("actors/f1-collector/.gitignore", at("app/actors/f1-collector/.gitignore"));
   mkdirSync(at("app/public/data"), { recursive: true });
   writeFileSync(at("app/public/data/races.json"), "races\n");
@@ -319,6 +325,27 @@ describe("ci.sh run", () => {
     expect(remote()).toBe("A|start");
     expect(log).not.toContain(DEPLOY);
     expect(output).toEqual([]);
+  });
+
+  it("puts the odds on the site before it makes the files of the qualifying page", () => {
+    due("weather 1", "quali_laps 1");
+    const { status, output, log } = ci("run", token);
+    expect(status).toBe(0);
+    const pages = log.findIndex((line) => line.includes(" quali-export "));
+    expect(log.indexOf(DEPLOY)).toBeGreaterThan(-1);
+    expect(log.indexOf(DEPLOY)).toBeLessThan(pages);
+    expect(log.slice(pages).filter((line) => line === DEPLOY)).toHaveLength(1);
+    expect(output).toEqual(["keep_notes=true"]);
+  });
+
+  it("keeps the notes of what is on the site when the page's files cannot follow", () => {
+    due("weather 1", "quali_laps 1");
+    const { status, output, log } = ci("run", { ...token, BAD_PAGES: "1" });
+    expect(status).toBe(1);
+    expect(remote()).toBe("github-actions[bot]|chore(data): round 1 weather");
+    expect(log.filter((line) => line === DEPLOY)).toHaveLength(1);
+    expect(output).toEqual(["keep_notes=true"]);
+    expect(readFileSync(at("app/.weekend-runs.local"), "utf8")).toMatch(/^2\S+Z weather 1\n$/);
   });
 
   it("starts the deployment again when that fails", () => {
