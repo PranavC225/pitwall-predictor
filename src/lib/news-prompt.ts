@@ -16,7 +16,7 @@ export interface NewsRace {
 
 export const NEWS_INSTRUCTIONS = `You are given search results about one Formula 1 team, as JSON. Pick out the results that report news which could change that team's or one of its drivers' chances at the upcoming race, and label each one.
 
-Relevant news is: a car upgrade or new parts, a grid penalty, a reliability problem, or a driver change (replacement, stand-in, injury, departure). Keep a result when it reports one of these for this team, even if the race is still some weeks away. Leave out results about other teams, season reviews, opinion pieces and staff or business news with no clear effect on the car or drivers. If nothing qualifies, return an empty list.
+Relevant news is: a car upgrade or new parts, a grid penalty, a reliability problem, or a driver change (replacement, stand-in, injury, departure). Keep a result when it reports one of these for this team, even if the race is still some weeks away. Leave out results about other teams, season reviews, predictions (a writer's own guess about what will happen is not news, not even a rumour), opinion pieces and staff or business news with no clear effect on the car or drivers. If nothing qualifies, return an empty list.
 
 Return one item per kept search result:
 - source_url: the result's url, copied exactly. Never invent or edit a URL.
@@ -40,7 +40,7 @@ export const NEWS_INSTRUCTIONS_STATIC = NEWS_INSTRUCTIONS.replace(
   "opinion pieces and staff or business news with no clear effect on the car or drivers. If nothing qualifies, return an empty list.",
   `opinion pieces and business news with no clear effect on the car or drivers.
 
-Also keep staff news, with type staff, although it does not change the upcoming race: a team boss, engineer or executive of this team who joins, leaves, changes job, signs a new contract or is linked with a job here, and talk about a driver's contract or team for a later season. Keep it when it is only a rumour, and say so in confidence. Keep it only when this team is the one the person works for, joins, leaves or is linked with; a job the person once had here does not count. An opinion about who should get a job is not news. When a result reports both, label the news that affects the race, not the staff news.
+Also keep staff news, with type staff, although it does not change the upcoming race: a team boss, engineer or executive of this team who joins, leaves, changes job, signs a new contract or is linked with a job here, and talk about a driver's contract or team for a later season. Keep it when it is only a rumour, and say so in confidence. Keep it only when this team is the one the person works for, joins, leaves or is linked with; a job the person once had here does not count. An opinion about who should get a job is not news, nor is a writer's prediction of who will get, keep or leave one. When a result reports both, label the news that affects the race, not the staff news.
 
 If nothing qualifies, return an empty list.`,
 )
