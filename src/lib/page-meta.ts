@@ -20,7 +20,7 @@ export const SCOREBOARD_META = page(
 );
 export const NEWS_META = page(
   "News",
-  "Team-by-team Formula 1 news: upgrades, reliability updates, staff changes and rumours, with sources and clearly labelled sample items.",
+  "Team-by-team Formula 1 news: upgrades, reliability updates, staff changes and rumours, with sources.",
 );
 export const REPLAY_META = page(
   "Race replay",

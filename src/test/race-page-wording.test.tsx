@@ -59,6 +59,24 @@ describe("the weather card", () => {
     expect(href("CC BY 4.0")).toBe("https://creativecommons.org/licenses/by/4.0/");
   });
 
+  it("says that the usual weather is not a forecast, and where it comes from", () => {
+    // AC-3 of docs/work/PRA-69-real-climate.md.
+    const usual: WeatherRow = {
+      ...day("sunday", 0.25, false),
+      track_temp_c: null,
+      source: "open-meteo",
+      is_climate: true,
+    };
+    const { container } = render(<WeatherCard weather={[usual]} climatology={0.25} />);
+    expect(screen.getByText("Usual weather")).toBeTruthy();
+    expect(container.textContent).toMatch(/Not a forecast: that comes about two weeks before/);
+    expect(container.textContent).toContain("within 7 days of each date in 2017–2026.");
+    expect(container.textContent).toContain("Derived from Open-Meteo data, CC BY 4.0.");
+    // No half-empty pair for the track temperature, and the same rain chance is not given twice.
+    expect(container.querySelector("dd")?.textContent).toBe("27°");
+    expect(container.textContent).not.toMatch(/track temperature|Typical rain chance/);
+  });
+
   it("credits nobody for weather without a source", () => {
     render(<WeatherCard weather={[day("sunday", 0.02, false)]} climatology={0.02} />);
     expect(screen.queryByRole("link")).toBeNull();

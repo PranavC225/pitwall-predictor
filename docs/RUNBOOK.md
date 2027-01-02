@@ -28,12 +28,13 @@ Odds for a stage are not made once the race has started. Pre-season odds for all
 
 Where the files go:
 
-| File                           | What it holds                                                                                                                                             |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `data/weekends/2027-NN/`       | What each step stored for the round: `outlook` (the odds made after an earlier race's result), `race_week`, `post_quali`, `results`, `news` and `weather` |
-| `data/sim/2027-N-<stage>.json` | The strategy lab's settings for that stage                                                                                                                |
-| `data/schedule/2027.json`      | When each round's sessions run; an estimate until Jolpica publishes the times                                                                             |
-| `public/data/*.json`           | The site's tables, made again from the files above and the backup in `data/app-export/2026-12-18/`                                                        |
+| File                           | What it holds                                                                                                                                                                        |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `data/weekends/2027-NN/`       | What each step stored for the round: `outlook` (the odds made after an earlier race's result), `race_week`, `post_quali`, `results`, `news` and `weather`                            |
+| `data/sim/2027-N-<stage>.json` | The strategy lab's settings for that stage                                                                                                                                           |
+| `data/schedule/2027.json`      | When each round's sessions run; an estimate until Jolpica publishes the times                                                                                                        |
+| `data/climate/2027.json`       | The usual weather of each race, shown until there is a forecast. No step writes it: after a change of the calendar, run `docker compose run --rm dev bun scripts/weekend/climate.ts` |
+| `public/data/*.json`           | The site's tables, made again from the files above and the backup in `data/app-export/2026-12-18/`                                                                                   |
 
 The odds and results have the same form as the requests the Lovable app took (`docs/predictions-ingest.md`, `docs/results-ingest.md`), and are checked against the same rules.
 

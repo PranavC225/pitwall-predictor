@@ -377,6 +377,7 @@ describe("store.ts", () => {
       mkdirSync(path.join(cwd, dir), { recursive: true });
     for (const dir of [
       "data/app-export",
+      "data/climate",
       "data/model-requests",
       "data/tracks",
       "actors/f1-model/calendar_2027.csv",

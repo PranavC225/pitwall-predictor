@@ -1,8 +1,10 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { Track } from "@/lib/tracks";
+import { parseClimate } from "./climate";
 import {
   applyModelRequests,
+  withClimate,
   withRaceLaps,
   withTracks,
   type ExportTables,
@@ -23,6 +25,8 @@ export type ExportPaths = {
   tracks: string;
   /** The season's races, for the laps each one runs over. */
   calendar: string;
+  /** The usual weather of each race, for as long as it has no forecast. */
+  climate: string;
   out: string;
 };
 export const EXPORT_PATHS: ExportPaths = {
@@ -32,6 +36,7 @@ export const EXPORT_PATHS: ExportPaths = {
   weekends: "data/weekends",
   tracks: "data/tracks",
   calendar: "actors/f1-model/calendar_2027.csv",
+  climate: "data/climate/2027.json",
   out: "public/data",
 };
 
@@ -42,9 +47,12 @@ const read = (dir: string, name: string) => JSON.parse(readFileSync(path.join(di
  * those weekends' folders on disk, so a change can be tried before it is stored.
  */
 export function exportFiles(paths: Omit<ExportPaths, "out">, replace: WeekendFolder[] = []) {
-  const backup = Object.fromEntries(
-    STATIC_TABLES.map((t) => [t, read(paths.backup, `${t}.json`)]),
-  ) as ExportTables;
+  const backup = withClimate(
+    Object.fromEntries(
+      STATIC_TABLES.map((t) => [t, read(paths.backup, `${t}.json`)]),
+    ) as ExportTables,
+    parseClimate(JSON.parse(readFileSync(paths.climate, "utf8"))),
+  );
   const requests: ModelRequest[] = [];
   const skipped: string[] = [];
   for (const name of readdirSync(paths.requests)

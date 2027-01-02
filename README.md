@@ -66,7 +66,7 @@ The two actors' READMEs list their other commands.
 
 - [OpenF1](https://openf1.org): laps, tyres, pit stops, race control messages, qualifying telemetry and session weather from 2023. The race replay files in `data/replay/` and the qualifying laps in `public/data/quali/` are derived from it and are under its licence, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) (non-commercial, share alike).
 - [Jolpica F1 API](https://github.com/jolpica/jolpica-f1) (the Ergast successor): schedules, results, qualifying and standings.
-- [Open-Meteo](https://open-meteo.com/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); the free API is for non-commercial use): the forecast of each race weekend.
+- [Open-Meteo](https://open-meteo.com/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); the free API is for non-commercial use): the forecast of each race weekend and, until there is one, the usual weather of the last ten years.
 - The F1 news feeds listed in `src/lib/data/news-feeds.ts`: headlines, short summaries and links to the stories.
 - [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits) (MIT): circuit outlines. The licence is in `data/tracks/LICENSE-f1-circuits.md`.
 - [f1db](https://github.com/f1db/f1db) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)): the number of corners at each circuit. This project placed the corner numbers in `data/corners.json` itself; they are not official.

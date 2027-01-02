@@ -5,8 +5,9 @@ import { skipExistingNews } from "@/lib/news-core";
 import { planRace } from "@/lib/predict-core";
 import type { ResultEntry } from "@/lib/results-core";
 import { circuitOutline, type Track } from "@/lib/tracks";
+import type { ClimateFile } from "./climate";
 import type { StaticTables, TableName } from "./static";
-import type { Weekend } from "./weekends";
+import type { WeatherFile, Weekend } from "./weekends";
 
 /** One file of the model's publish output (`pitwall_model publish --dry-run`): an ingest request body. */
 export type ModelRequest = {
@@ -43,6 +44,44 @@ export function stableId(...parts: string[]): string {
 
 /** Timestamps as PostgREST returns them: ISO 8601 with a +00:00 offset (docs/MIGRATION.md, file contract). */
 export const pgTime = (t: string): string => t.replace(/(\.0+)?Z$/, "+00:00");
+
+const weatherRows = (
+  raceId: string,
+  { fetched_at, sessions }: Pick<WeatherFile, "fetched_at" | "sessions">,
+): ExportTables["weather"] =>
+  sessions.map((s) => ({
+    ...s,
+    id: stableId(raceId, "weather", s.session),
+    race_id: raceId,
+    is_sample: false,
+    updated_at: pgTime(fetched_at),
+  }));
+
+/**
+ * The backup without its made-up rows: every race has the usual weather of its place and dates instead, until a
+ * forecast is stored, and the sample news is gone. A circuit without climate has no weather rows.
+ */
+export function withClimate(backup: ExportTables, climate: ClimateFile): ExportTables {
+  const of = (circuitId: string) =>
+    climate.circuits[backup.circuits.find((c) => c.id === circuitId)?.slug ?? ""];
+  return {
+    ...backup,
+    news_events: backup.news_events.filter((n) => !n.is_sample),
+    weather: backup.races
+      .filter((r) => r.season === climate.season)
+      .flatMap((r) =>
+        weatherRows(r.id, { ...climate, sessions: of(r.circuit_id) ?? [] }).map((row) => ({
+          ...row,
+          is_climate: true as const,
+        })),
+      )
+      .sort(byId),
+    circuits: backup.circuits.map((c) => ({
+      ...c,
+      rain_prob_base: of(c.id)?.find((s) => s.session === "sunday")?.rain_prob ?? c.rain_prob_base,
+    })),
+  };
+}
 
 const byId = <T extends { id: string }>(a: T, b: T) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
@@ -223,13 +262,7 @@ export function applyModelRequests(
     touch(race.id, at);
     out.weather = [
       ...out.weather.filter((r) => r.race_id !== race.id),
-      ...w.weather.sessions.map((s) => ({
-        ...s,
-        id: stableId(race.id, "weather", s.session),
-        race_id: race.id,
-        is_sample: false,
-        updated_at: at,
-      })),
+      ...weatherRows(race.id, w.weather),
     ];
   };
 
