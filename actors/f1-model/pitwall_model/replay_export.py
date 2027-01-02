@@ -14,7 +14,8 @@ is the calendar's.
 
 The lap, pit, tyre and race-control data is OpenF1's, CC BY-NC-SA 4.0, and so are these files.
 
-    python -m pitwall_model replay-export
+    python -m pitwall_model replay-export                         all races there is data for
+    python -m pitwall_model replay-export --season S --round N    one race, after its weekend (scripts/weekend/replay.sh)
 """
 from __future__ import annotations
 
@@ -23,6 +24,7 @@ import json
 import os
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -32,9 +34,12 @@ from pitwall_collect.circuits import load_circuit_map
 from pitwall_collect.history import read_folder
 
 from . import features, sim_export, sim_inputs
+from .publish import NOT_OUT_YET, NotOutYet
 from .race_pace import _ts
 
-SEASONS = [2023, 2024, 2025, 2026]
+SEASONS = [2023, 2024, 2025, 2026, 2027]
+# Until this long after the race's date, data that is missing may still come: the race is not left out for good yet.
+FRESH = timedelta(days=2)
 # Circuits that have left the calendar the app predicts; their outlines are in data/tracks/past/.
 PAST_CIRCUITS = {'catalunya': 'barcelona', 'imola': 'imola', 'sepang': 'sepang', 'zandvoort': 'zandvoort'}
 SOURCE = 'OpenF1 (https://openf1.org), derived'
@@ -306,12 +311,50 @@ def laps_completed(result: Row, driven: pd.DataFrame) -> int:
     return int(timed.max()) if len(timed) else 0
 
 
-def race_doc(rows: Callable[[str, str], pd.DataFrame], race: Row, tracks: Path, same_circuit: list[Row]) -> Row | str:
-    """The race's file, or why it is left out: no race clock ('clock'), a lap with no known end ('laps') or no
-    qualifying lap on the outline ('track').
+def file_name(race: Row) -> str:
+    return f"{int(race['season'])}-{int(race['round']):02d}.json"
 
-    same_circuit: the other races there. The nearest year's qualifying lap stands in for a weekend without telemetry:
-    from year to year the line moves on the outline by less than 0.01 of a lap."""
+
+def _session_track(quali: Path | None, race: Row) -> Row | None:
+    """The track from the race's own file in quali (quali_export.py): its fastest lap has the metres driven at each
+    moment. The line is within 0.01 of a lap of the one measured from the telemetry, the profile within 0.007."""
+    if quali is None or not (quali / file_name(race)).exists():
+        return None
+    session = json.loads((quali / file_name(race)).read_text())
+    lap = min(session['laps'], key=lambda lap: lap['time'])
+    t, d = np.cumsum(lap['t']) / 100, np.cumsum(lap['d'])  # the file has the steps, in 1/100 s and metres
+    covered = np.interp(np.linspace(0, lap['time'], PROFILE_STEPS + 1), t, d) / d[-1]
+    return {'start': session['track']['start'], 'direction': session['track']['direction'],
+            'profile': [round(float(x), 4) for x in covered], 'lap_from': int(race['season'])}
+
+
+def _stored_track(replay: Path, race: Row, slug: str) -> Row | None:
+    """The track in the replay of the nearest year's race at the circuit."""
+    there = [r for r in read_index(replay)['races'] if r['circuit'] == slug]
+    if not there:
+        return None
+    nearest = min(there, key=lambda r: abs(r['season'] - race['season']))
+    return json.loads((replay / file_name(nearest)).read_text())['track']
+
+
+def track_of(rows: Callable[[str, str], pd.DataFrame], race: Row, points: np.ndarray, slug: str,
+             same_circuit: list[Row], quali: Path | None, replay: Path) -> Row | None:
+    """The start line, direction and lap profile: from the weekend's own telemetry, else its qualifying file, else
+    another year at the circuit (same_circuit: the other races there), its telemetry before its replay. From year to
+    year the line moves on the outline by 0.01 of a lap or less, 0.02 at most."""
+    def measured(r: Row) -> Row | None:
+        fit = _track(rows('openf1_telemetry/location', r['race_id']), points)
+        return fit and {**fit, 'lap_from': int(r['season'])}
+
+    nearest = sorted(same_circuit, key=lambda other: abs(other['season'] - race['season']))
+    return (measured(race) or _session_track(quali, race) or next(filter(None, map(measured, nearest)), None)
+            or _stored_track(replay, race, slug))
+
+
+def race_doc(rows: Callable[[str, str], pd.DataFrame], race: Row, tracks: Path, same_circuit: list[Row],
+             quali: Path | None, replay: Path) -> Row | str:
+    """The race's file, or why it is left out: no race clock ('clock'), a lap with no known end or no lap data at all
+    ('laps') or no qualifying lap on the outline ('track'). See track_of for the last three arguments."""
     race_id = race['race_id']
     sessions = rows('openf1/sessions', race_id)
     key = sessions.loc[sessions['session_name'] == 'Race', 'session_key']
@@ -331,12 +374,16 @@ def race_doc(rows: Callable[[str, str], pd.DataFrame], race: Row, tracks: Path, 
     clock = when.clock
     results = rows('jolpica/results', race_id).sort_values('position')
     entered = {d['name_acronym']: d for d in raced('drivers').to_dict('records')}
+    if results.empty or not entered:
+        return 'laps'
     cars = []
     for r in results.to_dict('records'):
         # A car that never started may be missing from OpenF1; its team mate has the team's name and colour.
         mates = results.loc[results['constructor_id'] == r['constructor_id'], 'driver_code']
         driver = entered.get(r['driver_code'], {})
-        team = driver or next(entered[c] for c in mates if c in entered)
+        team = driver or next((entered[c] for c in mates if c in entered), None)
+        if team is None:
+            return 'laps'
         number = driver.get('driver_number')
         driven = laps[laps['driver_number'] == number]
         completed = laps_completed(r, driven)
@@ -351,9 +398,7 @@ def race_doc(rows: Callable[[str, str], pd.DataFrame], race: Row, tracks: Path, 
                      'stops': stops, 'pits': pit_windows(pits[pits['driver_number'] == number], clock)})
     slug = circuit_slugs()[race['circuit_id']]
     points = outline(tracks, slug)
-    nearest = sorted(same_circuit, key=lambda other: abs(other['season'] - race['season']))
-    fits = ((_track(rows('openf1_telemetry/location', r['race_id']), points), r) for r in (race, *nearest))
-    track = next(({**fit, 'lap_from': int(r['season'])} for fit, r in fits if fit), None)
+    track = track_of(rows, race, points, slug, same_circuit, quali, replay)
     if track is None:
         return 'track'
     distance = max(len(c['times']) for c in cars)
@@ -378,40 +423,109 @@ def simulator_settings(out: Path) -> Callable[[Row, dict[str, str]], Row | None]
     return settings
 
 
-def export(out: Path, tracks: Path, replay: Path, seasons: list[int]) -> None:
-    rows, settings = _tables(out, WANTED), simulator_settings(out)
-    races = features.list_races(out)
-    races = races[races['season'].isin(seasons)].to_dict('records')
-    replay.mkdir(parents=True, exist_ok=True)
-    played, left_out = [], []
+def read_index(folder: Path) -> Row:
+    path = folder / 'index.json'
+    return json.loads(path.read_text()) if path.exists() else {'races': [], 'left_out': []}
+
+
+def write_files(folder: Path, races: list[Row], make: Callable[[Row], Row | str], line: Callable[[Row], Row], *,
+                only: tuple[int, int] | None, today: date | None) -> None:
+    """Writes each race's file and its line in the folder's index.json. The files and lines of other races stay.
+
+    make: the race's file, or why it cannot be shown; line: what its line in the index has besides the season, round
+    and name. A race that cannot be shown is listed as left out, unless it is on the site already (then that file
+    stays) or it is so recent that the data may still come: with `only` that raises NotOutYet, without it the race is
+    passed over."""
+    today = today or datetime.now(UTC).date()
+    if only is not None and not races:
+        raise NotOutYet(f'{only[0]}-{only[1]:02d}: not in the collector data yet')
+    index = read_index(folder)
+    shown, left_out = ({(r['season'], r['round']): r for r in index[part]} for part in ('races', 'left_out'))
     for race in races:
-        race['name'] = rows('jolpica/races', race['race_id'])['race_name'].iloc[0]
-        which = {'season': int(race['season']), 'round': int(race['round']), 'name': race['name']}
-        same_circuit = [r for r in races if r['circuit_id'] == race['circuit_id'] and r is not race]
-        doc = race_doc(rows, race, tracks, same_circuit)
+        key = (int(race['season']), int(race['round']))
+        which = {'season': key[0], 'round': key[1], 'name': race['name']}
+        path = folder / file_name(race)
+        try:
+            doc = make(race)
+            if isinstance(doc, str) and today < date.fromisoformat(race['date']) + FRESH:
+                raise NotOutYet(f"{race['race_id']}: not all of its data is there yet ({doc})")
+        except NotOutYet as error:
+            if only is not None:
+                raise
+            print(error)
+            continue
         if isinstance(doc, str):
-            left_out.append({**which, 'reason': doc})
+            if key in shown and path.exists():
+                print(f"{race['race_id']}: cannot be made from this data ({doc}); the file there is stays")
+                continue
+            shown.pop(key, None)
+            left_out[key] = {**which, 'reason': doc}
             print(f"{race['race_id']}: left out ({doc})")
             continue
+        folder.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(doc, separators=(',', ':'), ensure_ascii=False) + '\n')
+        shown[key] = {**which, **line(doc)}
+        left_out.pop(key, None)
+        print(f"{race['race_id']}: {path.stat().st_size / 1000:.0f} kB")
+    folder.mkdir(parents=True, exist_ok=True)
+    index = {'source': SOURCE, 'licence': LICENCE, 'races': [shown[key] for key in sorted(shown)],
+             'left_out': [left_out[key] for key in sorted(left_out)]}
+    (folder / 'index.json').write_text(json.dumps(index, indent=1, ensure_ascii=False) + '\n')
+
+
+def named_races(out: Path, rows: Callable[[str, str], pd.DataFrame], seasons: list[int]) -> list[Row]:
+    races = features.list_races(out)
+    return [{**race, 'name': rows('jolpica/races', race['race_id'])['race_name'].iloc[0]}
+            for race in races[races['season'].isin(seasons)].to_dict('records')]
+
+
+def wanted_races(races: list[Row], only: tuple[int, int] | None) -> list[Row]:
+    return [race for race in races if only is None or (race['season'], race['round']) == only]
+
+
+def export(out: Path, tracks: Path, replay: Path, seasons: list[int], *, quali: Path | None = None,
+           only: tuple[int, int] | None = None, today: date | None = None) -> None:
+    """only: (season, round) of the one race to write; quali: the folder of the qualifying files."""
+    rows, settings = _tables(out, WANTED), simulator_settings(out)
+    races = named_races(out, rows, seasons)
+
+    def make(race: Row) -> Row | str:
+        same_circuit = [r for r in races if r['circuit_id'] == race['circuit_id'] and r is not race]
+        doc = race_doc(rows, race, tracks, same_circuit, quali, replay)
+        if isinstance(doc, str):
+            return doc
         entrants = rows('jolpica/results', race['race_id'])
         sim = settings(race, dict(zip(entrants['driver_id'], entrants['driver_code'], strict=True)))
-        if sim is not None:
-            doc['sim'] = sim
-        path = replay / f"{doc['season']}-{doc['round']:02d}.json"
-        path.write_text(json.dumps(doc, separators=(',', ':'), ensure_ascii=False) + '\n')
-        played.append({**which, 'circuit': doc['circuit'], 'date': doc['date'], 'laps': doc['laps'],
-                       'sim': 'sim' in doc})
-        print(f"{race['race_id']}: {doc['laps']} laps, {len(doc['cars'])} cars, {len(doc['events'])} periods, "
-              f'{path.stat().st_size / 1000:.0f} kB')
-    index = {'source': SOURCE, 'licence': LICENCE, 'races': played, 'left_out': left_out}
-    (replay / 'index.json').write_text(json.dumps(index, indent=1, ensure_ascii=False) + '\n')
+        print(f"{race['race_id']}: {doc['laps']} laps, {len(doc['cars'])} cars, {len(doc['events'])} periods")
+        return doc if sim is None else {**doc, 'sim': sim}
+
+    write_files(replay, wanted_races(races, only), make, lambda doc: {
+        'circuit': doc['circuit'], 'date': doc['date'], 'laps': doc['laps'], 'sim': 'sim' in doc},
+        only=only, today=today)
+
+
+def read_args(parser: argparse.ArgumentParser, argv: list[str]) -> argparse.Namespace:
+    """The arguments, with the options for one race; args.only is the (season, round) asked for, or None."""
+    parser.add_argument('--season', type=int)
+    parser.add_argument('--round', type=int)
+    parser.add_argument('--today', type=date.fromisoformat, help='the date to go by, YYYY-MM-DD (for rehearsals)')
+    args = parser.parse_args(argv)
+    if (args.season is None) != (args.round is None):
+        parser.error('--season and --round go together')
+    args.only = None if args.season is None else (args.season, args.round)
+    return args
 
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog='pitwall_model replay-export')
     parser.add_argument('--data', type=Path, default=Path(os.environ.get('PITWALL_DATA', 'data')))
     parser.add_argument('--tracks', type=Path, default=Path(os.environ.get('PITWALL_TRACKS', 'tracks')))
+    parser.add_argument('--quali', type=Path, default=Path(os.environ.get('PITWALL_QUALI', 'quali')))
     parser.add_argument('--out', type=Path, default=Path(os.environ.get('PITWALL_REPLAY', 'replay')))
-    args = parser.parse_args(argv)
-    export(args.data, args.tracks, args.out, SEASONS)
+    args = read_args(parser, argv)
+    try:
+        export(args.data, args.tracks, args.out, SEASONS, quali=args.quali, only=args.only, today=args.today)
+    except NotOutYet as error:
+        print(f'{error}; nothing was written')
+        return NOT_OUT_YET
     return 0

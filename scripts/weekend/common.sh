@@ -16,7 +16,8 @@ FINISHED=()
 usage() {
   cat >&2 <<END
 usage: $(basename "$0") --round N [--dry-run] [--now TIME] [--lovable]
-  Writes the static site's files (data/weekends/, data/schedule/, data/sim/, public/data/). Commit and push them to publish.
+  Writes the static site's files (data/weekends/, data/schedule/, data/sim/, data/replay/, public/data/). Commit and
+  push them to publish.
   --dry-run  collect as usual, then only say which files would change
   --now      act as if it were TIME, such as 2027-03-13T18:00:00Z, for a rehearsal; not in the past
   --lovable  send to the Lovable app instead (needs actors/f1-model/.env)
@@ -55,6 +56,13 @@ in_dev() { (cd "$ROOT/$1" && shift && docker compose run --rm -T dev timeout -k 
 collect() { in_dev actors/f1-collector python -m pitwall_collect collect --season "$SEASON" "$@"; }
 model() { in_dev actors/f1-model python -m pitwall_model "$@"; }
 
+no_lovable() {  # no_lovable WHAT: stops a script whose files only the static site has
+  if $LOVABLE; then
+    echo "$(basename "$0") makes $* for the static site only" >&2
+    exit 2
+  fi
+}
+
 # store name=file...: checks the round's new files and writes what changed for the static site.
 store() {
   $LOVABLE && return
@@ -89,6 +97,14 @@ on_the_site() {  # on_the_site N: round N's race result is stored
   [[ -f "$ROOT/data/weekends/$SEASON-$(printf '%02d' "$1")/results.json" ]]
 }
 
+# For the scripts that make one file of a page: what a dry run says in its place.
+dry_run_ends() {  # dry_run_ends FILE
+  if $DRY; then
+    printf '\ndone: collected. Without --dry-run this makes %s and its line in index.json there.\n' "$1"
+    exit 0
+  fi
+}
+
 # The odds of round N need every race before it, also on a computer that has none of this season's data.
 collect_finished() {
   if (( ROUND == 1 )); then
@@ -109,7 +125,7 @@ collect_finished() {
     if on_the_site "$round" && ! has_result "$round"; then missing+=("$round"); fi
   done
   if (( ${#missing[@]} )); then
-    echo "no odds without round ${missing[*]}: the site has its result, and the collector data does not" >&2
+    echo "nothing is made without round ${missing[*]}: the site has its result, and the collector data does not" >&2
     exit "$NOT_OUT_YET"
   fi
 }

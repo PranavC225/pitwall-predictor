@@ -25,7 +25,7 @@ All commands run in Docker, from this folder. The `dev` service mounts `../f1-co
 
 ```bash
 docker compose build dev
-docker compose run --rm dev pytest                        # 302 tests (synthetic collector output, a fake ingest endpoint, real-data checks), 13 of them strict xfails
+docker compose run --rm dev pytest                        # 338 tests (synthetic collector output, a fake ingest endpoint, real-data checks), 13 of them strict xfails
 docker compose run --rm dev python -m pitwall_model --rebuild   # features (about 3 min), dev backtest, report
 docker compose run --rm dev python -m pitwall_model       # reuses data/features
 docker compose run --rm dev python -m pitwall_model circuits  # circuit models experiment on dev only (about 7 min); writes reports/circuit-models.md
@@ -34,6 +34,7 @@ docker compose run --rm dev python -m pitwall_model race-pace  # race pace, tyre
 docker compose run --rm dev python -m pitwall_model pace-fit   # does car fit predict the gap (run telemetry first): reports/pace-fit.md
 docker compose run --rm dev python -m pitwall_model replay-export  # past races for the app's race replay (about 1.5 min): data/replay/ at the repo root
 docker compose run --rm dev python -m pitwall_model quali-export   # qualifying laps for the app's comparison (reads the collected telemetry): public/data/quali/ at the repo root
+# Both take --season 2027 --round N for one race: only its file and its line in index.json change (exit 75: data not all out yet).
 docker compose run --rm dev python -m pitwall_model tune  # choose the current round's settings on dev only; writes reports/tuning_<round>.json
 docker compose run --rm dev python -m pitwall_model dryrun  # 2027 opener sanity check: top 5 with a placeholder line-up; writes nothing
 docker compose run --rm dev python -m pitwall_model dryrun --lineup lineup_2027.csv  # the same with the 2027 line-up

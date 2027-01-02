@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import math
+from datetime import date
 
 import numpy as np
 import pandas as pd
@@ -10,6 +11,7 @@ from pitwall_collect.tables import write_parquet
 
 from pitwall_model import race_pace, sim_inputs
 from pitwall_model import replay_export as rx
+from pitwall_model.publish import NotOutYet
 
 from . import synthetic
 
@@ -492,3 +494,144 @@ def test_a_races_simulator_settings_do_not_depend_on_that_race_or_later_ones(mon
     assert settings(index >= TARGET) == usual
     # The check can fail: other numbers in the race just before do change the settings.
     assert settings(index == TARGET - 1) != usual
+
+
+def stored(folder) -> dict:
+    return json.loads((folder / 'index.json').read_text())
+
+
+def store(folder, races=(), left_out=()) -> None:
+    """An index.json from an earlier run, and a file for each of its races."""
+    folder.mkdir(parents=True, exist_ok=True)
+    lines = [{'season': s, 'round': r, 'name': f'{s} race {r}', 'circuit': c, 'date': f'{s}-01-01', 'laps': 9,
+              'sim': True} for s, r, c in races]
+    gone = [{'season': s, 'round': r, 'name': f'{s} race {r}', 'reason': why} for s, r, why in left_out]
+    (folder / 'index.json').write_text(json.dumps({'source': 's', 'licence': 'l', 'races': lines, 'left_out': gone}))
+    for s, r, _ in races:
+        (folder / f'{s}-{r:02d}.json').write_text(json.dumps({'track': {'start': 0.5, 'from': [s, r]}}))
+
+
+def rounds(rows: list[dict]) -> list[tuple[int, int]]:
+    return [(r['season'], r['round']) for r in rows]
+
+
+DAY_AFTER, TWO_DAYS_AFTER = date(2025, 3, 31), date(2025, 4, 1)
+
+
+def test_one_race_is_written_and_every_other_line_stays(places):
+    data, tracks, replay, completed = places
+    weekend(data, completed)
+    store(replay, races=[(2024, 5, 'x'), (2026, 1, 'x')], left_out=[(2024, 6, 'clock'), (2025, 1, 'laps')])
+    before = stored(replay)
+    rx.export(data, tracks, replay, [2025], only=(2025, 3), today=DAY_AFTER)
+    after = stored(replay)
+    assert rounds(after['races']) == [(2024, 5), (2025, 3), (2026, 1)]
+    assert [after['races'][0], after['races'][2]] == before['races']
+    assert after['left_out'] == before['left_out']
+    rx.export(data, tracks, replay, [2025], only=(2025, 3), today=DAY_AFTER)
+    assert stored(replay) == after
+
+
+def test_a_full_run_keeps_the_races_it_has_no_data_for(places):
+    data, tracks, replay, completed = places
+    weekend(data, completed)
+    store(replay, races=[(2026, 1, 'x')], left_out=[(2024, 6, 'clock'), (2025, 3, 'laps')])
+    rx.export(data, tracks, replay, [2025])
+    after = stored(replay)
+    assert rounds(after['races']) == [(2025, 3), (2026, 1)]
+    assert rounds(after['left_out']) == [(2024, 6), (2025, 1), (2025, 2)]
+
+
+def test_a_race_on_the_site_is_not_taken_off_by_a_computer_without_its_data(places):
+    data, tracks, replay, completed = places
+    store(replay, races=[(2025, 3, 'ring')])
+    before, file = stored(replay), (replay / '2025-03.json').read_text()
+    rx.export(data, tracks, replay, [2025])
+    assert stored(replay)['races'] == before['races'] and (replay / '2025-03.json').read_text() == file
+    assert (2025, 3) not in rounds(stored(replay)['left_out'])
+
+
+def test_until_two_days_after_the_race_one_that_cannot_be_shown_is_not_out_yet(places):
+    data, tracks, replay, completed = places
+    weekend(data, completed, drop_first_laps=20)
+    with pytest.raises(NotOutYet):
+        rx.export(data, tracks, replay, [2025], only=(2025, 3), today=DAY_AFTER)
+    assert not list(replay.glob('*'))
+    rx.export(data, tracks, replay, [2025], today=DAY_AFTER)  # a full run goes on without it
+    assert (2025, 3) not in rounds(stored(replay)['left_out'])
+    rx.export(data, tracks, replay, [2025], only=(2025, 3), today=TWO_DAYS_AFTER)
+    assert stored(replay)['left_out'][-1] == {'season': 2025, 'round': 3, 'name': 'alpha GP', 'reason': 'laps'}
+
+
+@pytest.mark.parametrize('table', ['jolpica/results', 'openf1/drivers', 'openf1/laps', 'openf1/race_control'])
+def test_a_race_with_a_table_still_missing_is_not_out_yet(places, table):
+    data, tracks, replay, completed = places
+    weekend(data, completed)
+    (data / 'parquet' / table / '2025-03.parquet').unlink()
+    with pytest.raises(NotOutYet):
+        rx.export(data, tracks, replay, [2025], only=(2025, 3), today=DAY_AFTER)
+
+
+def test_a_round_that_was_never_collected_is_not_out_yet(places):
+    data, tracks, replay, _ = places
+    with pytest.raises(NotOutYet):
+        rx.export(data, tracks, replay, [2025], only=(2025, 9), today=date(2026, 1, 1))
+
+
+def test_main_ends_with_75_when_the_race_is_not_out_yet(places, capsys):
+    data, tracks, replay, completed = places
+    weekend(data, completed, drop_first_laps=20)
+    args = ['--data', str(data), '--tracks', str(tracks), '--out', str(replay), '--season', '2025', '--round', '3']
+    assert rx.main([*args, '--today', '2025-03-31']) == 75
+    assert '2025-03' in capsys.readouterr().out
+    assert rx.main([*args, '--today', '2025-04-01']) == 0
+
+
+def test_one_race_needs_a_season_and_a_round(places):
+    with pytest.raises(SystemExit):
+        rx.main(['--round', '3'])
+    with pytest.raises(SystemExit):
+        rx.main(['--season', '2025'])
+
+
+def quali_file(folder) -> None:
+    """The stored qualifying file of 2025-03: two laps, the second the fastest, at an even speed for its first half
+    and at half that speed for the rest."""
+    folder.mkdir()
+    laps = [{'time': 95.0, 't': [0, 9500], 'd': [0, 5000]}, {'time': 90.0, 't': [0, 4500, 4500], 'd': [0, 2000, 1000]}]
+    (folder / '2025-03.json').write_text(json.dumps({'track': {'start': 0.25, 'direction': -1}, 'laps': laps}))
+
+
+def without_telemetry(data) -> None:
+    (data / 'parquet' / 'openf1_telemetry' / 'location' / '2025-03.parquet').unlink()
+
+
+def test_without_telemetry_the_track_comes_from_the_rounds_qualifying_file(places, tmp_path):
+    data, tracks, replay, completed = places
+    weekend(data, completed)
+    without_telemetry(data)
+    store(replay, races=[(2024, 5, 'ring')])
+    quali_file(tmp_path / 'quali')
+    rx.export(data, tracks, replay, [2025], quali=tmp_path / 'quali', only=(2025, 3), today=DAY_AFTER)
+    track = json.loads((replay / '2025-03.json').read_text())['track']
+    assert (track['start'], track['direction'], track['lap_from']) == (0.25, -1, 2025)
+    profile = track['profile']
+    assert len(profile) == rx.PROFILE_STEPS + 1 and profile[0] == 0 and profile[-1] == 1
+    assert profile[30] == pytest.approx(2 / 3, abs=1e-4) and profile[45] == pytest.approx(5 / 6, abs=1e-4)
+
+
+def test_the_weekends_own_telemetry_comes_before_its_qualifying_file(places, tmp_path):
+    data, tracks, replay, completed = places
+    weekend(data, completed)
+    quali_file(tmp_path / 'quali')
+    rx.export(data, tracks, replay, [2025], quali=tmp_path / 'quali', only=(2025, 3), today=DAY_AFTER)
+    assert json.loads((replay / '2025-03.json').read_text())['track']['start'] == pytest.approx(0.3, abs=0.004)
+
+
+def test_without_either_the_track_is_the_nearest_years_stored_one(places, tmp_path):
+    data, tracks, replay, completed = places
+    weekend(data, completed)
+    without_telemetry(data)
+    store(replay, races=[(2023, 2, 'ring'), (2024, 5, 'ring'), (2024, 6, 'x')])
+    rx.export(data, tracks, replay, [2025], quali=tmp_path / 'none', only=(2025, 3), today=DAY_AFTER)
+    assert json.loads((replay / '2025-03.json').read_text())['track'] == {'start': 0.5, 'from': [2024, 5]}

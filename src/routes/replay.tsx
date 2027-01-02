@@ -33,7 +33,7 @@ const VIEWS = [
   { view: undefined, label: "Actual race" },
   { view: "simulated", label: "Simulated race" },
 ];
-const COVERED = `Replays cover ${REPLAYS.races[0]?.season} to ${REPLAYS.races.at(-1)?.season}. Later races are not in the app yet.`;
+const COVERED = `Replays cover ${REPLAYS.races[0]?.season} to ${REPLAYS.races.at(-1)?.season}. A new race is added once its result is out.`;
 
 export const Route = createFileRoute("/replay")({
   validateSearch: searchSchema,

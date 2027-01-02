@@ -3,8 +3,10 @@ import type { RoundTimes } from "./schedule";
 
 /** In the order one round's jobs are done. All but practice and news are named after the file they store. */
 const JOBS = ["race_week", "practice", "post_quali", "weather", "news", "results"] as const;
+/** Each round's files for the qualifying and the replay page. They take long and no odds need them: done last. */
+const PAGE_JOBS = ["quali_laps", "replay"] as const;
 /** outlook is the odds of all later races after a round's result: one job, with that round's number. */
-export type Job = (typeof JOBS)[number] | "outlook";
+export type Job = (typeof JOBS)[number] | (typeof PAGE_JOBS)[number] | "outlook";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -21,6 +23,8 @@ const LAST_LOOK = 3 * HOUR;
 const RESULT_CAN_CHANGE = 72 * HOUR;
 /** How long a forecast, race week's news and a fresh result count as new. Odds follow the sessions instead. */
 const AGAIN = 12 * HOUR;
+/** The page files are last made this long after the race: by then the last look at its result is over. */
+const PAGES_END = RESULT_CAN_CHANGE + AGAIN;
 /** Before race week the next race's news is due once a day, from this hour in Stockholm on. */
 const DAILY_NEWS_HOUR = 6;
 const stockholmHour = new Intl.DateTimeFormat("en-GB", {
@@ -37,7 +41,10 @@ const RACES_BEFORE_OUTLOOK = 3;
 
 export type DueInput = {
   rounds: RoundTimes[];
-  /** The job's file is stored; for an outlook, one made from the results that are stored now. */
+  /**
+   * The job's file is stored. For an outlook: one made from the results that are stored now. For a page's file: the
+   * page's index has the round, shown or left out.
+   */
   stored: (job: Job, round: number) => boolean;
   lastRun: (job: Job, round: number) => Date | undefined;
   now: Date;
@@ -101,6 +108,21 @@ function latestNewsHour(now: number): number {
   return hour;
 }
 
+function pagesDue({ rounds, stored, lastRun, now }: DueInput): { job: Job; round: number }[] {
+  return byRound(rounds).flatMap(({ round, race, qualifying }) => {
+    if (now.getTime() >= Date.parse(race) + PAGES_END) return [];
+    const last = (job: Job) => lastRun(job, round)?.getTime() ?? -Infinity;
+    const isDue: Record<(typeof PAGE_JOBS)[number], boolean> = {
+      quali_laps:
+        now.getTime() >= Date.parse(qualifying) + QUALIFYING_TAKES && !stored("quali_laps", round),
+      // The stewards may have changed the result since the replay was made.
+      replay:
+        stored("results", round) && (!stored("replay", round) || last("replay") < last("results")),
+    };
+    return PAGE_JOBS.filter((job) => isDue[job]).map((job) => ({ job, round }));
+  });
+}
+
 export function due(input: DueInput): { job: Job; round: number }[] {
   const { rounds, stored, lastRun } = input;
   const now = input.now.getTime();
@@ -146,7 +168,7 @@ export function due(input: DueInput): { job: Job; round: number }[] {
   // Last: a race weekend's own jobs are more urgent.
   if (outlookRounds(input).length > 0)
     jobs.push({ job: "outlook", round: Math.max(...withResult({ rounds, stored })) });
-  return jobs;
+  return [...jobs, ...pagesDue(input)];
 }
 
 /** The rounds that start before long and have no post_quali odds. */

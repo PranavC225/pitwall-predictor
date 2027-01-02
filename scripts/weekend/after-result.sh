@@ -4,10 +4,7 @@
 #   scripts/weekend/after-result.sh --round N [--dry-run]
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
-if $LOVABLE; then
-  echo "after-result.sh makes odds for the static site only" >&2
-  exit 2
-fi
+no_lovable odds
 if ! on_the_site "$ROUND"; then
   echo "the site has no result of round $ROUND yet: run after-race.sh --round $ROUND first" >&2
   exit "$NOT_OUT_YET"
