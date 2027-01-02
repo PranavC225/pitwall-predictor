@@ -92,6 +92,8 @@ The odds and results have the same form as the requests the Lovable app took (`d
 
 `.github/workflows/race-weekend.yml` looks every hour, at 23 minutes past, whether anything is due. Mostly nothing is, and the run ends after a minute or two. When something is, it fetches the private 2018–2026 data, collects the 2027 races already driven and runs `auto.sh`. `auto.sh` pushes the odds, results, weather and news to `main` first, and the `pages` workflow starts at once. Only then does it make the files of the replay and qualifying pages, push again and start `pages` again. A failure there holds nothing else up: files that cannot be pushed are dropped, and a later run makes them again. A schedule works only for a workflow file on `main`.
 
+GitHub starts these hourly runs late, often only every five to eight hours. For news and weather that does not matter. For a race weekend it does: the last look at the grid is due three hours before the race. So from a day before a session's data is due until the result is stored, every run that is not only a check ends with a second job, `wait`. It waits for the time at which the data is due and then starts the workflow again. When the data is not published yet, or the run fails, the next one comes half an hour later. A newer waiting job replaces the one before, so the runs do not pile up, and none waits for more than five hours: then the next run goes on waiting. Twelve hours after the race starts this ends, also when the race was cancelled.
+
 **Two secrets.** Add them in this repo under Settings, Secrets and variables, Actions, New repository secret. Never put them in a file or a chat.
 
 | Name                 | What it is                                                                                            | Without it                       |
@@ -110,17 +112,20 @@ The workflow pushes to this repo with the token GitHub gives each run, so your t
 
 **Try it.** Actions, Race weekend, Run workflow, and leave the box "Only check the setup" ticked. It says what is due, fetches the private data and asks the news model about one made-up story, and changes nothing. If it is green and has no warning about the news key, both secrets work. To do what is due at once instead of at the next full run, take the tick out.
 
+To see outside a race weekend that a run can wait and start the next one, leave the box ticked and enter a number of minutes, 300 at most, in the field below it. After that time a second check starts by itself, and no third one.
+
 **Another news model.** Set the repository variables `NEWS_LLM_BASE_URL` and `NEWS_LLM_MODEL` (the tab next to the secrets), and put that provider's key in `NEWS_LLM_API_KEY`. The provider must take OpenAI-style chat requests with a JSON schema.
 
 What to know:
 
 - **GitHub switches the schedule off after 60 days without activity in the repo.** The daily news normally prevents that, as a day with a new story about a team or driver is a commit, also when the model keeps none of them: the file lists the stories left out too. (Only a story with an unusable answer is not stored; it is asked about again.) It can still happen when there is no key for the news, or between the season's last race and the next calendar. Switch it on again under Actions, Race weekend, Enable workflow, or with `gh workflow enable race-weekend.yml`.
-- **A scheduled run can start hours late** when GitHub is busy, so the daily news comes some time after 6:00, not at 6:00. A run that is missed is made up for by the next one, but odds, weather and news are made only before the race starts.
-- **A failed run** is reported to the person who last changed the schedule in the workflow file, by email if GitHub's notification settings allow it. The next run tries again. Data that is not published yet is no failure: the run is green, with a note.
+- **A scheduled run can start hours late**, so the daily news comes some time after 6:00, not at 6:00. Only odds and results after a session come on time, because a run waits for them. At least one scheduled run must start in the day before each session's data is due, to begin the wait. A run that is missed is made up for by the next one, but odds, weather and news are made only before the race starts.
+- **In a race weekend one run is always in progress**, also for hours, and others end as "cancelled". Both are right: the one waits, and the others were replaced by it.
+- **A failed run** is reported to the person who last changed the schedule in the workflow file, by email if GitHub's notification settings allow it. In a race weekend the email comes only when the waiting is over, and for a run that another run started there may be none, so look at Actions then. The next run tries again. Data that is not published yet is no failure: the run is green, with a note.
 - **An expired token stops everything**, also weather and news. The run says `PITWALL_DATA_TOKEN may have expired`. Make a new one and replace the secret.
 - **Every run starts on an empty computer.** What a failed run did not push is gone, and the next run makes it again. Nothing has to be cleaned up.
 - **The times of the last runs** are kept in the Actions cache. If GitHub drops them, everything that has a clock or an event is made once more, which does no harm.
-- **To stop it:** Actions, Race weekend, Disable workflow, or `gh workflow disable race-weekend.yml`.
+- **To stop it:** Actions, Race weekend, Disable workflow, or `gh workflow disable race-weekend.yml`. Cancel the run in progress too; otherwise it ends as failed, as it cannot start the next one.
 
 ## A timer on a computer instead
 

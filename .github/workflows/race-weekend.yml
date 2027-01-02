@@ -3,6 +3,9 @@
 # week the news and the weather are due when they are 12 hours old, and odds and results after the sessions. When
 # something is due, it does what scripts/weekend/auto.sh does by hand: makes the files, tests them, commits them to
 # main; then it deploys the site.
+# GitHub starts the hourly runs hours late. So from a day before a session's data is due until the result is there, each
+# run is followed by a second job, which waits for that time and starts the workflow again. A newer waiting job replaces
+# the one before.
 # scripts/weekend/ci.sh has the steps and src/test/weekend-ci.test.ts their tests.
 # Secrets: PITWALL_DATA_TOKEN (read-only, for the private 2018-2026 data) and NEWS_LLM_API_KEY. Only the two triggers
 # below, so that no pull request gets them. The private data is never cached: a fork's pull request can read caches.
@@ -18,19 +21,27 @@ on:
         description: Only check the setup (say what is due, fetch the private data, change nothing)
         type: boolean
         default: true
+      rehearse:
+        description: After a check, wait this many minutes (300 at most) and start a second one (0 = do not)
+        type: number
+        default: 0
 
 permissions:
   contents: write # commit to main
   actions: write # start the Pages workflow
 
-concurrency:
-  group: race-weekend
-  cancel-in-progress: false
-
 jobs:
   weekend:
+    # Of this job and not of the workflow: a job that waits must not hold up another run. Checks have a queue of their
+    # own: GitHub keeps only the newest run in a queue, so a check would push out a real one.
+    concurrency:
+      group: race-weekend${{ inputs.check && '-check' || '' }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    outputs:
+      # A check changes nothing and starts nothing.
+      wake: ${{ !inputs.check && (steps.run.outputs.wake || steps.due.outputs.wake) || 'none' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -63,6 +74,8 @@ jobs:
       - name: Do it, push it, deploy the site
         id: run
         if: steps.due.outputs.due == 'true' && !inputs.check
+        # Less than the job's: a job that is stopped may pass on no time to wait for.
+        timeout-minutes: 100
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/weekend/ci.sh run
@@ -72,3 +85,25 @@ jobs:
         with:
           path: .weekend-runs.local
           key: weekend-runs-${{ github.run_id }}-${{ github.run_attempt }}
+
+  # Also after a failure: that is when the next run is needed.
+  wait:
+    needs: weekend
+    if: ${{ !cancelled() && (inputs.check && inputs.rehearse > 0 || contains(needs.weekend.outputs.wake, ':')) }}
+    # The newest time to wait for replaces the one before. A rehearsal has a group of its own and replaces nothing.
+    concurrency:
+      group: race-weekend-${{ contains(needs.weekend.outputs.wake, ':') && 'wait' || github.run_id }}
+      cancel-in-progress: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    permissions:
+      contents: read
+      actions: write # start this workflow again
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Wait, then start the workflow again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WAKE: ${{ inputs.check && inputs.rehearse > 0 && format('{0} minutes', inputs.rehearse) || needs.weekend.outputs.wake }}
+          CHECK: ${{ inputs.check || false }}
+        run: scripts/weekend/ci.sh again
