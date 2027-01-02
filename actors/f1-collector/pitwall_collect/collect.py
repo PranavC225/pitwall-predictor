@@ -20,7 +20,7 @@ from typing import Any
 import pyarrow as pa
 
 from . import jolpica, openf1
-from .calendars import load_calendar
+from .calendars import OurRace, load_calendar
 from .http import Fetcher
 from .snapshots import (
     SNAPSHOT_ROW_SCHEMA,
@@ -78,8 +78,8 @@ def _check_season(season: int) -> None:
         raise ValueError(f'Seasons from {jolpica.FIRST_SEASON} onward only (Jolpica history used by Pitwall).')
 
 
-def _circuit(season: int, round: int) -> str | None:
-    """Where our round is run; None in a season without a calendar, whose rounds are Jolpica's."""
+def _our_race(season: int, round: int) -> OurRace | None:
+    """The calendar's race for our round; None in a season without a calendar, whose rounds are Jolpica's."""
     calendar = load_calendar(season)
     if calendar is None:
         return None
@@ -121,10 +121,10 @@ def _write(out: Path, source: str, race: dict[str, Any], tables: dict[str, list[
 def _build(out: Path, season: int, round: int, folders: dict[str, Path], fetched: set[str]) -> WeekendReport:
     jolpica_tables = jolpica.tables_from_snapshot(load_snapshot(folders['jolpica']), round)
     race = jolpica_tables['races'][0]
-    circuit = _circuit(season, round)
-    if circuit not in (None, race['circuit_id']):
+    ours = _our_race(season, round)
+    if ours is not None and ours.circuit_id != race['circuit_id']:
         raise jolpica.JolpicaError(f'The snapshot {folders["jolpica"].relative_to(out)} is of {race["circuit_id"]}, '
-                                   f'but {season} round {round} is at {circuit}.')
+                                   f'but {season} round {round} is at {ours.circuit_id}.')
     report = WeekendReport(race['race_id'], season, round)
     report.sources['jolpica'] = SourceReport(
         folders['jolpica'].relative_to(out).as_posix(),
@@ -141,10 +141,10 @@ def _build(out: Path, season: int, round: int, folders: dict[str, Path], fetched
     return report
 
 
-def _outdated(folder: Path, circuit: str | None, before_race: bool, after_practice: bool) -> bool:
+def _outdated(folder: Path, ours: OurRace | None, before_race: bool, after_practice: bool) -> bool:
     """Never reused: a snapshot taken before the session that is asked for now, or of another circuit."""
     tables = jolpica.tables_from_snapshot(load_snapshot(folder))
-    if circuit not in (None, tables['races'][0]['circuit_id']):
+    if ours is not None and ours.circuit_id != tables['races'][0]['circuit_id']:
         return True
     if after_practice:
         return False
@@ -154,17 +154,17 @@ def _outdated(folder: Path, circuit: str | None, before_race: bool, after_practi
 async def _collect(out: Path, season: int, round: int, refresh: bool, fetchers: Fetchers,
                    before_race: bool = False, after_practice: bool = False) -> WeekendReport:
     _check_season(season)
-    circuit = _circuit(season, round)
+    ours = _our_race(season, round)
     folders: dict[str, Path] = {}
     fetched: set[str] = set()
 
     found = None if refresh else latest_snapshot(out, 'jolpica', season, round)
-    if found is not None and _outdated(found, circuit, before_race, after_practice):
+    if found is not None and _outdated(found, ours, before_race, after_practice):
         found, refresh = None, True  # the OpenF1 snapshot belongs to it
     if found is None:
         with SnapshotWriter(out, source='jolpica', season=season, round=round) as writer:
             race = await jolpica.fetch_weekend(fetchers.jolpica, writer, season, round, before_race=before_race,
-                                               after_practice=after_practice, circuit_id=circuit)
+                                               after_practice=after_practice, ours=ours)
             writer.finish(race['race_id'])
         found = writer.dir
         fetched.add('jolpica')
@@ -210,15 +210,19 @@ async def finished_rounds(season: int, *, today: date | None = None, fetcher: Fe
             races = await jolpica.season_races(Fetcher(client), season)
     else:
         races = await jolpica.season_races(fetcher, season)
-    raced = [r for r in races if date.fromisoformat(r['date']) < today]
+
+    def raced(race: dict[str, Any] | None) -> bool:
+        return race is not None and date.fromisoformat(race['date']) < today
+
     calendar = load_calendar(season)
     if calendar is None:
-        return [int(r['round']) for r in raced]
+        return [int(r['round']) for r in races if raced(r)]
+    circuits = {ours.circuit_id for ours in calendar.values()}
     for race in races:
-        if race['Circuit']['circuitId'] not in calendar.values():
+        if race['Circuit']['circuitId'] not in circuits:
             print(f'warning: the {season} calendar has no race at {race["Circuit"]["circuitId"]} '
                   f'({race["date"]}): not collected', file=sys.stderr)
-    return [rnd for rnd, circuit in sorted(calendar.items()) if jolpica.race_at(raced, circuit)]
+    return [rnd for rnd, ours in sorted(calendar.items()) if raced(jolpica.find_race(races, ours))]
 
 
 async def collect_season(

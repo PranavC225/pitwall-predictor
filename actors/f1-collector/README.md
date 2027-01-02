@@ -20,7 +20,7 @@ Everything goes under one output folder (`data/` by default, git-ignored):
 
 Notes:
 
-- `race_id` is `{season}-{round:02d}-{jolpica circuitId}`, for example `2026-03-suzuka`. Rounds are numbered as in `../f1-model/calendar_{season}.csv` when that file exists, also when Jolpica numbers the season differently because a race was dropped; otherwise they are Jolpica's. Join on `season` and `round`: the app database's circuit slugs differ (`albert-park` vs Jolpica's `albert_park`).
+- `race_id` is `{season}-{round:02d}-{jolpica circuitId}`, for example `2026-03-suzuka`. Rounds are numbered as in `../f1-model/calendar_{season}.csv` when that file exists, also when Jolpica numbers the season differently because a race was dropped; otherwise they are Jolpica's (always in the Apify Actor, whose image has no calendar files). Join on `season` and `round`: the app database's circuit slugs differ (`albert-park` vs Jolpica's `albert_park`).
 - `stage` is `history` for collected history. The prediction stages (`pre_season`, `race_week`, `post_quali`) belong to prediction runs.
 - An OpenF1 weekend is found by matching its Grand Prix session to Jolpica's race date, within one day, since night races start on the next UTC day. Testing meetings have no Grand Prix session and never match.
 - Each table folder is meant to be read as one dataset, so column types do not depend on the weekend. Jolpica tables, manifests, `input_snapshots` and `coverage` have fixed schemas.

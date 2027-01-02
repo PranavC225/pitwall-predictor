@@ -12,7 +12,12 @@ from pitwall_collect.snapshots import latest_snapshot, load_snapshot
 from .fakes import RACE, SPRINT_RACE, FakeJolpica, FakeOpenF1, install
 from .test_collect import rows
 
-CALENDAR = 'season,round,circuit_id\n2027,1,bahrain\n2027,2,jeddah\n2027,3,albert_park\n2027,4,suzuka\n'
+CALENDAR = '''season,round,race_date,circuit_id
+2027,1,2027-03-14,bahrain
+2027,2,2027-03-21,jeddah
+2027,3,2027-04-04,albert_park
+2027,4,2027-04-11,suzuka
+'''
 
 
 def race(rnd: int, circuit: str, day: str, **fields) -> dict:
@@ -43,9 +48,10 @@ def servers(monkeypatch, tmp_path):
 def test_the_2027_calendar_is_where_the_collector_looks():
     calendar = calendars.load_calendar(2027)
     assert calendar is not None, 'mount ../f1-model at /f1-model'
-    assert (calendar[1], calendar[3]) == ('bahrain', 'albert_park')
+    assert calendar[1] == ('bahrain', date(2027, 3, 14))
+    assert calendar[3].circuit_id == 'albert_park'
     assert sorted(calendar) == list(range(1, len(calendar) + 1))
-    assert len(set(calendar.values())) == len(calendar)  # a round is found by its circuit
+    assert len({r.circuit_id for r in calendar.values()}) == len(calendar)  # a round is found by its circuit
     assert calendars.load_calendar(2026) is None
 
 
@@ -98,7 +104,7 @@ async def test_an_answer_for_another_circuit_is_refused(tmp_path, servers):
 
 async def test_a_snapshot_of_another_circuit_is_not_reused(tmp_path, servers):
     await collect.collect_weekend(tmp_path, 2027, 3)
-    swapped = CALENDAR.replace('3,albert_park', '3,suzuka').replace('4,suzuka', '4,albert_park')
+    swapped = CALENDAR.replace('04,albert_park', '04,suzuka').replace('11,suzuka', '11,albert_park')
     (calendars.CALENDARS / 'calendar_2027.csv').write_text(swapped, encoding='utf-8')
     with pytest.raises(JolpicaError, match='albert_park.*suzuka'):
         collect.rebuild_weekend(tmp_path, 2027, 3)
@@ -111,3 +117,16 @@ async def test_finished_rounds_are_ours(servers, capsys):
     assert await collect.finished_rounds(2027, today=date(2027, 4, 5)) == [3]
     assert await collect.finished_rounds(2027, today=date(2027, 4, 30)) == [3, 4]
     assert 'sepang' in capsys.readouterr().err  # a replacement race is named, never stored under a guessed round
+
+
+@pytest.mark.parametrize('extra', ['2027-03-28', '2027-10-10'])
+async def test_a_second_race_at_a_circuit_is_not_taken_for_ours(tmp_path, servers, extra):
+    # As in 2020 and 2021, when Austria, Silverstone and Bahrain had two races each.
+    second = race(0, 'albert_park', extra)
+    listed = sorted([AUSTRALIA, second], key=lambda r: r['date'])
+    servers[0].schedule = [{**r, 'round': str(i)} for i, r in enumerate(listed, 1)]
+    servers[0].race = next(r for r in servers[0].schedule if r['date'] == AUSTRALIA['date'])
+    await collect.collect_weekend(tmp_path, 2027, 3)
+    assert servers[0].calls[f'/2027/{servers[0].race["round"]}.json'] == 1
+    assert await collect.finished_rounds(2027, today=date(2027, 4, 1)) == []
+    assert await collect.finished_rounds(2027, today=date(2027, 4, 5)) == [3]
