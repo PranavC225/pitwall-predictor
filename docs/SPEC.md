@@ -33,7 +33,7 @@ v1 is a working prototype that looks finished but uses a simple scoring model, s
 - News and upgrades feed per team, with any nudge it applied to the odds
 - Staff changes and rumours in a section of their own, which never move the odds
 - Strategy lab: pick strategies, set rain and safety-car chances, see the odds move
-- Scoreboard: model vs grid baseline vs bookmakers, race by race
+- Scoreboard: model vs grid baseline vs bookmakers, race by race, and below it the 2026 backtest of the model in use
 
 **Later**
 
@@ -268,7 +268,7 @@ Eight screens make up the prototype. The race page is the core one and should be
 | Qualifying comparison | Two drivers' fastest qualifying laps of a 2023–2026 session: speed, throttle, brake and time gap over distance, lap and sector times, and both cars on the track outline | `public/data/quali/`, `data/tracks/`, `data/corners.json` |
 | News and upgrades | Per-team feed with extracted events and the odds each one moved; filter by team, type, and real or sample items; staff changes and rumours in a second section | news\_events |
 | Driver and team pages | 2026 form, experience, history at each track, teammate head-to-head | drivers, teams, results |
-| Scoreboard | Per-race and running score for model, news-adjusted model, grid baseline and bookmakers | scores |
+| Scoreboard | Per-race and running score for model, news-adjusted model, grid baseline and bookmakers; the 2026 backtest of the model in use, apart from the live scores | scores |
 
 Track outlines come from FastF1 position data turned into SVG, not from official F1 track artwork, which is copyrighted.
 
