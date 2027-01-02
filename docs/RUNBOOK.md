@@ -278,7 +278,7 @@ Jolpica gives the later races new round numbers when it drops one (in 2026 it di
 
 **A race at a new circuit**, added during the season or in place of a cancelled one. The site has no such race: it gets no odds and its result is not collected. Adding it needs a code change, because the circuit's data, the calendar and the site's own tables all have to know it. The same holds for a second race at a circuit of the calendar: our round stays the race nearest to the calendar's date.
 
-**Reduced points** (a race stopped early). Nothing to do: the three official reduced scales are accepted when every driver's points fit the same one. Other points are refused, for example in a race that gives none because fewer than two laps were run; the effect is the one described below for a driver in two teams.
+**Reduced points** (a race stopped early). Nothing to do: the three official reduced scales are accepted when every driver's points fit the same one. Other points are refused, for example in a race that gives none because fewer than two laps were run, or in a sprint stopped before half its distance; the effect is the one described below for a driver in two teams.
 
 **A driver in two teams on one weekend** (one in the sprint, another in the race). The contract has one team per driver, so the result cannot be stored and the race is not scored. `auto.sh` reports the failure at every run for the rest of the season. The next race's `race_week` odds come 72 hours after the start instead of at once. They do use the result: the collector has it.
 

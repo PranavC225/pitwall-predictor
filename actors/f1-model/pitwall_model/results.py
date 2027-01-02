@@ -35,7 +35,7 @@ def load_schema(docs: Path) -> dict[str, Any]:
 
 
 def _points(table: tuple[int, ...], finish_position: int | None) -> int:
-    return table[finish_position - 1] if finish_position is not None and finish_position <= len(table) else 0
+    return table[finish_position - 1] if finish_position is not None and 1 <= finish_position <= len(table) else 0
 
 
 def points_for(session: str, finish_position: int | None) -> int:
@@ -173,7 +173,9 @@ def validate(request: dict[str, Any], schema: dict[str, Any], lineup: dict[str, 
         if len(set(classified)) < len(classified):
             errors.append(f'rule 5: {session}: classified positions repeated: '
                           f'{sorted({p for p in classified if classified.count(p) > 1})}')
-        if classified and min(classified) != 1:
+        if not classified:
+            errors.append(f'rule 5: {session}: no driver is classified')
+        elif min(classified) != 1:
             errors.append(f'rule 5: {session}: classified positions start at {min(classified)}, not 1')
         grid = [e['grid'] for e in rows if isinstance(e.get('grid'), int)]
         if len(set(grid)) < len(grid):

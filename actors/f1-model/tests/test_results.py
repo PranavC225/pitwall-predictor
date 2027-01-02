@@ -155,6 +155,21 @@ def test_an_unclassified_driver_scores_nothing_on_a_reduced_scale(tmp_path, sche
     assert any('for position None' in e for e in check(request, schema))
 
 
+@pytest.mark.parametrize('position', [0, -5, 23])
+def test_a_position_outside_the_order_is_an_error_and_not_a_crash(tmp_path, schema, position):
+    request = full_request(tmp_path)
+    request['race'][0]['finish_position'] = position
+    code = request['race'][0]['driver_code']
+    assert any(e.startswith(f'rule 7: race: {code} has ') for e in check(request, schema))
+
+
+def test_a_race_in_which_nobody_is_classified_is_refused(tmp_path, schema):
+    request = full_request(tmp_path)
+    for e in request['race']:
+        e.update(finish_position=None, status='dnf', points=0)
+    assert check(request, schema) == ['rule 5: race: no driver is classified']
+
+
 @pytest.mark.parametrize('scale', [
     (12.5, 9, 7.5, 6, 5, 4, 3, 2, 1, 0.5),  # half points, the rule of 2021 Belgium
     (19, 14, 12, 6, 5, 4, 3, 2, 1),  # two scales mixed

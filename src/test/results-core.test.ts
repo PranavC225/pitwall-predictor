@@ -298,6 +298,16 @@ describe("manual result entry", () => {
     expect(manual({ entries: half, reducedPoints: true }).ok).toBe(true);
   });
 
+  it("accepts an official reduced scale without the tick", () => {
+    const early = session("race").map((e) => ({
+      ...e,
+      points: [6, 4, 3, 2, 1][(e.finish_position ?? 99) - 1] ?? 0,
+    }));
+    expect(manual({ entries: early }).ok).toBe(true);
+    early[0]!.points = 7;
+    expect(errors(manual({ entries: early })).join()).toMatch(/Rule 7/);
+  });
+
   it("with reduced points, still refuses more than the full scale or points off the classification", () => {
     const over = session("race");
     over[10]!.points = 1; // 11th scores nothing on any scale
