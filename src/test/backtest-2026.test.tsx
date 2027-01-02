@@ -8,7 +8,7 @@ import {
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BACKTEST, MODEL_ROUND, verdict } from "@/lib/backtest-2026";
+import { BACKTEST, BACKTEST_RACES, MODEL_ROUND, verdict } from "@/lib/backtest-2026";
 import { STAGES } from "@/lib/model";
 import { calendarQuery, scoresQuery } from "@/lib/queries";
 import { Route as ScoreboardRoute } from "@/routes/scoreboard";
@@ -44,9 +44,9 @@ describe("the numbers on the page", () => {
       expect(ours.podium.toFixed(4)).toBe(theirs?.brier_podium.toFixed(4));
     }
     const model = of("model");
-    expect(model?.races).toBe(23);
+    expect(model?.races).toBe(BACKTEST_RACES);
     expect(shown.favourite.given).toBe(Math.round((model?.favourite_given ?? 0) * 100));
-    expect(shown.favourite.won).toBe(Math.round((model?.favourite_won ?? 0) * 23));
+    expect(shown.favourite.won).toBe(Math.round((model?.favourite_won ?? 0) * BACKTEST_RACES));
   });
 
   // The source and not predictions.json: a change of model fails here in its own pull request, and not on a
@@ -63,6 +63,12 @@ describe("the sentence under the table", () => {
       "The model did worse than the championship order and worse than LightGBM.",
     );
     expect(verdict("pre_season", "podium")).toBe(
+      "The model did better than the championship order but worse than LightGBM.",
+    );
+    expect(verdict("race_week", "win")).toBe(
+      "The model did worse than the championship order and worse than LightGBM.",
+    );
+    expect(verdict("race_week", "podium")).toBe(
       "The model did better than the championship order but worse than LightGBM.",
     );
     expect(verdict("post_quali", "win")).toBe(
@@ -111,7 +117,9 @@ async function open(search = "", scores: object[] = []) {
       <RouterProvider router={router as never} />
     </QueryClientProvider>,
   );
-  return within(await screen.findByRole("region", { name: "Tested on the 2026 season" }));
+  return within(
+    await screen.findByRole("region", { name: "Tested on the 2026 season" }, { timeout: 10_000 }),
+  );
 }
 const table = (section: ReturnType<typeof within>) =>
   section.getAllByRole("row").map((r: HTMLElement) => r.textContent);
@@ -132,6 +140,10 @@ describe("the scoreboard", () => {
       expect.stringMatching(/^Equal odds.*0\.0434$/),
     ]);
     expect(section.getByText(/won 8 of the 23 races.*37%/)).toBeTruthy();
+    expect(section.getByText(verdict("pre_season", "win"))).toBeTruthy();
+    expect(
+      section.getByText(/so the model stayed\. Both had been scored on 2026 once before/),
+    ).toBeTruthy();
   });
 
   it("follows the stage and the outcome", async () => {

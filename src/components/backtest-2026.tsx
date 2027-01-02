@@ -16,7 +16,7 @@ export function Backtest2026({
 }) {
   const result = BACKTEST[stage];
   const rows = [
-    { name: "Pitwall model", note: "makes the odds on this site", score: result.model },
+    { name: "Pitwall model", note: "makes the model odds on this site", score: result.model },
     { name: "LightGBM", note: "another kind of model on the same data", score: result.lightgbm },
     { name: result.baseline.name, note: "odds from that order alone", score: result.baseline },
     { name: "Equal odds", note: "the same for every driver", score: result.equal },
@@ -30,8 +30,9 @@ export function Backtest2026({
           Tested on the 2026 season
         </h2>
         <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
-          The model was built on the 2023–2025 seasons, then tested on the {BACKTEST_RACES} races of
-          2026. Each race was predicted from the races before it only.
+          The model's inputs and settings were chosen on the 2023–2025 seasons, then tested on the{" "}
+          {BACKTEST_RACES} races of 2026. Each race was predicted only from the races before it,
+          back to 2018. Lower is better; bold marks the best score.
         </p>
       </div>
       <table className="mt-3 w-full text-sm">
@@ -79,8 +80,9 @@ export function Backtest2026({
           </p>
         )}
         <p>
-          LightGBM did worse than the model on 2023–2025, and the choice was made before 2026 was
-          scored. In {BACKTEST_RACES} races a small difference can be chance.{" "}
+          LightGBM did worse than the model on the 2023–2025 seasons, so the model stayed. Both had
+          been scored on 2026 once before that comparison was made. In {BACKTEST_RACES} races a
+          small difference can be chance.{" "}
           <a className="underline hover:text-foreground" href={REPORT}>
             Full report
           </a>
