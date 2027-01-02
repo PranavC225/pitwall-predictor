@@ -98,22 +98,41 @@ describe("the usual weather of a race weekend", () => {
   });
 
   it("counts the days with rain in the wettest hour", () => {
-    // 15 days in 10 years are 150 race days. Thirty are wet in the race's second hour, fifteen of them in the third too.
+    // 15 days in 10 years are 150 race days. In three years, the first nine days are wet in the race's second hour
+    // and the last nine in the third: 27 days each, but all 45 in one hour or the other.
     const wet =
-      (days: number, mm: number): Change =>
-      (hourly, at) => {
-        for (let day = 7; day < 7 + days; day++) {
-          const rain = hourly.precipitation;
-          const date = `2017-03-${String(day).padStart(2, "0")}`;
-          rain[at(`${date}T17:00:00Z`)] = mm;
-          if (day < 7 + days / 2) rain[at(`${date}T18:00:00Z`)] = mm;
-        }
+      (mm: number): Change =>
+      (hourly) => {
+        hourly.time.forEach((at, i) => {
+          const day = new Date(at * 1000).getUTCDate();
+          const hour = new Date(at * 1000).getUTCHours();
+          if ((hour === 17 && day >= 7 && day < 16) || (hour === 18 && day > 12 && day <= 21))
+            hourly.precipitation[i] = mm;
+        });
       };
-    const of = (change: Change) =>
-      session([answer(2017, change), ...years().slice(1)], "sunday")?.rain_prob;
-    expect(of(wet(15, 0.2))).toBe(0.1);
+    const of = (mm: number) =>
+      session(
+        years((year) => (year < 2020 ? wet(mm) : undefined)),
+        "sunday",
+      )?.rain_prob;
+    expect(of(0.2)).toBe(0.18);
     // As in the forecast, 0.1 mm in an hour is not rain yet.
-    expect(of(wet(15, 0.1))).toBe(0);
+    expect(of(0.1)).toBe(0);
+  });
+
+  it("counts a week before and after the date, and no day more", () => {
+    // The race's date is the 14th, qualifying's the 13th. Both are at the same hours.
+    const rainOn = (...days: string[]) =>
+      years(() => (hourly) => {
+        hourly.time.forEach((at, i) => {
+          const date = new Date(at * 1000).toISOString();
+          if (days.includes(date.slice(8, 10)) && date.slice(11, 13) === "17")
+            hourly.precipitation[i] = 1;
+        });
+      });
+    expect(session(rainOn("07"), "sunday")?.rain_prob).toBe(0.07);
+    expect(session(rainOn("21"), "sunday")?.rain_prob).toBe(0.07);
+    expect(session(rainOn("06", "22"), "sunday")?.rain_prob).toBe(0);
   });
 
   it("does not count rain outside the session's hours or days", () => {

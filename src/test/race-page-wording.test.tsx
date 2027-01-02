@@ -69,7 +69,7 @@ describe("the weather card", () => {
     };
     const { container } = render(<WeatherCard weather={[usual]} climatology={0.25} />);
     expect(screen.getByText("Usual weather")).toBeTruthy();
-    expect(container.textContent).toMatch(/Not a forecast: that comes about two weeks before/);
+    expect(container.textContent).toMatch(/Not a forecast: that comes about six days before/);
     expect(container.textContent).toContain("within 7 days of each date in 2017–2026.");
     expect(container.textContent).toContain("Derived from Open-Meteo data, CC BY 4.0.");
     // No half-empty pair for the track temperature, and the same rain chance is not given twice.

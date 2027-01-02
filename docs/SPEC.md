@@ -85,7 +85,7 @@ v1 runs on free sources that need no login: OpenF1 for laps, tyres, pit stops an
 | Firecrawl (Lovable connector) | Page scraping and structured extraction | Lovable connector | Optional: team press releases |
 | Betting odds | Bookmaker win and podium prices | Not chosen yet | Benchmark on the scoreboard |
 
-Until there is a forecast, about two weeks before the race, the page shows the usual weather: from Open-Meteo's archive, the hours of the sessions on the days within a week of each date, in the last ten years (`scripts/weekend/climate.ts`, [work doc](work/PRA-69-real-climate.md)). The archive is a weather model's reconstruction, not a rain gauge at the track. The forecast is shown on the race page and sets the rain chance the strategy lab starts from; the published odds do not use it.
+Until the forecast is fetched, about six days before the race, the page shows the usual weather: from Open-Meteo's archive, the hours of the sessions on the days within a week of each date, in the last ten years (`scripts/weekend/climate.ts`, [work doc](work/PRA-69-real-climate.md)). The archive is a weather model's reconstruction, not a rain gauge at the track. The forecast is shown on the race page and sets the rain chance the strategy lab starts from; the published odds do not use it.
 
 ## Reference repos
 

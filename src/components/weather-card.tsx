@@ -81,7 +81,7 @@ export function WeatherCard({
       <p className="mt-3 text-xs text-muted-foreground">
         {climate ? (
           <>
-            Not a forecast: that comes about two weeks before the race. Rain chance, air temperature
+            Not a forecast: that comes about six days before the race. Rain chance, air temperature
             and wind as they usually are at these hours, from the days within {CLIMATE.days} days of
             each date in {CLIMATE.from}–{CLIMATE.to}.
           </>
